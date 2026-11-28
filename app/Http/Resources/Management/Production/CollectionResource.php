@@ -24,6 +24,7 @@ class CollectionResource extends JsonResource
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'item' => $this->item,
+                'tree' => $this->tree,
                 'technical_sheets' => $this->technical_sheets,
             ],
             'unworked_dates' => $this->unworked_dates ?? [],

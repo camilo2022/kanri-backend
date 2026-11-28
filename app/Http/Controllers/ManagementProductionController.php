@@ -239,10 +239,13 @@ class ManagementProductionController extends Controller
      *     path="/management/production/find/{id}",
      *     tags={"Management › Production"},
      *     summary="Obtener una colección con sus fichas y órdenes de producción para programar",
-     *     description="Carga la colección con sus fichas técnicas que **no** están en Pendiente, cada una con su producto (marca con sus tallas, subcategoría y categoría), catálogos, fotos, productos asociados (STARA) y órdenes de producción con detalles, cantidades por talla, tela, color, proveedor y reasignaciones. Incluye los catálogos de estados de orden y de prioridad (criterios, reglas y niveles). `ready_references` agrupa por proceso de Gestión los lotes listos para programar: el proceso está En revisión o Aprobado en la ficha y no tiene fecha; después del primero, además tiene un ingreso aprobado al proceso. `unworked_dates` lista las fechas que ya pasaron sin que el lote se trabajara en el proceso (no se borran: la pantalla las muestra en rojo para reprogramar).",
+     *     description="Sin `trademark_id` devuelve la colección y `tree` (marcas con sus tallas → categorías → subcategorías de las fichas que **no** están en Pendiente, con `technical_sheets_count`), con `technical_sheets` vacío; con `search` el árbol solo incluye lo que coincide. Con `trademark_id` (y opcionalmente `category_id` o `subcategory_id`) devuelve además esas fichas. Cada ficha trae su producto (marca con sus tallas, subcategoría y categoría), catálogos, fotos, productos asociados (STARA) y órdenes de producción con detalles, cantidades por talla, tela, color, proveedor y reasignaciones. Incluye los catálogos de estados de orden y de prioridad (criterios, reglas y niveles). `ready_references` agrupa por proceso de Gestión los lotes listos para programar: el proceso está En revisión o Aprobado en la ficha y no tiene fecha; después del primero, además tiene un ingreso aprobado al proceso. `unworked_dates` lista las fechas que ya pasaron sin que el lote se trabajara en el proceso (no se borran: la pantalla las muestra en rojo para reprogramar).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(name="trademark_id", in="query", required=false, description="Marca: pide las fichas de esa marca.", @OA\Schema(type="integer", example=21)),
+     *     @OA\Parameter(name="category_id", in="query", required=false, description="Acota las fichas a una categoría (requiere trademark_id).", @OA\Schema(type="integer", example=7)),
+     *     @OA\Parameter(name="subcategory_id", in="query", required=false, description="Acota las fichas a una subcategoría (requiere trademark_id).", @OA\Schema(type="integer", example=112)),
      *     @OA\Parameter(name="search", in="query", required=false, description="Solo las fichas cuya referencia empiece por este código. `ready_references` no se filtra.", @OA\Schema(type="string", example="BO100000")),
      *
      *     @OA\Response(
@@ -264,21 +267,45 @@ class ManagementProductionController extends Controller
             $plan = app(ProductionPlanService::class);
             // «BO123589-B»: también se busca como referencia y lote
             $lot = preg_match('/^(.+)-([^-]+)$/', (string) $request->input('search'), $parts) ? $parts : null;
-            $collection = Collection::with([
-                'item',
-                'technical_sheets' => function ($query) use ($request, $lot) {
-                    $query->where('status', '!=', TechnicalSheet::PENDING)
-                        ->when($request->filled('search'), fn ($sheets) => $sheets->where(fn ($code) => $code
-                            ->whereHas('product', fn ($product) => $product->where('code', 'like', $request->input('search').'%'))
-                            ->when($lot, fn ($by_lot) => $by_lot->orWhere(fn ($sheet) => $sheet
-                                ->whereHas('product', fn ($product) => $product->where('code', 'like', $lot[1].'%'))
-                                ->whereHas('production_orders', fn ($order) => $order->where('cut', $lot[2]))))))
-                        ->with(['technical_sheet_details' => ['typology'], 'product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t', 'products', 'production_orders' => ['production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']]);
-                },
-            ])->findOrFail($id);
-            $collection->setAttribute('unworked_dates', $plan->unworkedDates((int) $id));
-            $collection->setAttribute('ready_references', $plan->readyReferences((int) $id));
-            $collection->setAttribute('worked_processes', $plan->workedProcesses((int) $id));
+            $collection = Collection::with(['item'])->findOrFail($id);
+            $sheets = fn () => $collection->technical_sheets()
+                ->where('status', '!=', TechnicalSheet::PENDING)
+                ->when($request->filled('search'), fn ($sheets) => $sheets->where(fn ($code) => $code
+                    ->whereHas('product', fn ($product) => $product->where('code', 'like', $request->input('search').'%'))
+                    ->when($lot, fn ($by_lot) => $by_lot->orWhere(fn ($sheet) => $sheet
+                        ->whereHas('product', fn ($product) => $product->where('code', 'like', $lot[1].'%'))
+                        ->whereHas('production_orders', fn ($order) => $order->where('cut', $lot[2]))))));
+
+            $tree = [];
+            foreach ($sheets()->select('id', 'product_id')->with(['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']]])->get() as $technical_sheet) {
+                $trademark = $technical_sheet->product?->trademark;
+                $subcategory = $technical_sheet->product?->subcategory;
+                $category = $subcategory?->category->first();
+                if (! $trademark || ! $category || ! $subcategory) {
+                    continue;
+                }
+                $tree[$trademark->id] ??= $trademark->toArray() + ['categories' => []];
+                $tree[$trademark->id]['categories'][$category->id] ??= collect($category->toArray())->except('pivot')->all() + ['subcategories' => []];
+                $tree[$trademark->id]['categories'][$category->id]['subcategories'][$subcategory->id] ??= collect($subcategory->toArray())->except('category')->all() + ['technical_sheets_count' => 0];
+                $tree[$trademark->id]['categories'][$category->id]['subcategories'][$subcategory->id]['technical_sheets_count']++;
+            }
+
+            $technical_sheets = $request->filled('trademark_id')
+                ? $sheets()
+                    ->whereHas('product', fn ($product) => $product->where('trademark_id', $request->integer('trademark_id')))
+                    ->when($request->filled('subcategory_id'), fn ($query) => $query->whereHas('product', fn ($product) => $product->where('subcategory_id', $request->integer('subcategory_id'))))
+                    ->when($request->filled('category_id'), fn ($query) => $query->whereHas('product', fn ($product) => $product->whereHas('subcategory', fn ($subcategory) => $subcategory->whereHas('category', fn ($category) => $category->where('model_has_subitems.subitem_id', $request->integer('category_id'))))))
+                    ->with(['technical_sheet_details' => ['typology'], 'product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t', 'products', 'production_orders' => ['production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']])
+                    ->get()
+                : collect();
+
+            $collection->setRelation('technical_sheets', $technical_sheets);
+            $collection->tree = $tree;
+            if (! $request->filled('trademark_id')) {
+                $collection->setAttribute('unworked_dates', $plan->unworkedDates((int) $id));
+                $collection->setAttribute('ready_references', $plan->readyReferences((int) $id));
+                $collection->setAttribute('worked_processes', $plan->workedProcesses((int) $id));
+            }
 
             return $this->successResponse(
                 new CollectionResource($collection),
