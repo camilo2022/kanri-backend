@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Mcp\Http\Controllers;
 
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\WebLoginRequest;
 use App\Mcp\ActorResolver;
 use App\Mcp\Support\LoginTicket;

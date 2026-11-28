@@ -7,7 +7,7 @@ use App\Support\AuditResolver;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
-class AuditTimelineCollection extends ResourceCollection
+class AuditCollection extends ResourceCollection
 {
     private const KEEP_WITHOUT_CHANGES = ['created', 'deleted', 'restored'];
 

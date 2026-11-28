@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Mcp\Http\Controllers;
 
-use App\Http\Requests\Assistant\Key\AssistantKeyDeleteRequest;
-use App\Http\Requests\Assistant\Key\AssistantKeyStoreRequest;
+use App\Http\Controllers\Controller;
 use App\Mcp\ActorResolver;
+use App\Mcp\Http\Requests\Key\AssistantKeyDeleteRequest;
+use App\Mcp\Http\Requests\Key\AssistantKeyStoreRequest;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 

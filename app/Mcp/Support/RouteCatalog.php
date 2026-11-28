@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Support;
 
+use App\Http\Controllers\AuditController;
 use App\Mcp\McpFailure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
@@ -160,11 +161,13 @@ class RouteCatalog
     }
 
     /**
-     * Las rutas `all` (listados) se consultan por SQL con query_data, no con read_data.
+     * Las rutas `all` (listados) se consultan por SQL con query_data, no con read_data. El historial de un registro
+     * (`AuditController@all`, `/<recurso>/audit/{id}`) también se llama `all`, pero se lee con read_data.
      */
     public function isBulk(LaravelRoute $route): bool
     {
-        return str_ends_with($route->getActionName(), '@all');
+        return str_ends_with($route->getActionName(), '@all')
+            && ! str_starts_with($route->getActionName(), AuditController::class.'@');
     }
 
     public function routeByUri(string $method, string $uri): ?LaravelRoute

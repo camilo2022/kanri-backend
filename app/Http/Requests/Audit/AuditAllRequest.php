@@ -60,7 +60,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
-class AuditTimelineRequest extends FormRequest
+class AuditAllRequest extends FormRequest
 {
     public const PERMISSIONS = [
         Permission::class => 'authorization.permissions.audit',

@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\Audit\AuditTimelineRequest;
-use App\Http\Resources\Audit\AuditTimelineCollection;
+use App\Http\Requests\Audit\AuditAllRequest;
+use App\Http\Resources\Audit\AuditCollection;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\Stop;
@@ -944,7 +944,7 @@ class AuditController extends Controller
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
-    public function timeline(AuditTimelineRequest $request, $id)
+    public function all(AuditAllRequest $request, $id)
     {
         try {
             $model = $request->route('model');
@@ -973,7 +973,7 @@ class AuditController extends Controller
             });
 
             return $this->successResponse(
-                new AuditTimelineCollection($page),
+                new AuditCollection($page),
                 $this->getMessage('Success'),
                 200
             );

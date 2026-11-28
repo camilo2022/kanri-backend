@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Requests\Assistant\Key;
+namespace App\Mcp\Http\Requests\Key;
 
 use App\Services\PermissionService;
 use Illuminate\Foundation\Http\FormRequest;

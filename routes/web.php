@@ -1,11 +1,11 @@
 <?php
 
-use App\Http\Controllers\AssistantFileController;
-use App\Http\Controllers\AssistantLoginController;
+use App\Mcp\Http\Controllers\AssistantFileController;
+use App\Mcp\Http\Controllers\AssistantLoginController;
 use App\Http\Controllers\BrandImageController;
 use App\Http\Controllers\WebAuthController;
-use App\Http\Middleware\RequireAssistantPermission;
-use App\Http\Middleware\RequireS256;
+use App\Mcp\Http\Middleware\RequireAssistantPermission;
+use App\Mcp\Http\Middleware\RequireS256;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 use Laravel\Passport\Http\Controllers\AccessTokenController;

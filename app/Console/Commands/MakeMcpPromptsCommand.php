@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Controllers\AuditController;
 use App\Mcp\Support\RouteCatalog;
 use Illuminate\Console\Command;
 use Illuminate\Routing\Route as LaravelRoute;
@@ -215,9 +216,11 @@ Notas: {$notes}" : '';
 
     private function action(LaravelRoute $route): string
     {
-        $method = explode('@', $route->getActionName())[1] ?? '';
+        if (str_starts_with($route->getActionName(), AuditController::class.'@')) {
+            return 'Audit';
+        }
 
-        return $method === 'timeline' ? 'Audit' : Str::studly($method);
+        return Str::studly(explode('@', $route->getActionName())[1] ?? '');
     }
 
     private function actionFromUri(string $uri): string

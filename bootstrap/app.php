@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withCommands([__DIR__.'/../app/Mcp/Console/Commands'])
     ->withMiddleware(function ($middleware) {
         $middleware->redirectGuestsTo(fn () => null);
         $middleware->api(append: [RejectUnsafeInput::class]);

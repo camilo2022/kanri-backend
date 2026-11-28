@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Mcp\Http\Controllers;
 
+use App\Http\Controllers\Controller;
 use App\Mcp\Support\FileLink;
 
 /**

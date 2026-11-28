@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\AccountTypeController;
 use App\Http\Controllers\AreaController;
-use App\Http\Controllers\AssistantKeyController;
+use App\Mcp\Http\Controllers\AssistantKeyController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackTypeController;
@@ -145,7 +145,7 @@ Route::prefix('/authorization')->group(function () {
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
             Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Permission::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Permission::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/roles')->group(function () {
@@ -155,7 +155,7 @@ Route::prefix('/authorization')->group(function () {
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
             Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Role::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Role::class)->middleware(['auth:sanctum']);
     });
 });
 
@@ -169,7 +169,7 @@ Route::prefix('/banks')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Bank::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Bank::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/cache')->group(function () {
@@ -193,7 +193,7 @@ Route::prefix('/categorization')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Category::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Category::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/subcategories')->group(function () {
             Route::controller(SubcategoryController::class)->group(function () {
@@ -204,7 +204,7 @@ Route::prefix('/categorization')->group(function () {
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Subcategory::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Subcategory::class)->middleware(['auth:sanctum']);
         });
     });
 });
@@ -219,7 +219,7 @@ Route::prefix('/classification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Group::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Group::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/subgroups')->group(function () {
@@ -231,7 +231,7 @@ Route::prefix('/classification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Subgroup::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Subgroup::class)->middleware(['auth:sanctum']);
     });
 });
 
@@ -245,7 +245,7 @@ Route::prefix('/collections')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Collection::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Collection::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/colors')->group(function () {
@@ -257,7 +257,7 @@ Route::prefix('/colors')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Color::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Color::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/compensation_funds')->group(function () {
@@ -269,7 +269,7 @@ Route::prefix('/compensation_funds')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', CompensationFund::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', CompensationFund::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/employees')->group(function () {
@@ -281,7 +281,7 @@ Route::prefix('/employees')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Employee::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Employee::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/genders')->group(function () {
@@ -293,7 +293,7 @@ Route::prefix('/genders')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Gender::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Gender::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/health_entities')->group(function () {
@@ -305,7 +305,7 @@ Route::prefix('/health_entities')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', HealthEntity::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', HealthEntity::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/management')->group(function () {
@@ -333,7 +333,7 @@ Route::prefix('/movements')->group(function () {
         Route::post('/decline', 'decline')->middleware(['auth:sanctum']);
         Route::post('/cancel', 'cancel')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Movement::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Movement::class)->middleware(['auth:sanctum']);
 
     Route::prefix('/production_order_details')->group(function () {
         Route::controller(ProductionOrderDetailController::class)->group(function () {
@@ -352,7 +352,7 @@ Route::prefix('/navegation')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Module::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Module::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/submodules')->group(function () {
             Route::controller(SubmoduleController::class)->group(function () {
@@ -363,7 +363,7 @@ Route::prefix('/navegation')->group(function () {
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Submodule::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Submodule::class)->middleware(['auth:sanctum']);
         });
     });
 });
@@ -378,7 +378,7 @@ Route::prefix('/organizational_structure')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Area::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Area::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/positions')->group(function () {
             Route::controller(PositionController::class)->group(function () {
@@ -393,7 +393,7 @@ Route::prefix('/organizational_structure')->group(function () {
                     Route::post('/remove/{id}', 'remove')->middleware(['auth:sanctum']);
                 });
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Position::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Position::class)->middleware(['auth:sanctum']);
         });
     });
 });
@@ -407,7 +407,7 @@ Route::prefix('/pension_funds')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', PensionFund::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', PensionFund::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/people')->group(function () {
@@ -419,7 +419,7 @@ Route::prefix('/people')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Person::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Person::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/locations')->group(function () {
@@ -428,7 +428,7 @@ Route::prefix('/locations')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::put('/settings/{id}', 'settings')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Country::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Country::class)->middleware(['auth:sanctum']);
     });
     Route::get('/departments/all/{country_id}', [DepartmentController::class, 'all'])->middleware(['auth:sanctum']);
     Route::get('/cities/all/{department_id}', [CityController::class, 'all'])->middleware(['auth:sanctum']);
@@ -443,7 +443,7 @@ Route::prefix('/pieces')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Piece::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Piece::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/productivity')->group(function () {
@@ -455,7 +455,7 @@ Route::prefix('/productivity')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Productivity::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Productivity::class)->middleware(['auth:sanctum']);
 
     Route::prefix('/details')->group(function () {
         Route::controller(ProductivityDetailController::class)->group(function () {
@@ -492,7 +492,7 @@ Route::prefix('/products')->group(function () {
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Product::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Product::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/reports')->group(function () {
@@ -513,7 +513,7 @@ Route::prefix('/risk_managers')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', RiskManager::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', RiskManager::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/rules')->group(function () {
@@ -526,7 +526,7 @@ Route::prefix('/rules')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Rule::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Rule::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/sizes')->group(function () {
@@ -539,7 +539,7 @@ Route::prefix('/sizes')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Size::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Size::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/technical_sheets')->group(function () {
@@ -550,7 +550,7 @@ Route::prefix('/technical_sheets')->group(function () {
         Route::get('/pdf/{uuid}/{name?}', 'pdf')->middleware(['signed'])->name('technical_sheets.pdf');
         Route::get('/process_pdf/{uuid}/{name?}', 'process_pdf')->middleware(['signed'])->name('technical_sheets.process_pdf');
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', TechnicalSheet::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', TechnicalSheet::class)->middleware(['auth:sanctum']);
 
     Route::prefix('/production_orders')->group(function () {
         Route::controller(ProductionOrderController::class)->group(function () {
@@ -560,7 +560,7 @@ Route::prefix('/technical_sheets')->group(function () {
             Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::get('/pdf/{uuid}/{name?}', 'pdf')->middleware(['signed'])->name('production_orders.technical_sheets.pdf');
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', ProductionOrder::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', ProductionOrder::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/transformations')->group(function () {
@@ -586,7 +586,7 @@ Route::prefix('/trademarks')->group(function () {
             Route::post('/remove/{id}', 'size_remove')->middleware(['auth:sanctum']);
         });
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Trademark::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Trademark::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/typification')->group(function () {
@@ -599,7 +599,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', AccountType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', AccountType::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/back_types')->group(function () {
@@ -611,7 +611,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', BackType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', BackType::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/blood_types')->group(function () {
@@ -623,7 +623,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', BloodType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', BloodType::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/boot_types')->group(function () {
@@ -635,7 +635,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', BootType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', BootType::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/file_types')->group(function () {
@@ -647,7 +647,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', FileType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', FileType::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/file_subtypes')->group(function () {
             Route::controller(FileSubtypeController::class)->group(function () {
@@ -658,7 +658,7 @@ Route::prefix('/typification')->group(function () {
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', FileSubtype::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', FileSubtype::class)->middleware(['auth:sanctum']);
         });
     });
 
@@ -671,7 +671,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', GarmentType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', GarmentType::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/person_types')->group(function () {
@@ -683,7 +683,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', PersonType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', PersonType::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/document_types')->group(function () {
             Route::controller(DocumentTypeController::class)->group(function () {
@@ -695,7 +695,7 @@ Route::prefix('/typification')->group(function () {
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
                 Route::put('/settings/{id}', 'settings')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', DocumentType::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', DocumentType::class)->middleware(['auth:sanctum']);
         });
     });
 
@@ -708,7 +708,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', StopType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', StopType::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/stops')->group(function () {
             Route::controller(StopController::class)->group(function () {
@@ -719,7 +719,7 @@ Route::prefix('/typification')->group(function () {
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Stop::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Stop::class)->middleware(['auth:sanctum']);
         });
     });
 
@@ -732,7 +732,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', SupplierType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', SupplierType::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/suppliers')->group(function () {
             Route::controller(SupplierController::class)->group(function () {
@@ -743,7 +743,7 @@ Route::prefix('/typification')->group(function () {
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Supplier::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Supplier::class)->middleware(['auth:sanctum']);
         });
     });
 
@@ -757,7 +757,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', SupplyType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', SupplyType::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/supplies')->group(function () {
             Route::controller(SupplyController::class)->group(function () {
@@ -770,7 +770,7 @@ Route::prefix('/typification')->group(function () {
                 Route::get('/export/{supply_type_id}', 'export')->middleware(['auth:sanctum']);
                 Route::post('/import/{supply_type_id}', 'import')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Supply::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Supply::class)->middleware(['auth:sanctum']);
         });
     });
 
@@ -783,7 +783,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Typology::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Typology::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/waistband_types')->group(function () {
@@ -795,7 +795,7 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', WaistbandType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', WaistbandType::class)->middleware(['auth:sanctum']);
     });
 
     Route::prefix('/yoke_types')->group(function () {
@@ -807,12 +807,12 @@ Route::prefix('/typification')->group(function () {
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', YokeType::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', YokeType::class)->middleware(['auth:sanctum']);
     });
 });
 
 Route::prefix('/users')->group(function () {
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', User::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', User::class)->middleware(['auth:sanctum']);
     Route::controller(UserController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
@@ -840,7 +840,7 @@ Route::prefix('/wash_tones')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', WashTone::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', WashTone::class)->middleware(['auth:sanctum']);
 });
 
 Route::prefix('/workflow')->group(function () {
@@ -855,7 +855,7 @@ Route::prefix('/workflow')->group(function () {
             Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
             Route::get('/qr/{id}', 'qr')->middleware(['auth:sanctum']);
         });
-        Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Process::class)->middleware(['auth:sanctum']);
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Process::class)->middleware(['auth:sanctum']);
 
         Route::prefix('/subprocesses')->group(function () {
             Route::controller(SubprocessController::class)->group(function () {
@@ -868,7 +868,7 @@ Route::prefix('/workflow')->group(function () {
                 Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
                 Route::get('/qr/{id}', 'qr')->middleware(['auth:sanctum']);
             });
-            Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Subprocess::class)->middleware(['auth:sanctum']);
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Subprocess::class)->middleware(['auth:sanctum']);
 
             Route::prefix('/operations')->group(function () {
                 Route::controller(OperationController::class)->group(function () {
@@ -881,7 +881,7 @@ Route::prefix('/workflow')->group(function () {
                     Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
                     Route::get('/qr/{id}', 'qr')->middleware(['auth:sanctum']);
                 });
-                Route::get('/audit/{id}', [AuditController::class, 'timeline'])->defaults('model', Operation::class)->middleware(['auth:sanctum']);
+                Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Operation::class)->middleware(['auth:sanctum']);
             });
         });
     });
