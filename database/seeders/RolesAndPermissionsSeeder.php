@@ -168,7 +168,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 ],
             ],
             [
-                'role' => ['name' => 'risk_managers', 'title' => 'Admininistradoras de riesgos', 'description' => 'Gestión de Administradoras de riesgos.'],
+                'role' => ['name' => 'risk_managers', 'title' => 'Administradoras de riesgos', 'description' => 'Gestión de Administradoras de riesgos.'],
                 'permissions' => [
                     ['name' => 'risk_managers.all', 'title' => 'Listar Administradoras de riesgos.', 'description' => 'Permite listar Administradoras de riesgos..'],
                     ['name' => 'risk_managers.audit', 'title' => 'Ver historial de cambios de administradoras de riesgos', 'description' => 'Permite ver el historial de cambios de administradoras de riesgos.'],

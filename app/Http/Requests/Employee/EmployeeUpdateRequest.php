@@ -47,8 +47,8 @@ class EmployeeUpdateRequest extends FormRequest
             'health_entity_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.HealthEntity::ITEM_ID.',deleted_at,NULL'],
             'pension_fund_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.PensionFund::ITEM_ID.',deleted_at,NULL'],
             'compensation_fund_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID.',deleted_at,NULL'],
-            'start_date' => ['required', 'date', 'date_format:Y-m-d'],
-            'end_date' => ['nullable', 'date', 'date_format:Y-m-d', 'after:start_date'],
+            'start_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
+            'end_date' => ['nullable', 'date', 'date_format:Y-m-d', 'after:start_date', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
             'workstation_id' => ['nullable', 'integer', 'exists:subitems,id,deleted_at,NULL'],
         ];
     }
