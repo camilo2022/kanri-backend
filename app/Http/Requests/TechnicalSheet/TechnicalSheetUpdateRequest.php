@@ -77,9 +77,6 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'photo_t' => ['sometimes', 'required', 'array'],
             'photo_t.file' => ['sometimes', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'technical_sheet_details' => ['sometimes', 'required', 'array'],
-            'removed_details' => ['nullable', 'array'],
-            'removed_details.*.model_type' => ['required', 'in:'.Subprocess::class.','.Operation::class],
-            'removed_details.*.model_id' => ['required', 'integer'],
             'technical_sheet_details.*' => ['sometimes', 'array'],
             'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet_details.*.settings' => ['sometimes', 'array'],
@@ -138,8 +135,6 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'photo_d' => 'Foto delantera',
             'photo_t' => 'Foto trasera',
             'technical_sheet_details' => 'Detalles de la ficha tecnica',
-            'removed_details' => 'Subprocesos y operaciones quitados de la ficha',
-
         ];
     }
 
@@ -184,32 +179,27 @@ class TechnicalSheetUpdateRequest extends FormRequest
                 ->mapWithKeys(fn ($detail) => [($detail['model_type'] ?? '').':'.($detail['model_id'] ?? '') => $detail['status'] ?? null])
                 ->filter());
 
-            // Quitar de la ficha: ni lo automático, ni lo Aprobado, ni lo que algún lote ya trabajó; quitar un subproceso quita sus operaciones
+            // Si llegan los detalles, son la ficha completa: lo guardado que no llega se quitó. No se quita lo Aprobado ni lo que
+            // algún lote ya trabajó; quitar un subproceso quita sus operaciones. La edición de transformaciones no quita nada
             $removed = collect();
 
-            foreach ($this->input('removed_details', []) as $i => $item) {
-                $model = in_array($item['model_type'] ?? null, [Subprocess::class, Operation::class], true) ? $item['model_type']::find($item['model_id'] ?? null) : null;
+            if ($this->has('technical_sheet_details') && $this->is('api/technical_sheets/update/*')) {
+                foreach (app(ProductivityDetailService::class)->sheetRemovals((int) $this->route('id'), $this->input('technical_sheet_details', [])) as $model) {
+                    if ($statuses->get($model::class.':'.$model->id) === TechnicalSheetDetail::APPROVED) {
+                        $validator->errors()->add('technical_sheet_details', "No se puede quitar {$model->name} de la ficha: está Aprobado.");
 
-                if (! $model) {
-                    $validator->errors()->add("removed_details.$i", 'El subproceso u operación no existe.');
+                        continue;
+                    }
 
-                    continue;
+                    if ($error = app(ProductivityDetailService::class)->sheetRemovalError($model, (int) $this->route('id'))) {
+                        $validator->errors()->add('technical_sheet_details', $error);
+
+                        continue;
+                    }
+
+                    $removed = $removed->push($model::class.':'.$model->id)
+                        ->merge($model instanceof Subprocess ? $model->operations->map(fn ($operation) => Operation::class.':'.$operation->id) : []);
                 }
-
-                if ($statuses->get($model::class.':'.$model->id) === TechnicalSheetDetail::APPROVED) {
-                    $validator->errors()->add("removed_details.$i", "No se puede quitar {$model->name} de la ficha: está Aprobado.");
-
-                    continue;
-                }
-
-                if ($error = app(ProductivityDetailService::class)->sheetRemovalError($model, (int) $this->route('id'))) {
-                    $validator->errors()->add("removed_details.$i", $error);
-
-                    continue;
-                }
-
-                $removed = $removed->push($model::class.':'.$model->id)
-                    ->merge($model instanceof Subprocess ? $model->operations->map(fn ($operation) => Operation::class.':'.$operation->id) : []);
             }
 
             // A un proceso o subproceso Aprobado no se le agregan subprocesos ni operaciones

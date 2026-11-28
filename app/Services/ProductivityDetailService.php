@@ -662,6 +662,26 @@ class ProductivityDetailService
     }
 
     /**
+     * Subprocesos y operaciones que la ficha tiene guardados y que ya no llegan en sus detalles: la persona los quitó. Los
+     * detalles que llegan son la ficha completa. Los procesos no se quitan por aquí y los subprocesos automáticos
+     * tampoco: esos los resuelve sheetSubprocessApplies (se quedan si aplican y se eliminan solos si dejan de aplicar).
+     *
+     * @return Collection<int, Model>
+     */
+    public function sheetRemovals(int $technical_sheet_id, array $sent_details): Collection
+    {
+        $sent = collect($sent_details)->map(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''));
+
+        return TechnicalSheetDetail::where('technical_sheet_id', $technical_sheet_id)
+            ->whereIn('model_type', [Subprocess::class, Operation::class])
+            ->get()
+            ->reject(fn (TechnicalSheetDetail $detail) => $sent->contains($detail->model_type.':'.$detail->model_id))
+            ->map(fn (TechnicalSheetDetail $detail) => $detail->model_type::find($detail->model_id))
+            ->filter(fn (?Model $model) => $model && ! ($model instanceof Subprocess && ! ($model->settings->in_technical_sheet ?? false)))
+            ->values();
+    }
+
+    /**
      * Por qué no se puede quitar un subproceso u operación de la ficha, o null: un subproceso automático (no se elige en
      * la ficha) va siempre; y si algún lote de la ficha ya se trabajó ahí (o en una operación del subproceso), quitarlo
      * cambiaría la ruta de lo ya hecho.

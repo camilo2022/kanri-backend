@@ -162,19 +162,8 @@ use Illuminate\Support\Str;
  * @OA\Schema(
  *     schema="TechnicalSheetUpdateRequest",
  *     type="object",
- *     description="Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` y `technical_sheet_details` solo se actualizan si se envían; y se puede enviar `removed_details`. El id de la ficha va en la URL.",
- *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado", "Cancelado"}, example="En revision"),
- *     @OA\Property(
- *         property="removed_details",
- *         type="array",
- *         description="Subprocesos u operaciones que se quitan de la ficha (se borran con sus operaciones). No se puede quitar uno que esté Aprobado.",
- *         @OA\Items(
- *             type="object",
- *             required={"model_type", "model_id"},
- *             @OA\Property(property="model_type", type="string", enum={"App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Subprocess"),
- *             @OA\Property(property="model_id", type="integer", example=18)
- *         )
- *     )
+ *     description="Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan, los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
+ *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado", "Cancelado"}, example="En revision")
  * )
  */
 class TechnicalSheetController extends Controller
@@ -368,7 +357,7 @@ class TechnicalSheetController extends Controller
      *     path="/technical_sheets/update/{id}",
      *     tags={"Technical Sheets"},
      *     summary="Editar una ficha técnica",
-     *     description="Actualiza solo los campos que se envían (por ejemplo, únicamente `collection_id`); lo demás de la ficha no se toca. Si llegan, sincroniza sus insumos, guarda las fotos y actualiza los detalles por proceso. Lo que ya está Aprobado se conserva. `removed_details` quita subprocesos u operaciones de la ficha. Para adjuntar fotos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Permiso: `technical_sheets.update` o `technical_sheets.transformations.update`.",
+     *     description="Actualiza solo los campos que se envían (por ejemplo, únicamente `collection_id`); lo demás de la ficha no se toca. Si llegan, sincroniza sus insumos, guarda las fotos y actualiza los detalles por proceso. Lo que ya está Aprobado se conserva. Si se envían los detalles, deben ir completos: lo guardado que no llegue se quita de la ficha, salvo lo Aprobado, lo que algún lote ya trabajó y los subprocesos automáticos (esos dan 422 o los resuelve el sistema). Para adjuntar fotos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Permiso: `technical_sheets.update` o `technical_sheets.transformations.update`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -395,7 +384,7 @@ class TechnicalSheetController extends Controller
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"date": "Fecha de aporbación del producto", "removed_details": "Subprocesos y operaciones quitados de la ficha"},
+     *                 "attributes": {"date": "Fecha de aporbación del producto", "technical_sheet_details": "Detalles de la ficha tecnica"},
      *                 "errors": {"date": {"Debe ser una fecha anterior o igual a 2026-11-25."}}
      *             }
      *         )
@@ -452,20 +441,22 @@ class TechnicalSheetController extends Controller
             }
 
             if ($request->has('technical_sheet_details')) {
+                // Los detalles que llegan son la ficha completa: lo guardado que ya no llega se quitó (ya validado). Se calcula antes de guardar
+                $removals = app(ProductivityDetailService::class)->sheetRemovals($technical_sheet->id, $request->input('technical_sheet_details', []));
+
                 $this->save($request->input('technical_sheet_details', []), $technical_sheet->id, $technical_sheet->wash_tone_id ?: null);
-            }
 
-            // Lo quitado de la ficha (ya validado): el subproceso con sus operaciones
-            foreach ($request->input('removed_details', []) as $item) {
-                $model = $item['model_type']::find($item['model_id']);
-                $removed = collect([$model])->concat($model instanceof Subprocess ? $model->operations : []);
+                // Lo quitado: el subproceso con sus operaciones
+                foreach ($removals as $model) {
+                    $removed = collect([$model])->concat($model instanceof Subprocess ? $model->operations : []);
 
-                TechnicalSheetDetail::where('technical_sheet_id', $technical_sheet->id)
-                    ->where(fn ($query) => $removed->each(fn ($item) => $query->orWhere(fn ($own) => $own
-                        ->where('model_type', $item::class)
-                        ->where('model_id', $item->id))))
-                    ->get()
-                    ->each->delete();
+                    TechnicalSheetDetail::where('technical_sheet_id', $technical_sheet->id)
+                        ->where(fn ($query) => $removed->each(fn ($item) => $query->orWhere(fn ($own) => $own
+                            ->where('model_type', $item::class)
+                            ->where('model_id', $item->id))))
+                        ->get()
+                        ->each->delete();
+                }
             }
 
             return $this->successResponse(
