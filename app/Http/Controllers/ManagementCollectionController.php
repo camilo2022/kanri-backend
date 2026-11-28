@@ -155,10 +155,13 @@ class ManagementCollectionController extends Controller
      * @OA\Get(
      *     path="/management/collections/find/{id}",
      *     tags={"Management › Collections"},
-     *     summary="Obtener una colección con sus fichas técnicas para gestionarlas",
-     *     description="Carga la colección con todas sus fichas técnicas: producto (marca, subcategoría y categoría), insumos con su tipo, estado por proceso con tipología, tipo de prenda, tono de lavado, tipo de bota y fotos delantera y trasera.",
+     *     summary="Obtener una colección con su árbol de marcas y, filtradas, sus fichas técnicas",
+     *     description="Sin filtros devuelve la colección y `tree` (marcas → categorías → subcategorías de las fichas de la colección, con `technical_sheets_count` por subcategoría), con `technical_sheets` vacío. Con `trademark_id` devuelve además las fichas de esa marca, y se pueden acotar con `category_id` y `subcategory_id`. Cada ficha trae producto (marca, subcategoría y categoría), insumos con su tipo, estado por proceso con tipología, tipo de prenda, tono de lavado, tipo de bota y fotos delantera y trasera.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(name="trademark_id", in="query", required=false, description="Marca: pide las fichas de esa marca.", @OA\Schema(type="integer", example=21)),
+     *     @OA\Parameter(name="category_id", in="query", required=false, description="Acota las fichas a una categoría (requiere trademark_id).", @OA\Schema(type="integer", example=7)),
+     *     @OA\Parameter(name="subcategory_id", in="query", required=false, description="Acota las fichas a una subcategoría (requiere trademark_id).", @OA\Schema(type="integer", example=112)),
      *     @OA\Response(
      *         response=200,
      *         description="Colección cargada correctamente",
@@ -173,8 +176,33 @@ class ManagementCollectionController extends Controller
     public function find(CollectionFindRequest $request, $id)
     {
         try {
-            $collection = Collection::with(['technical_sheets' => ['collection', 'product' => ['trademark', 'subcategory' => ['category']], 'supplies' => ['supply_type'], 'technical_sheet_details' => ['typology'], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t']])
-                ->findOrFail($id);
+            $collection = Collection::findOrFail($id);
+
+            $tree = [];
+            foreach ($collection->technical_sheets()->select('id', 'product_id')->with(['product' => ['trademark', 'subcategory' => ['category']]])->get() as $technical_sheet) {
+                $trademark = $technical_sheet->product?->trademark;
+                $subcategory = $technical_sheet->product?->subcategory;
+                $category = $subcategory?->category->first();
+                if (! $trademark || ! $category || ! $subcategory) {
+                    continue;
+                }
+                $tree[$trademark->id] ??= $trademark->toArray() + ['categories' => []];
+                $tree[$trademark->id]['categories'][$category->id] ??= collect($category->toArray())->except('pivot')->all() + ['subcategories' => []];
+                $tree[$trademark->id]['categories'][$category->id]['subcategories'][$subcategory->id] ??= collect($subcategory->toArray())->except('category')->all() + ['technical_sheets_count' => 0];
+                $tree[$trademark->id]['categories'][$category->id]['subcategories'][$subcategory->id]['technical_sheets_count']++;
+            }
+
+            $technical_sheets = $request->filled('trademark_id')
+                ? $collection->technical_sheets()
+                    ->whereHas('product', fn ($query) => $query->where('trademark_id', $request->integer('trademark_id')))
+                    ->when($request->filled('subcategory_id'), fn ($query) => $query->whereHas('product', fn ($query) => $query->where('subcategory_id', $request->integer('subcategory_id'))))
+                    ->when($request->filled('category_id'), fn ($query) => $query->whereHas('product', fn ($query) => $query->whereHas('subcategory', fn ($query) => $query->whereHas('category', fn ($query) => $query->where('model_has_subitems.subitem_id', $request->integer('category_id'))))))
+                    ->with(['collection', 'product' => ['trademark', 'subcategory' => ['category']], 'supplies' => ['supply_type'], 'technical_sheet_details' => ['typology'], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t'])
+                    ->get()
+                : collect();
+
+            $collection->setRelation('technical_sheets', $technical_sheets);
+            $collection->tree = $tree;
 
             return $this->successResponse(
                 new CollectionResource($collection),
