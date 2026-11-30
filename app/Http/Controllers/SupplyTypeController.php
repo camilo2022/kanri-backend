@@ -268,8 +268,7 @@ class SupplyTypeController extends Controller
     public function find(SupplyTypeFindRequest $request, $id)
     {
         try {
-            $supply_type = SupplyType::with(['supplies'])
-                ->findOrFail($id);
+            $supply_type = SupplyType::findOrFail($id);
 
             return $this->successResponse(
                 new SupplyTypeResource($supply_type),

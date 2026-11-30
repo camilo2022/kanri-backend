@@ -488,7 +488,7 @@ class SupplyController extends Controller
      *     path="/typification/supply_types/supplies/export/{supply_type_id}",
      *     tags={"Typification › Supplies"},
      *     summary="Exportar a Excel los insumos de un tipo",
-     *     description="Descarga `insumos.xlsx`: una hoja con los insumos del tipo y, por cada campo `selectdinamic` múltiple del formulario, una hoja con sus relaciones. Sirve también como plantilla para importar.",
+     *     description="Descarga `INSUMOS_<TIPO DE INSUMO>.xlsx` (por ejemplo `INSUMOS_ROLLO.xlsx`): una hoja con los insumos del tipo y, por cada campo `selectdinamic` múltiple del formulario, una hoja con sus relaciones. Sirve también como plantilla para importar.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(
      *         name="supply_type_id",
@@ -517,7 +517,9 @@ class SupplyController extends Controller
      */
     public function export(SupplyExcelRequest $request, $supply_type_id)
     {
-        return Excel::download(new SupplyExport($supply_type_id), 'insumos.xlsx');
+        $name = trim(preg_replace('/[^\p{L}\p{N}]+/u', '_', SupplyType::findOrFail($supply_type_id)->name), '_');
+
+        return Excel::download(new SupplyExport($supply_type_id), 'INSUMOS_'.$name.'.xlsx');
     }
 
     /**
