@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Productivity;
 
-use App\Models\Productivity;
 use App\Models\Process;
+use App\Models\Productivity;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -139,7 +139,7 @@ class ProductivityUpdateRequest extends FormRequest
             $this->merge([
                 'date' => $shift->date->format('Y-m-d'),
                 'start_time' => substr($shift->start_time, 0, 5),
-                'settings' => $shift->publicSettings(),
+                'settings' => $shift->settings,
             ]);
         }
     }

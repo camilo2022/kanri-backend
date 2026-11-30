@@ -17,7 +17,7 @@ class ProductivityResource extends JsonResource
                 'date' => $this->date ? Carbon::parse($this->date)->format('Y-m-d') : null,
                 'start_time' => $this->start_time,
                 'end_time' => $this->end_time,
-                'settings' => $this->publicSettings(),
+                'settings' => $this->settings,
                 'duration_hours' => $this->duration_hours,
                 'goal_day' => $this->goal_day,
                 'created_at' => $this->formatDate($this->created_at),

@@ -25,6 +25,7 @@ use OpenApi\Annotations as OA;
  *     allOf={
  *         @OA\Schema(ref="#/components/schemas/User"),
  *         @OA\Schema(
+ *
  *             @OA\Property(property="processes", type="array", description="Procesos asignados (con `pivot`).", @OA\Items(ref="#/components/schemas/Subitem")),
  *             @OA\Property(property="subprocesses", type="array", description="Subprocesos asignados (con `pivot`).", @OA\Items(ref="#/components/schemas/Subitem")),
  *             @OA\Property(property="operations", type="array", description="Operaciones asignadas (con `pivot`).", @OA\Items(ref="#/components/schemas/Subitem"))
@@ -36,6 +37,7 @@ use OpenApi\Annotations as OA;
  *     schema="LoginRequest",
  *     type="object",
  *     required={"username", "password"},
+ *
  *     @OA\Property(property="username", type="string", example="lauragomezr", description="Nombre de usuario, con o sin @"),
  *     @OA\Property(property="password", type="string", format="password", example="Calidad2026*")
  * )
@@ -43,6 +45,7 @@ use OpenApi\Annotations as OA;
  * @OA\Schema(
  *     schema="LoginResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -56,6 +59,7 @@ use OpenApi\Annotations as OA;
  * @OA\Schema(
  *     schema="AuthProfileResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -68,9 +72,11 @@ use OpenApi\Annotations as OA;
  *             property="navegation",
  *             type="array",
  *             description="Menú del usuario: módulos con solo los submódulos cuyo permiso tiene asignado directamente.",
+ *
  *             @OA\Items(ref="#/components/schemas/Module")
  *         )
  *     ),
+ *
  *     @OA\Property(property="message", type="string", example="Usuario obtenido"),
  *     @OA\Property(property="error", type="boolean", example=false)
  * )
@@ -85,31 +91,41 @@ class AuthController extends Controller
      *     tags={"Auth"},
      *     summary="Iniciar sesión",
      *     description="Devuelve el usuario y un token nuevo, que se envía en `Authorization: Bearer <token>` (botón Authorize). Cada inicio de sesión crea su propio token: las sesiones abiertas en otros equipos (web, app móvil) siguen activas. No requiere token.",
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\JsonContent(ref="#/components/schemas/LoginRequest")
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Autenticación exitosa",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/LoginResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=404,
      *         description="No existe un usuario con ese nombre de usuario.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ServerErrorResponse",
      *             example={"error": {"message": "No se encontraron resultados para la búsqueda.", "error": "No query results for model [App\Models\User]."}}
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos (formato de error de validación) o contraseña incorrecta (formato `error`).",
+     *
      *         @OA\JsonContent(
      *             oneOf={
+     *
      *                 @OA\Schema(ref="#/components/schemas/ValidationErrorResponse"),
      *                 @OA\Schema(ref="#/components/schemas/ServerErrorResponse")
      *             },
+     *
      *             @OA\Examples(
      *                 example="validacion",
      *                 summary="Datos inválidos",
@@ -122,15 +138,15 @@ class AuthController extends Controller
      *             )
      *         )
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
     public function login(LoginRequest $request)
     {
-        // Hasta 5 intentos fallidos con el mismo usuario desde la misma red; al superarlos solo ese usuario queda
-        // bloqueado 15 minutos. Equivocarse con un usuario no bloquea a los demás
         $username = ltrim(trim((string) $request->input('username')), '@');
         $throttle = new LoginThrottle('api');
+
         if ($block = $throttle->blocked($username, $request->ip())) {
             return $this->errorResponse(
                 [
@@ -142,10 +158,8 @@ class AuthController extends Controller
         }
 
         try {
-            // Se acepta con o sin la @ que se muestra en pantalla
             $user = User::with(['employee' => ['person']])->where('username', $username)->first();
 
-            // Usuario inexistente y contraseña incorrecta responden igual, para no revelar qué usuarios existen
             if (! $user || ! Hash::check($request->input('password'), $user->password)) {
                 $throttle->fail($username, $request->ip());
 
@@ -160,7 +174,6 @@ class AuthController extends Controller
 
             $throttle->succeed($username, $request->ip());
 
-            // Cada inicio de sesión crea su propio token: las sesiones de otros equipos (web, app móvil) siguen activas
             $token = $user->createToken('auth_token')->plainTextToken;
             $user->load(['roles', 'permissions', 'processes', 'subprocesses', 'operations']);
 
@@ -190,11 +203,14 @@ class AuthController extends Controller
      *     summary="Obtener el usuario autenticado y su menú",
      *     description="Perfil completo del dueño del token y los módulos/submódulos que puede ver.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Usuario obtenido",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/AuthProfileResponse")
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
@@ -236,10 +252,13 @@ class AuthController extends Controller
      *     summary="Cerrar sesión",
      *     description="Borra solo el token con el que se hace la petición: cierra la sesión en este equipo; las de otros equipos siguen activas.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Cierre de sesión exitoso. `user` llega sin relaciones.",
+     *
      *         @OA\JsonContent(
+     *
      *             @OA\Property(
      *                 property="data",
      *                 type="object",
@@ -258,6 +277,7 @@ class AuthController extends Controller
      *             @OA\Property(property="error", type="boolean", example=false)
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
@@ -266,9 +286,7 @@ class AuthController extends Controller
     {
         try {
             $user = Auth::user();
-            // Solo se cierra esta sesión (el token con el que se hizo la petición); las de otros equipos siguen
             $user->currentAccessToken()->delete();
-            // La llave de IA muere con la sesión
             $user->tokens()->where('name', ActorResolver::KEY_NAME)->delete();
 
             return $this->successResponse(

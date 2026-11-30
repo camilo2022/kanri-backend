@@ -7,12 +7,11 @@ use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailDeleteRe
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailFinishRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailMinusRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailMovementRequest;
-use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailWorkstationMineRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailOptionsRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailPlusRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailReferenceRequest;
-use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailReprocessDeleteRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailReprocessAllRequest;
+use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailReprocessDeleteRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailReprocessRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailScheduleRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailStartRequest;
@@ -21,16 +20,17 @@ use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailStopRequ
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailStoreRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailTechnicalSheetRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailUpdateRequest;
+use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailWorkstationMineRequest;
 use App\Http\Requests\Productivity\ProductivityDetail\ProductivityDetailWorkstationRequest;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailCollection;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailFinishResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailMovementResource;
-use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailWorkstationMineResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailOptionsResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailReferenceResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailReprocessResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailScheduledResource;
+use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailWorkstationMineResource;
 use App\Http\Resources\Productivity\ProductivityDetail\ProductivityDetailWorkstationResource;
 use App\Models\Employee;
 use App\Models\Movement;
@@ -54,7 +54,6 @@ use Illuminate\Support\Collection;
  *     name="Productivities › Details",
  *     description="Endpoints para gestionar los registros de trabajo de los turnos"
  * )
- *
  * @OA\Tag(
  *     name="Productivities › Details › Workstation",
  *     description="Endpoints para gestionar el trabajo en la estación de cada puesto"
@@ -290,7 +289,6 @@ class ProductivityDetailController extends Controller
                     ->where('model_id', $workstation['model_id']))))
                 ->orderBy('start')
                 ->get()
-                // El subproceso de las operaciones: de ahí heredan el multiplicador del tiempo (botones de la ficha)
                 ->loadMorph('model', [Operation::class => ['subprocess']]);
 
             return $this->successResponse(
@@ -409,7 +407,6 @@ class ProductivityDetailController extends Controller
                 $workstation ??= $model::where('settings->uuid', $token)->first();
             }
 
-            // En un puesto programado pueden trabajar varios grupos: la pantalla elige su trabajo de la lista
             $service = app(ProductivityDetailService::class);
             $process = $service->processOfWorkstation($workstation);
             $groups = $process && $service->programmable($process, $workstation);
@@ -596,9 +593,7 @@ class ProductivityDetailController extends Controller
             $employees = collect($request->input('employees'))->map(fn ($id) => (int) $id);
 
             $scheduled = $service->schedulable($process, $workstation) ? $service->scheduledDetail($shift, $workstation, $production_order, $employees) : null;
-            // El mismo grupo con otros puestos del lote a la vez (PARCHE + RELOJERA): se inician juntos
             $companions = $scheduled ? $service->companionsToStart($scheduled, $process) : collect();
-            // A quién reemplazó cada persona (el programado que estaba ocupado en otro trabajo)
             $replaces = collect((array) $request->input('replaces'))->mapWithKeys(fn ($old, $new) => [(int) $new => (int) $old]);
 
             $productivity_detail = $this->startRow($service, $shift, $process, $workstation, $production_order, $scheduled, $employees, $replaces);
@@ -640,19 +635,14 @@ class ProductivityDetailController extends Controller
         $productivity_detail->rule_id = $rule->id;
         $limit = $service->unitsLimit($shift, $production_order, $workstation, $process, $scheduled ? $service->scheduledStart($scheduled) : now());
         $start = $service->startTime($shift, $workstation, $production_order, $service->programmable($process, $workstation) ? $scheduled : null, $employees);
-        // Por lote (Corte) no empieza antes de su hora programada, salvo que se adelante
         $productivity_detail->start = match (true) {
-            // Sin programación en el puesto: empieza cuando realmente lo escanean
             ! $scheduled && $service->schedulable($process, $workstation) => now(),
             $scheduled && ! $service->programmable($process, $workstation) => $service->lotStart($start, $scheduled, $shift),
             default => $start,
         };
-        // Por lotes se guarda la capacidad de la regla para esas personas (la regla puede cambiar después); por
-        // unidades no hace falta: el tiempo por unidad sale de la regla asociada
         $productivity_detail->settings = array_merge(
             (array) $productivity_detail->settings,
             ['scanned_at' => now()->format('Y-m-d H:i:s')],
-            // El puesto programado antes no ha hecho nada: este toma el lote, salvo que vaya antes en la cadena (ahí espera)
             $limit && $limit['limit'] < 1 && ! $limit['chain'] ? ['took_lot' => true] : [],
             $service->measuredByUnits($workstation) ? [] : ['capacity' => $service->capacity($rule, $workstation, $employees->count())]
         );
@@ -716,6 +706,7 @@ class ProductivityDetailController extends Controller
      *     @OA\Response(
      *         response=422,
      *         description="El turno no existe, el proceso no tiene puestos con medición o el turno ya terminó.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -725,6 +716,7 @@ class ProductivityDetailController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -1389,10 +1381,10 @@ class ProductivityDetailController extends Controller
      *     @OA\Parameter(name="id", in="path", required=true, description="Registro de trabajo (productivity_details)", @OA\Schema(type="integer", example=12)),
      *
      *     @OA\Response(response=200, description="Reprocesos y pasos disponibles", @OA\JsonContent(ref="#/components/schemas/ProductivityDetailReprocessResponse")),
-     *
      *     @OA\Response(
      *         response=422,
      *         description="El registro no existe, el proceso no permite reprocesos o el trabajo aún no se ha iniciado.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -1402,6 +1394,7 @@ class ProductivityDetailController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -1447,10 +1440,10 @@ class ProductivityDetailController extends Controller
      *     )),
      *
      *     @OA\Response(response=201, description="Reproceso registrado", @OA\JsonContent(ref="#/components/schemas/ProductivityDetailReprocessResponse")),
-     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos: proceso sin reprocesos, trabajo sin iniciar, paso que el lote no lleva o con menos unidades hechas que las devueltas.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -1460,6 +1453,7 @@ class ProductivityDetailController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -1508,10 +1502,10 @@ class ProductivityDetailController extends Controller
      *     @OA\Parameter(name="index", in="path", required=true, description="Posición del reproceso en `reprocesses` (empieza en 0)", @OA\Schema(type="integer", minimum=0, example=0)),
      *
      *     @OA\Response(response=200, description="Reproceso anulado", @OA\JsonContent(ref="#/components/schemas/ProductivityDetailReprocessResponse")),
-     *
      *     @OA\Response(
      *         response=422,
      *         description="El registro no existe o el reproceso no existe en el trabajo.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -1521,6 +1515,7 @@ class ProductivityDetailController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")

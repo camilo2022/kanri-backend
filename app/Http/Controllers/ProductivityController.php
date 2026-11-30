@@ -25,6 +25,7 @@ use Carbon\Carbon;
  *     schema="Productivity",
  *     type="object",
  *     description="Turno de productividad de un proceso, subproceso u operación en un día. `status`, `duration_hours` y `goal_day` se calculan en el servidor. Las claves `productivity_details` y `planned_orders` solo vienen cuando el controlador carga el detalle (`all` y `find`).",
+ *
  *     @OA\Property(property="id", type="integer", example=1),
  *     @OA\Property(property="model_type", type="string", description="Elemento al que pertenece el turno. Al crear o editar solo se admite un proceso.", enum={"App\Models\Process", "App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Process"),
  *     @OA\Property(property="model_id", type="integer", example=206),
@@ -45,6 +46,7 @@ use Carbon\Carbon;
  * @OA\Schema(
  *     schema="ProductivityResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -57,6 +59,7 @@ use Carbon\Carbon;
  * @OA\Schema(
  *     schema="ProductivityListResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -71,6 +74,7 @@ use Carbon\Carbon;
  *     schema="ProductivityStoreRequest",
  *     type="object",
  *     required={"model_type", "model_id", "date", "start_time", "end_time", "settings"},
+ *
  *     @OA\Property(property="model_type", type="string", enum={"App\Models\Process"}, description="Solo se crean turnos de procesos.", example="App\Models\Process"),
  *     @OA\Property(property="model_id", type="integer", description="Proceso del turno.", example=206),
  *     @OA\Property(property="date", type="string", format="date", description="No puede ser anterior a hoy.", example="2026-10-26"),
@@ -94,6 +98,7 @@ class ProductivityController extends Controller
      *     summary="Listar los turnos de un proceso, subproceso u operación",
      *     description="Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(name="model_type", in="query", required=true, description="Tipo de elemento.", @OA\Schema(type="string", enum={"App\Models\Process", "App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Process")),
      *     @OA\Parameter(name="model_id", in="query", required=true, description="Identificador del proceso, subproceso u operación, según `model_type`.", @OA\Schema(type="integer", example=206)),
      *     @OA\Parameter(name="date", in="query", required=false, description="Solo los turnos de ese día (Y-m-d).", @OA\Schema(type="string", format="date", example="2026-10-26")),
@@ -104,20 +109,26 @@ class ProductivityController extends Controller
      *         in="query",
      *         required=false,
      *         description="Columna para ordenar. Solo se aplica junto con `dir`.",
+     *
      *         @OA\Schema(type="string", enum={"id", "date", "start_time", "end_time", "created_at", "updated_at"}, example="date")
      *     ),
+     *
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
      *     @OA\Parameter(name="with_trashed", in="query", required=false, description="Incluir los turnos desactivados. El Request no lo valida; el controlador lo lee como booleano.", @OA\Schema(type="boolean", example=false)),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Lista de turnos cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductivityListResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Parámetros de consulta inválidos.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -127,6 +138,7 @@ class ProductivityController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -185,18 +197,24 @@ class ProductivityController extends Controller
      *     summary="Crear un turno",
      *     description="Crea el turno de un proceso en un día. No se permiten fechas anteriores a hoy ni horarios que se crucen con otro turno del mismo proceso ese día. Si el proceso se mide por lotes, `settings.goal_hour` es obligatorio. Hoy responde 200 (no 201), tal como está escrito el controlador. Requiere el permiso `productivity.store`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductivityStoreRequest")
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Turno creado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductivityResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -206,6 +224,7 @@ class ProductivityController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -337,7 +356,6 @@ class ProductivityController extends Controller
 
             $productivity->save();
 
-            // Si el turno se corre (otra hora de inicio u otro día), su programación sin iniciar se corre lo mismo
             $seconds = (int) round($starts_at->diffInSeconds($productivity->startsAt(), false));
 
             if ($seconds !== 0) {
