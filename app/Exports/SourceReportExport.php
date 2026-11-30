@@ -13,8 +13,9 @@ class SourceReportExport extends ReportExport
 {
     /**
      * @param  array<int, int>  $levels  Nivel de agrupación de cada fila de datos (0 = sin agrupar)
+     * @param  bool  $summary_below  El botón +/− va en la fila de resumen de abajo (true) o de arriba (false)
      */
-    public function __construct(array $data, array $fields, protected array $levels)
+    public function __construct(array $data, array $fields, protected array $levels, protected bool $summary_below = true)
     {
         parent::__construct($data, $fields);
     }
@@ -35,7 +36,7 @@ class SourceReportExport extends ReportExport
                 }
             }
 
-            $sheet->setShowSummaryBelow(true);
+            $sheet->setShowSummaryBelow($this->summary_below);
         };
 
         return $events;

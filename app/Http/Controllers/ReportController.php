@@ -408,6 +408,52 @@ class ReportController extends Controller
     }
 
     /**
+     * Agrupa las filas por ficha (los datos de producto y ficha son iguales): cada ficha queda con una fila de resumen
+     * (nivel 0, con «-» en las columnas del proceso) y sus filas completas debajo (nivel 1), para que los filtros del
+     * Excel actúen sobre todas las filas, también sobre las de la tabla.
+     *
+     * @return array{0: array, 1: array<int, int>}
+     */
+    private function group_by_sheet(array $rows, array $fields, array $labels): array
+    {
+        $context = collect($fields)->filter(fn ($item) => filled(data_get($item, 'data_key')))->values()
+            ->map(fn ($item) => (bool) data_get($item, 'context'));
+        $context_labels = collect($labels)->filter(fn ($label, $index) => $context[$index] ?? false)->values()->all();
+        $sheet_labels = array_values(array_diff($labels, $context_labels));
+
+        if (! $context_labels || ! $sheet_labels) {
+            return [$rows, []];
+        }
+
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $groups[json_encode(array_map(fn ($label) => data_get($row, "{$label}.value"), $sheet_labels))][] = $row;
+        }
+
+        $grouped = [];
+        $levels = [];
+
+        foreach ($groups as $items) {
+            $summary = [];
+
+            foreach ($labels as $label) {
+                $summary[$label] = in_array($label, $context_labels, true) ? ['value' => '-', 'style' => null] : $items[0][$label];
+            }
+
+            $grouped[] = $summary;
+            $levels[] = 0;
+
+            foreach ($items as $item) {
+                $grouped[] = $item;
+                $levels[] = 1;
+            }
+        }
+
+        return [$grouped, $levels];
+    }
+
+    /**
      * Caminos que recorren las columnas pedidas para precargarlos: el data_key de cada columna y, en las columnas
      * dinámicas (tallas, procesos), las relaciones de su valor y su estilo.
      */
@@ -684,7 +730,15 @@ class ReportController extends Controller
             $data_export = (new DataCollection($data, $fields, $configured_fields, data_get($report->settings, 'context'), $model_type, $model_id))
                 ->toArray($request);
 
-            $cells = $data_export['data']->count() * count($data_export['fields']);
+            $rows = $data_export['data']->toArray();
+            $levels = [];
+
+            // Reportes con tabla dinámica: una fila por ficha (producto y ficha) con sus filas de la tabla agrupadas debajo
+            if (data_get($report->settings, 'context.source.multiple')) {
+                [$rows, $levels] = $this->group_by_sheet($rows, $fields, $data_export['fields']);
+            }
+
+            $cells = count($rows) * count($data_export['fields']);
 
             if ($cells > self::EXPORT_MAX_CELLS) {
                 return response()->json([
@@ -693,7 +747,10 @@ class ReportController extends Controller
                 ], 422);
             }
 
-            return Excel::download(new ReportExport($data_export['data']->toArray(), $data_export['fields']), 'report.xlsx');
+            return Excel::download(
+                $levels ? new SourceReportExport($rows, $data_export['fields'], $levels, false) : new ReportExport($rows, $data_export['fields']),
+                'report.xlsx'
+            );
 
         } catch (\Throwable $e) {
             return $this->errorResponse(
