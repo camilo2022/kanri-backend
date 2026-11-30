@@ -158,6 +158,7 @@ class SupplyStoreRequest extends FormRequest
             }
 
             app(SupplyService::class)->validate($validator, $this, $supply_type?->settings?->form ?? [], null);
+            app(SupplyService::class)->validateRollColors($validator, $this, $supply_type);
         });
     }
 

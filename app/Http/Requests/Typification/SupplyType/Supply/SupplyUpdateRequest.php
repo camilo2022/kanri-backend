@@ -161,6 +161,7 @@ class SupplyUpdateRequest extends FormRequest
             }
 
             app(SupplyService::class)->validate($validator, $this, $supply_type?->settings?->form ?? [], Supply::with(['files'])->find($this->route('id')));
+            app(SupplyService::class)->validateRollColors($validator, $this, $supply_type);
         });
     }
 

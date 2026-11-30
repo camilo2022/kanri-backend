@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Color;
 use App\Models\FileSubtype;
 use App\Models\Size;
 use App\Models\Supply;
+use App\Models\SupplyType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
@@ -14,6 +16,9 @@ class SupplyService
 {
     // Campos del formulario que no son valores sueltos ni relaciones directas: fotos y campos «asociado a»
     public const SPECIAL_TYPES = ['photo', 'associated'];
+
+    // Colores que puede llevar un rollo (de los que tiene su tela)
+    public const MAX_ROLL_COLORS = 4;
 
     /**
      * Campos del formulario del tipo de insumo que son foto: el campo Foto (general) y el «asociado a» sin catálogo.
@@ -49,6 +54,38 @@ class SupplyService
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * En los tipos de insumo de rollo (settings.paragraph = roll) el color son de 1 a 4 colores de los que tiene la tela elegida.
+     */
+    public function validateRollColors($validator, Request $request, ?SupplyType $supply_type): void
+    {
+        if (data_get($supply_type, 'settings.paragraph') !== 'roll') {
+            return;
+        }
+
+        $form = collect($supply_type->settings->form ?? [])->where('type', 'selectdinamic');
+        $color = $form->firstWhere('model', Color::class);
+        $fabric = $form->firstWhere('model', Supply::class);
+
+        if (! $color || ! $fabric) {
+            return;
+        }
+
+        $color_ids = collect(Arr::wrap($request->input("class.$color->field")))->filter()->values();
+
+        if ($color_ids->count() > self::MAX_ROLL_COLORS) {
+            $validator->errors()->add("class.$color->field", 'Se pueden elegir máximo '.self::MAX_ROLL_COLORS.' colores.');
+        }
+
+        $allowed = Supply::find($request->input("class.$fabric->field"))?->related(Color::class)->pluck('subitems.id') ?? collect();
+
+        foreach ($color_ids as $key => $id) {
+            if (! $allowed->contains((int) $id)) {
+                $validator->errors()->add("class.$color->field.$key", 'No es un color de la tela elegida.');
+            }
+        }
     }
 
     /**
