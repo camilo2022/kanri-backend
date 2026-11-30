@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
@@ -65,6 +66,8 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class ReportController extends Controller
 {
+    private const EXPORT_MAX_ROWS = 5000;
+
     use ApiMessage, ApiResponser, ModelTypes, ReportValues;
 
     /**
@@ -314,7 +317,6 @@ class ReportController extends Controller
             'productivity' => app(ProductivityReportService::class),
         };
 
-        // values(): varios grupos usan la misma clave (date en Recorrido y en Ficha Técnica) y se pisarían
         $configured_fields = collect($report->settings->fields ?? [])
             ->flatMap(fn ($group) => collect(data_get($group, 'fields', []))->values())
             ->filter(fn ($field) => filled(data_get($field, 'data_key')))
@@ -345,13 +347,11 @@ class ReportController extends Controller
             return $query;
         } : null;
 
-        // En pantalla llega page y se arma solo esa página de lotes; el Excel (export) no la envía y lleva todo
         $page = $request->validated('page');
         $per_page = $request->integer('per_page', 50);
         $result = $service->rows($calculated_filters, $page, $per_page, $scope);
         $rows = $result['rows'];
 
-        // Las columnas dinámicas de tallas llegan como «id_nombre» (374_T04), igual que en los demás reportes
         $columns = collect($request->validated('fields', []))
             ->map(function ($item) use ($configured_fields, $service) {
                 $data_key = (string) data_get($item, 'data_key');
@@ -402,6 +402,31 @@ class ReportController extends Controller
     }
 
     /**
+     * Caminos que recorren las columnas pedidas para precargarlos: el data_key de cada columna y, en las columnas
+     * dinámicas (tallas, procesos), las relaciones de su valor y su estilo.
+     */
+    private function report_data_keys(array $fields, $configured_fields): array
+    {
+        $keys = [];
+
+        foreach ($fields as $item) {
+            $keys[] = data_get($item, 'data_key');
+
+            $group = data_get($configured_fields, data_get($item, 'key'));
+
+            foreach (['value', 'style'] as $part) {
+                $keys[] = data_get($group, "relations.{$part}.relation");
+            }
+        }
+
+        // En los reportes por proceso cada fila envuelve el registro bajo technical_sheet_details: se precarga también sin ese prefijo
+        $wrapped = collect($keys)->filter(fn ($key) => str_starts_with((string) $key, 'technical_sheet_details.'))
+            ->map(fn ($key) => substr($key, strlen('technical_sheet_details.')));
+
+        return array_values(array_unique(array_filter([...$keys, ...$wrapped])));
+    }
+
+    /**
      * Carga de una vez las relaciones que recorren los data_key pedidos en los registros de las filas (sin una consulta
      * por fila): de cada camino toma los tramos que son relaciones del modelo (production_order.technical_sheet.color.name
      * → production_order.technical_sheet.color). En una polimórfica (el producto del destino) se detiene y sigue con el resto
@@ -410,7 +435,7 @@ class ReportController extends Controller
     private function report_load($models, $data_keys): void
     {
         $models = collect($models)
-            ->flatMap(fn ($model) => $model instanceof \Illuminate\Support\Collection ? $model->all() : [$model])
+            ->flatMap(fn ($model) => $model instanceof Collection ? $model->all() : [$model])
             ->filter(fn ($model) => $model instanceof Model)
             ->unique(fn ($model) => $model::class.':'.$model->getKey());
 
@@ -540,6 +565,8 @@ class ReportController extends Controller
             $total = $page ? (clone $query)->count() : null;
             $data = $page ? $query->orderBy($query->getModel()->getQualifiedKeyName())->forPage($page, $per_page)->get() : $query->get();
 
+            $this->report_load($data, $this->report_data_keys($fields, $configured_fields));
+
             $model_type = $request->input('model_type');
             $model_id = $request->input('model_id');
 
@@ -632,7 +659,16 @@ class ReportController extends Controller
                 $query = $this->apply_filter($query, $filter_config['data'], $filter_config['data_key'], $values, $filter_config['type']);
             }
 
+            if ((clone $query)->count() > self::EXPORT_MAX_ROWS) {
+                return response()->json([
+                    'message' => 'Error de validación.',
+                    'errors' => ['filters' => ['El reporte tiene demasiadas filas para descargarlo (más de '.self::EXPORT_MAX_ROWS.'). Elige más filtros para reducirlo.']],
+                ], 422);
+            }
+
             $data = $query->get();
+
+            $this->report_load($data, $this->report_data_keys($fields, $configured_fields));
 
             $model_type = $request->input('model_type');
             $model_id = $request->input('model_id');

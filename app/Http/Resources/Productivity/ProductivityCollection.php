@@ -27,7 +27,7 @@ class ProductivityCollection extends ResourceCollection
                     'date' => $productivity->date ? Carbon::parse($productivity->date)->format('Y-m-d') : null,
                     'start_time' => $productivity->start_time,
                     'end_time' => $productivity->end_time,
-                    'settings' => $productivity->publicSettings(),
+                    'settings' => $productivity->settings,
                     'duration_hours' => $productivity->duration_hours,
                     'goal_day' => $productivity->goal_day,
                     'productivity_details' => $productivity->productivity_details,

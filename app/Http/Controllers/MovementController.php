@@ -445,15 +445,9 @@ class MovementController extends Controller
 
                 $destination_movement = Movement::firstOrCreate(
                     [
-                        'production_order_detail_id' => $request->input(
-                            'destination.production_order_detail_id'
-                        ),
-                        'model_type' => $request->input(
-                            'destination.process.model_type'
-                        ),
-                        'model_id' => $request->input(
-                            'destination.process.model_id'
-                        ),
+                        'production_order_detail_id' => $request->input('destination.production_order_detail_id'),
+                        'model_type' => $request->input('destination.process.model_type'),
+                        'model_id' => $request->input('destination.process.model_id'),
                     ],
                     [
                         'status' => 'Ingreso',
@@ -486,7 +480,6 @@ class MovementController extends Controller
                 }
             }
 
-            // Con las cantidades ya guardadas, el movimiento que envía pasa a Movimiento o Salida
             app(MovementDetailService::class)->refreshOriginStatus($movement_detail);
 
             $movement_detail->load([
@@ -805,10 +798,7 @@ class MovementController extends Controller
     public function cancel(MovementCancelRequest $request)
     {
         try {
-            $movement_detail = MovementDetail::findOrFail(
-                $request->input('movement_detail_id')
-            );
-
+            $movement_detail = MovementDetail::findOrFail($request->input('movement_detail_id'));
             $movement_detail->update([
                 'status' => 'Cancelado',
                 'observation' => $request->input('observation'),

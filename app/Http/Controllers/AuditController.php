@@ -10,7 +10,6 @@ use App\Models\Stop;
 use App\Support\AuditResolver;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
-use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Models\Audit;
 
 /**
@@ -949,10 +948,9 @@ class AuditController extends Controller
         try {
             $model = $request->route('model');
             $record = AuditResolver::queryOf($model)->findOrFail($id);
-            // El turno muestra también sus registros de trabajo (excepción a «solo el registro», 2026-11-27)
             $blocks = $this->timeline_block($record instanceof Productivity ? $record->auditTrail() : [$model => [$record->id]]);
 
-            $page = DB::query()->fromSub($blocks, 'blocks')
+            $page = Audit::query()->fromSub($blocks, 'blocks')
                 ->selectRaw('MIN(id) as first_id, MAX(id) as last_id, MAX(is_click) as is_click, SUM(is_plus) as plus, SUM(is_minus) as minus, MAX(created_at) as last_at')
                 ->groupBy('auditable_type', 'auditable_id', 'block')
                 ->orderByDesc('last_at')->orderByDesc('last_id')
@@ -988,10 +986,6 @@ class AuditController extends Controller
         }
     }
 
-    /**
-     * Eventos del historial, cada uno con su bloque: los clics seguidos de +1 y −1 de un registro de trabajo comparten
-     * bloque si los hizo el mismo usuario y no hubo otro evento ni una parada en medio; cualquier otro evento va solo.
-     */
     private function timeline_block(array $trail)
     {
         $in_trail = function ($query) use ($trail) {
@@ -1008,20 +1002,20 @@ class AuditController extends Controller
             );
 
         $previous = 'OVER (PARTITION BY auditable_type, auditable_id ORDER BY id)';
-        $with_previous = DB::query()->fromSub($events, 'events')
+        $with_previous = Audit::query()->fromSub($events, 'events')
             ->selectRaw("events.*, LAG(is_plus + is_minus) {$previous} as previous_click, LAG(user_id) {$previous} as previous_user, LAG(created_at) {$previous} as previous_at");
 
-        $with_start = DB::query()->fromSub($with_previous, 'events')
+        $with_start = Audit::query()->fromSub($with_previous, 'events')
             ->selectRaw(
-                "events.*, is_plus + is_minus as is_click, CASE WHEN is_plus + is_minus = 1 AND previous_click = 1 AND user_id <=> previous_user AND NOT EXISTS (
+                'events.*, is_plus + is_minus as is_click, CASE WHEN is_plus + is_minus = 1 AND previous_click = 1 AND user_id <=> previous_user AND NOT EXISTS (
                     SELECT 1 FROM productivity_detail_models AS stops
                     WHERE stops.productivity_detail_id = events.auditable_id AND stops.model_type = ?
                     AND stops.created_at BETWEEN events.previous_at AND events.created_at
-                ) THEN 0 ELSE 1 END as starts_block",
+                ) THEN 0 ELSE 1 END as starts_block',
                 [Stop::class]
             );
 
-        return DB::query()->fromSub($with_start, 'events')
+        return Audit::query()->fromSub($with_start, 'events')
             ->selectRaw("events.*, SUM(starts_block) {$previous} as block");
     }
 }

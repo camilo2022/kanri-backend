@@ -70,13 +70,6 @@ class Productivity extends Model implements Auditable
         return Carbon::parse($this->date->format('Y-m-d').' '.$this->end_time);
     }
 
-    public function publicSettings(): array
-    {
-        return [
-            'goal_hour' => $this->settings->goal_hour ?? null,
-        ];
-    }
-
     protected function durationHours(): Attribute
     {
         return Attribute::get(fn () => Carbon::parse($this->start_time)->diffInHours(Carbon::parse($this->end_time)));

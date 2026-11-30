@@ -265,7 +265,6 @@ class ManagementProductionController extends Controller
     {
         try {
             $plan = app(ProductionPlanService::class);
-            // «BO123589-B»: también se busca como referencia y lote
             $lot = preg_match('/^(.+)-([^-]+)$/', (string) $request->input('search'), $parts) ? $parts : null;
             $collection = Collection::with(['item'])->findOrFail($id);
             $sheets = fn () => $collection->technical_sheets()
@@ -277,6 +276,7 @@ class ManagementProductionController extends Controller
                         ->whereHas('production_orders', fn ($order) => $order->where('cut', $lot[2]))))));
 
             $tree = [];
+
             foreach ($sheets()->select('id', 'product_id')->with(['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']]])->get() as $technical_sheet) {
                 $trademark = $technical_sheet->product?->trademark;
                 $subcategory = $technical_sheet->product?->subcategory;
@@ -409,7 +409,6 @@ class ManagementProductionController extends Controller
 
             $this->save_details($request->input('production_order_details', []), $production_order->id);
 
-            // El descuento en las órdenes de origen va al final: si algo falla antes, no se pierden unidades
             if ($request->boolean('reasigned_curve')) {
                 app(ProductionOrderCurveService::class)->reassign($request->input('reassigned_origins', []), $production_order->id);
             }
