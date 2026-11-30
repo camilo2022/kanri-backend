@@ -68,7 +68,7 @@ class ReportController extends Controller
 {
     private const EXPORT_MAX_ROWS = 20000;
 
-    private const EXPORT_MAX_CELLS = 200000;
+    private const EXPORT_MAX_CELLS = 500000;
 
     private const EXPORT_MEMORY = '1024M';
 
