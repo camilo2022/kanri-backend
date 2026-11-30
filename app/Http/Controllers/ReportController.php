@@ -66,7 +66,13 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class ReportController extends Controller
 {
-    private const EXPORT_MAX_ROWS = 5000;
+    private const EXPORT_MAX_ROWS = 20000;
+
+    private const EXPORT_MAX_CELLS = 200000;
+
+    private const EXPORT_MEMORY = '1024M';
+
+    private const EXPORT_SECONDS = 300;
 
     use ApiMessage, ApiResponser, ModelTypes, ReportValues;
 
@@ -597,9 +603,11 @@ class ReportController extends Controller
     public function export(ReportExportRequest $request, $id)
     {
         try {
+            ini_set('memory_limit', self::EXPORT_MEMORY);
+            set_time_limit(self::EXPORT_SECONDS);
+
             $report = Report::findOrFail($id);
 
-            // Reporte con filas calculadas (settings.source): mismas filas que generate, mismo Excel
             if ($report->settings->source ?? null) {
                 $rows = $this->source_rows($report, $request);
 
@@ -662,7 +670,7 @@ class ReportController extends Controller
             if ((clone $query)->count() > self::EXPORT_MAX_ROWS) {
                 return response()->json([
                     'message' => 'Error de validación.',
-                    'errors' => ['filters' => ['El reporte tiene demasiadas filas para descargarlo (más de '.self::EXPORT_MAX_ROWS.'). Elige más filtros para reducirlo.']],
+                    'errors' => ['filters' => ['El reporte tiene demasiadas filas para descargarlo (más de '.number_format(self::EXPORT_MAX_ROWS, 0, ',', '.').' registros). Elige más filtros para reducirlo.']],
                 ], 422);
             }
 
@@ -675,6 +683,15 @@ class ReportController extends Controller
 
             $data_export = (new DataCollection($data, $fields, $configured_fields, data_get($report->settings, 'context'), $model_type, $model_id))
                 ->toArray($request);
+
+            $cells = $data_export['data']->count() * count($data_export['fields']);
+
+            if ($cells > self::EXPORT_MAX_CELLS) {
+                return response()->json([
+                    'message' => 'Error de validación.',
+                    'errors' => ['filters' => ['El reporte es demasiado grande para descargarlo en Excel ('.number_format($cells, 0, ',', '.').' celdas; el máximo es '.number_format(self::EXPORT_MAX_CELLS, 0, ',', '.').'). Elige más filtros o menos columnas.']],
+                ], 422);
+            }
 
             return Excel::download(new ReportExport($data_export['data']->toArray(), $data_export['fields']), 'report.xlsx');
 

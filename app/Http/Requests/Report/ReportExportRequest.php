@@ -10,7 +10,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 
 class ReportExportRequest extends FormRequest
 {
-    private const REQUIRED_FILTERS = ['App\Models\Trademark', 'App\Models\Collection'];
+    private const REQUIRED_FILTERS = ['App\Models\Collection'];
 
     protected function failedValidation(Validator $validator)
     {
@@ -85,7 +85,7 @@ class ReportExportRequest extends FormRequest
     {
         $validator->after(function ($validator) {
 
-            // Marca y colección se exigen en todos los reportes; además, los que el reporte pida para descargar (settings: required_export) y, según la opción elegida, otro filtro
+            // La colección se exige en todos los reportes; además, los que el reporte pida para descargar (settings: required_export) y, según la opción elegida, otro filtro
             // que acote (requires_with: {opción: [filtros]}); así el Excel no pasa de lo que cabe en una petición
             $report_filters = (array) (Report::find($this->route('id'))?->settings?->filters ?? []);
             $chosen = fn ($key) => ! empty(data_get($this->input('filters', []), $key)) && collect(data_get($this->input('filters', []), $key))->filter()->isNotEmpty();
