@@ -439,14 +439,6 @@ trait ModelTypes
                 'option' => ['settings.code', 'name'],
                 'show' => true,
             ],
-            'collection' => [
-                'label' => 'COLECCIÓN',
-                'short' => 'CL',
-                'model' => Collection::class,
-                'url' => '/collections/all',
-                'option' => 'name',
-                'show' => true,
-            ],
             'yoke_type' => [
                 'label' => 'TIPO DE COTILLA',
                 'short' => 'TC',
