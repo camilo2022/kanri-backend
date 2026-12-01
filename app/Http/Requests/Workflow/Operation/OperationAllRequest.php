@@ -28,7 +28,7 @@ class OperationAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['workflow.processes.subprocesses.operations.all'];
+        return ['workflow.processes.subprocesses.operations.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

@@ -26,7 +26,7 @@ class DocumentTypeFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.document_types.find'];
+        return ['person_types.document_types.find'];
     }
 
     public function rules(): array

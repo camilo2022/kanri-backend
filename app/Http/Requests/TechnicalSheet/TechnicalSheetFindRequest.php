@@ -25,7 +25,7 @@ class TechnicalSheetFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['technical_sheets.find', 'technical_sheets.transformations.find'];
+        return ['technical_sheets.find', 'technical_sheets.transformations.find', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update', 'technical_sheets.production_orders.all', 'technical_sheets.transformations.store'];
     }
 
     public function rules(): array

@@ -26,7 +26,7 @@ class FileSubtypeFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.file_subtypes.find'];
+        return ['file_types.file_subtypes.find'];
     }
 
     public function rules(): array

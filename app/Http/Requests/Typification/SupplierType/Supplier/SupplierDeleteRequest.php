@@ -26,7 +26,7 @@ class SupplierDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supplier_types.suppliers.delete'];
+        return ['supplier_types.suppliers.delete'];
     }
 
     public function rules(): array

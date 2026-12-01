@@ -26,7 +26,7 @@ class SupplyDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supply_types.supplies.delete'];
+        return ['supply_types.supplies.delete'];
     }
 
     public function rules(): array

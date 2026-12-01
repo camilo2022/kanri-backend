@@ -26,7 +26,7 @@ class FileTypeDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.delete'];
+        return ['file_types.delete'];
     }
 
     public function rules(): array

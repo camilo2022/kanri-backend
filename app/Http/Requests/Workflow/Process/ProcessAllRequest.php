@@ -26,7 +26,7 @@ class ProcessAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['workflow.processes.all', 'users.workflow.assign', 'employees.store', 'employees.update'];
+        return ['workflow.processes.all', 'users.workflow.assign', 'employees.store', 'employees.update', 'rules.store', 'rules.update', 'typologies.store', 'typologies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update', 'products.all', 'management.collections.save', 'management.production.save', 'technical_sheets.production_orders.find', 'reports.view', 'productivity.all', 'productivity.store', 'productivity.update', 'users.workflow.remove'];
     }
 
     public function rules(): array

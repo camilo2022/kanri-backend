@@ -26,7 +26,7 @@ class TypologyDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.typologies.delete'];
+        return ['typologies.delete'];
     }
 
     public function rules(): array

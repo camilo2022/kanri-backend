@@ -27,7 +27,7 @@ class FileTypeRestoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.restore'];
+        return ['file_types.restore'];
     }
 
     public function rules(): array

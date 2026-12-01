@@ -27,7 +27,7 @@ class SupplierTypeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supplier_types.all'];
+        return ['supplier_types.all', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update', 'management.production.save', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'supply_types.settings', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

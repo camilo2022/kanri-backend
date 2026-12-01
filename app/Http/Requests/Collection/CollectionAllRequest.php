@@ -27,7 +27,7 @@ class CollectionAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['collections.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings'];
+        return ['collections.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'management.collections.save', 'management.production.save', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

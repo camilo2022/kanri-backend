@@ -25,7 +25,7 @@ class ProductFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['products.find'];
+        return ['products.find', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update'];
     }
 
     public function rules(): array

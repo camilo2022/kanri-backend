@@ -26,7 +26,7 @@ class SupplyImportRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supply_types.supplies.import'];
+        return ['supply_types.supplies.import'];
     }
 
     public function rules(): array

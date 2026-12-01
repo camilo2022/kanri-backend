@@ -27,7 +27,7 @@ class PersonTypeRestoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.restore'];
+        return ['person_types.restore'];
     }
 
     public function rules(): array

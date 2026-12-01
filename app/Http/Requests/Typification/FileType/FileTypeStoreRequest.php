@@ -26,7 +26,7 @@ class FileTypeStoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.store'];
+        return ['file_types.store'];
     }
 
     public function rules(): array

@@ -27,7 +27,7 @@ class TypologyStoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.typologies.store'];
+        return ['typologies.store'];
     }
 
     public function rules(): array

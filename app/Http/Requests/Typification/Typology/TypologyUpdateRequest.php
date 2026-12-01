@@ -27,7 +27,7 @@ class TypologyUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.typologies.update'];
+        return ['typologies.update'];
     }
 
     public function rules(): array

@@ -27,7 +27,7 @@ class TrademarkAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['trademarks.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings'];
+        return ['trademarks.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'trademarks.store', 'trademarks.update', 'rules.store', 'rules.update', 'products.store', 'products.update', 'products.all', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update', 'management.collections.save', 'management.production.save', 'technical_sheets.transformations.store', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

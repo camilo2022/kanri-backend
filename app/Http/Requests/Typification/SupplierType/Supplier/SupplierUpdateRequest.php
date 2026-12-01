@@ -35,7 +35,7 @@ class SupplierUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supplier_types.suppliers.update'];
+        return ['supplier_types.suppliers.update'];
     }
 
     public function rules(): array

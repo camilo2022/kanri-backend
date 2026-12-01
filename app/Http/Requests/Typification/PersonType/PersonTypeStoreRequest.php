@@ -26,7 +26,7 @@ class PersonTypeStoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.store'];
+        return ['person_types.store'];
     }
 
     public function rules(): array

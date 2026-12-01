@@ -136,7 +136,10 @@ class MovementApproveRequest extends FormRequest
                         })
                         ->exists();
 
-                    if (! $is_related_process) {
+                    // Un proceso de resguardo (DISEÑO, EXTRAVIADO) recibe unidades de cualquier proceso de la cadena, pero no de otro de resguardo
+                    $to_holding = Process::holding()->whereKey($destination_id)->exists() && Process::holding()->whereKey($origin_id)->doesntExist();
+
+                    if (! $is_related_process && ! $to_holding) {
                         $validator->errors()->add(
                             'destination.process.model_id',
                             'El proceso destino debe ser el mismo proceso o un proceso anterior o siguiente del proceso origen.'

@@ -31,7 +31,7 @@ class SupplyTypeSettingRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supply_types.settings'];
+        return ['supply_types.settings'];
     }
 
     public function rules()

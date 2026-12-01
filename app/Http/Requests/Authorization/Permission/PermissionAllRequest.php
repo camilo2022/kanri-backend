@@ -27,7 +27,7 @@ class PermissionAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['authorization.permissions.all'];
+        return ['authorization.permissions.all', 'authorization.roles.find'];
     }
 
     public function rules(): array

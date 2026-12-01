@@ -27,7 +27,7 @@ class SupplyTypeRestoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supply_types.restore'];
+        return ['supply_types.restore'];
     }
 
     public function rules(): array

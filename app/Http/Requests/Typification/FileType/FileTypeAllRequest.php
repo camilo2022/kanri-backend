@@ -27,7 +27,7 @@ class FileTypeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.all'];
+        return ['file_types.all'];
     }
 
     public function rules(): array

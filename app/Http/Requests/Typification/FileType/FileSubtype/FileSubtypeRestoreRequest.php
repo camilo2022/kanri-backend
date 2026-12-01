@@ -27,7 +27,7 @@ class FileSubtypeRestoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.file_subtypes.restore'];
+        return ['file_types.file_subtypes.restore'];
     }
 
     public function rules(): array

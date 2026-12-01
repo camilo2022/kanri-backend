@@ -28,7 +28,7 @@ class SubcategoryAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['categorization.categories.subcategories.all', 'categorization.categories.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings'];
+        return ['categorization.categories.subcategories.all', 'categorization.categories.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'rules.store', 'rules.update', 'products.store', 'products.update', 'technical_sheets.transformations.store', 'management.collections.save', 'management.production.save', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

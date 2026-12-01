@@ -26,7 +26,7 @@ class FileSubtypeUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.file_subtypes.update'];
+        return ['file_types.file_subtypes.update'];
     }
 
     public function rules(): array

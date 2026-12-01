@@ -27,7 +27,7 @@ class TypologyRestoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.typologies.restore'];
+        return ['typologies.restore'];
     }
 
     public function rules(): array

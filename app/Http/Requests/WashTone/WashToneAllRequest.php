@@ -27,7 +27,7 @@ class WashToneAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['wash_tones.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings'];
+        return ['wash_tones.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'workflow.processes.all', 'workflow.processes.subprocesses.store', 'workflow.processes.subprocesses.update', 'rules.store', 'rules.update', 'management.collections.save', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

@@ -47,10 +47,10 @@ return [
 
     'catalogs' => [
         1 => ['name' => 'Tipos de archivos', 'permissions' => array (
-  0 => 'typification.file_types.all',
+  0 => 'file_types.all',
 )],
         2 => ['name' => 'Subtipos de archivos', 'permissions' => array (
-  0 => 'typification.file_types.file_subtypes.all',
+  0 => 'file_types.file_subtypes.all',
 )],
         3 => ['name' => 'Áreas', 'permissions' => array (
   0 => 'organizational_structure.areas.all',
@@ -187,16 +187,16 @@ return [
   0 => 'workflow.processes.subprocesses.operations.all',
 )],
         27 => ['name' => 'Tipos de Proveedores', 'permissions' => array (
-  0 => 'typification.supplier_types.all',
+  0 => 'supplier_types.all',
 )],
         28 => ['name' => 'Tipos de Insumo', 'permissions' => array (
-  0 => 'typification.supply_types.all',
+  0 => 'supply_types.all',
   1 => 'workflow.processes.settings',
   2 => 'workflow.processes.subprocesses.settings',
   3 => 'workflow.processes.subprocesses.operations.settings',
 )],
         29 => ['name' => 'Insumos', 'permissions' => array (
-  0 => 'typification.supply_types.supplies.all',
+  0 => 'supply_types.supplies.all',
   1 => 'workflow.processes.settings',
   2 => 'workflow.processes.subprocesses.settings',
   3 => 'workflow.processes.subprocesses.operations.settings',
@@ -214,15 +214,15 @@ return [
   3 => 'workflow.processes.subprocesses.operations.settings',
 )],
         35 => ['name' => 'Tipos de Personas', 'permissions' => array (
-  0 => 'typification.person_types.all',
+  0 => 'person_types.all',
 )],
         36 => ['name' => 'Tipos de Documentos', 'permissions' => array (
-  0 => 'typification.person_types.document_types.all',
+  0 => 'person_types.document_types.all',
 )],
         37 => ['name' => 'Proveedores', 'permissions' => array (
-  0 => 'typification.supplier_types.suppliers.all',
-  1 => 'typification.supply_types.supplies.store',
-  2 => 'typification.supply_types.supplies.update',
+  0 => 'supplier_types.suppliers.all',
+  1 => 'supply_types.supplies.store',
+  2 => 'supply_types.supplies.update',
   3 => 'technical_sheets.production_orders.store',
   4 => 'technical_sheets.production_orders.update',
   5 => 'management.production.save',
@@ -238,7 +238,7 @@ return [
   0 => 'reports.all',
 )],
         41 => ['name' => 'Tipologias', 'permissions' => array (
-  0 => 'typification.typologies.all',
+  0 => 'typologies.all',
 )],
         42 => ['name' => 'Tipos de Parada', 'permissions' => array (
   0 => 'stop_types.all',
@@ -415,12 +415,12 @@ return [
   13 => 'products.all',
   14 => 'rules.all',
   15 => 'trademarks.all',
-  16 => 'typification.file_types.all',
-  17 => 'typification.file_types.file_subtypes.all',
-  18 => 'typification.person_types.all',
-  19 => 'typification.supply_types.all',
-  20 => 'typification.supply_types.supplies.all',
-  21 => 'typification.typologies.all',
+  16 => 'file_types.all',
+  17 => 'file_types.file_subtypes.all',
+  18 => 'person_types.all',
+  19 => 'supply_types.all',
+  20 => 'supply_types.supplies.all',
+  21 => 'typologies.all',
   22 => 'workflow.processes.all',
   23 => 'users.workflow.assign',
   24 => 'workflow.processes.subprocesses.all',

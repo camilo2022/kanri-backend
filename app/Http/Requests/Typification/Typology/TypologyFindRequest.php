@@ -26,7 +26,7 @@ class TypologyFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.typologies.find'];
+        return ['typologies.find'];
     }
 
     public function rules(): array
