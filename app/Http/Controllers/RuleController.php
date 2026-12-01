@@ -825,7 +825,7 @@ class RuleController extends Controller
      *                 property="settings",
      *                 type="object",
      *                 required={"weights"},
-     *                 @OA\Property(property="weights", type="object", additionalProperties=true, description="Peso entero (0 o más) por criterio. La clave es el nombre del criterio.", example={"trademark": 1, "group": 2, "subgroup": 4, "category": 8})
+     *                 @OA\Property(property="weights", type="object", description="Peso entero (0 o más) por criterio. La clave es el nombre del criterio.", example={"trademark": 1, "group": 2, "subgroup": 4, "category": 8})
      *             )
      *         )
      *     ),
@@ -837,7 +837,7 @@ class RuleController extends Controller
      *                 property="data",
      *                 type="object",
      *                 @OA\Property(property="id", type="integer", description="El identificador del ítem recibido en la ruta.", example=44),
-     *                 @OA\Property(property="settings", type="object", additionalProperties=true, description="Todo el `settings` del ítem tras guardar.", example={"weights": {"trademark": 1, "group": 2, "subgroup": 4, "category": 8}})
+     *                 @OA\Property(property="settings", type="object", description="Todo el `settings` del ítem tras guardar.", example={"weights": {"trademark": 1, "group": 2, "subgroup": 4, "category": 8}})
      *             ),
      *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
      *             @OA\Property(property="error", type="boolean", example=false)

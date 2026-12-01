@@ -58,7 +58,7 @@ use App\Traits\ApiResponser;
  *             @OA\Schema(ref="#/components/schemas/Typology"),
  *             @OA\Schema(@OA\Property(property="processes", type="array", @OA\Items(ref="#/components/schemas/Subitem")))
  *         }),
- *         @OA\Property(property="model_types", type="object", description="Modelos disponibles para campos `selectdinamic` (igual que en tipos de insumo).", additionalProperties=true)
+ *         @OA\Property(property="model_types", type="object", description="Modelos disponibles para campos `selectdinamic` (igual que en tipos de insumo).")
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)
@@ -74,7 +74,7 @@ use App\Traits\ApiResponser;
  *             @OA\Schema(ref="#/components/schemas/Typology"),
  *             @OA\Schema(
  *                 @OA\Property(property="processes", type="array", @OA\Items(ref="#/components/schemas/Subitem")),
- *                 @OA\Property(property="technical_sheet_details", type="array", @OA\Items(type="object", additionalProperties=true))
+ *                 @OA\Property(property="technical_sheet_details", type="array", @OA\Items(type="object"))
  *             )
  *         })),
  *         @OA\Property(property="meta", ref="#/components/schemas/PaginationMeta")

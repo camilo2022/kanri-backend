@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Movement;
 
 use App\Models\Movement;
+use App\Models\Process;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,6 +37,8 @@ class MovementAllRequest extends FormRequest
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string'],
             'with_stock' => ['nullable', 'boolean'],
+            'process_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
+            'production_order_detail_id' => ['nullable', 'integer', 'exists:production_order_details,id'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Movement::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
         ];
@@ -50,6 +53,8 @@ class MovementAllRequest extends FormRequest
             'column' => 'Columna a ordenar.',
             'dir' => 'Sentido del orden.',
             'with_stock' => 'Solo con inventario',
+            'process_id' => 'Proceso',
+            'production_order_detail_id' => 'Detalle de la orden de producción',
         ];
     }
 

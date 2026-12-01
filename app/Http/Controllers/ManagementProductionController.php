@@ -47,7 +47,7 @@ use Illuminate\Support\Str;
  *     @OA\Property(property="created_at", type="string", format="date-time", example="2026-10-22T16:00:00.000000Z"),
  *     @OA\Property(property="updated_at", type="string", format="date-time", example="2026-10-22T16:00:00.000000Z"),
  *     @OA\Property(property="production_order_detail_quantities", type="array", description="Solo en detalles Product.", @OA\Items(ref="#/components/schemas/ProductionOrderDetailQuantity")),
- *     @OA\Property(property="model", type="object", additionalProperties=true, description="El registro al que apunta `model_type`/`model_id` (producto, insumo, proceso, orden…).")
+ *     @OA\Property(property="model", type="object", description="El registro al que apunta `model_type`/`model_id` (producto, insumo, proceso, orden…).")
  * )
  *
  * @OA\Schema(
@@ -99,7 +99,7 @@ use Illuminate\Support\Str;
  *         @OA\Schema(ref="#/components/schemas/ManagementTechnicalSheet"),
  *         @OA\Schema(
  *
- *             @OA\Property(property="products", type="array", description="Productos asociados a la ficha en `model_has_product` (por ejemplo, el producto de la marca STARA).", @OA\Items(type="object", additionalProperties=true)),
+ *             @OA\Property(property="products", type="array", description="Productos asociados a la ficha en `model_has_product` (por ejemplo, el producto de la marca STARA).", @OA\Items(type="object")),
  *             @OA\Property(property="production_orders", type="array", @OA\Items(ref="#/components/schemas/ManagementProductionOrder"))
  *         )
  *     }
@@ -126,15 +126,14 @@ use Illuminate\Support\Str;
  *             property="checks",
  *             type="object",
  *             description="Criterios de prioridad (catálogo fijo).",
- *             additionalProperties=true,
- *             example={"current_run": {"value": "current_run", "label": "Correría actual"}, "supply": {"value": "supply", "label": "Insumo"}, "sale": {"value": "sale", "label": "Venta"}, "rolls": {"value": "rolls", "label": "Rollos"}}
+ *             *             example={"current_run": {"value": "current_run", "label": "Correría actual"}, "supply": {"value": "supply", "label": "Insumo"}, "sale": {"value": "sale", "label": "Venta"}, "rolls": {"value": "rolls", "label": "Rollos"}}
  *         ),
  *         @OA\Property(
  *             property="rules",
  *             type="array",
  *             description="Reglas que convierten los criterios marcados en un nivel (1 = 0 o 1 criterio; 2 = 2 o más, sin Correría actual + Venta juntas; 3 = Correría actual + Venta; 4 = Correría actual + Venta + Insumo o Rollos; 5 = los cuatro).",
  *
- *             @OA\Items(type="object", additionalProperties=true),
+ *             @OA\Items(type="object"),
  *             example={{"value": 3, "rules": {"required": {"current_run", "sale"}}}, {"value": 5, "rules": {"required": {"current_run", "supply", "sale", "rolls"}}}}
  *         ),
  *
@@ -143,7 +142,7 @@ use Illuminate\Support\Str;
  *             type="array",
  *             description="Niveles de prioridad con etiqueta, color de texto y color de fondo.",
  *
- *             @OA\Items(type="object", additionalProperties=true),
+ *             @OA\Items(type="object"),
  *             example={{"value": 1, "label": "Muy Baja", "color": "#16A34A", "background": "#DCFCE7"}, {"value": 4, "label": "Alta", "color": "#EA580C", "background": "#FFEDD5"}}
  *         )
  *     ),
@@ -212,8 +211,7 @@ use Illuminate\Support\Str;
  *             property="production_order",
  *             type="object",
  *             description="Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. No incluye `priority` (ver pendientes).",
- *             additionalProperties=true,
- *             @OA\Property(property="id", type="integer", example=1312),
+ *             *             @OA\Property(property="id", type="integer", example=1312),
  *             @OA\Property(property="technical_sheet_id", type="integer", example=905),
  *             @OA\Property(property="consecutive", type="string", example="PO261022001"),
  *             @OA\Property(property="cut", type="string", example="B"),

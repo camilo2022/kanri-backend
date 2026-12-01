@@ -2,20 +2,19 @@
 
 namespace App\Models;
 
+use App\Traits\HasAuditAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
-use OwenIt\Auditing\Models\Audit;
 
 class MovementDetail extends Model implements Auditable
 {
-    use Auditing;
+    use Auditing, HasAuditAuthors;
 
     public const PENDING = 'Pendiente';
     public const DECLINED = 'Rechazado';
@@ -83,22 +82,6 @@ class MovementDetail extends Model implements Auditable
     public function rules(): MorphToMany
     {
         return $this->morphToMany(Rule::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
-    }
-
-    public function user_created(): HasOneThrough
-    {
-        return $this->hasOneThrough(User::class, Audit::class, 'auditable_id', 'id', 'id', 'user_id')
-            ->where('audits.auditable_type', self::class)
-            ->where('audits.event', 'created')
-            ->where('audits.user_type', User::class);
-    }
-
-    public function user_updated(): HasOneThrough
-    {
-        return $this->hasOneThrough(User::class, Audit::class, 'auditable_id', 'id', 'id', 'user_id')
-            ->where('audits.auditable_type', self::class)
-            ->where('audits.event', 'updated')
-            ->where('audits.user_type', User::class);
     }
 
     public static function statuses()

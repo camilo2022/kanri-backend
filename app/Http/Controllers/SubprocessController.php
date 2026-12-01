@@ -33,7 +33,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="units_entry", type="string", nullable=true, enum={"plus", "finish"}, description="Medición por unidades: con un +1 por prenda (`plus`) o digitando el total al finalizar (`finish`).", example="plus"),
  *     @OA\Property(property="schedule_units", type="string", nullable=true, enum={"auto", "typed"}, description="Unidades al programar: reparto automático del lote (`auto`) o las digita quien programa por tandas (`typed`).", example="auto"),
  *     @OA\Property(property="only_after_previous", type="boolean", nullable=true, description="Solo se trabaja si el lote hizo alguno de los subprocesos anteriores de la cadena.", example=false),
- *     @OA\Property(property="next_conditions", type="object", nullable=true, additionalProperties=true, description="Condición de cada subproceso siguiente, con el id del siguiente como clave. Cada valor trae `wash_tone_ids` (ids de tonos de lavado), `except` (todos los tonos menos esos) y `returns` (el lote regresa a ese paso).", example={"1301": {"wash_tone_ids": {101, 102}, "except": false, "returns": false}}),
+ *     @OA\Property(property="next_conditions", type="object", nullable=true, description="Condición de cada subproceso siguiente, con el id del siguiente como clave. Cada valor trae `wash_tone_ids` (ids de tonos de lavado), `except` (todos los tonos menos esos) y `returns` (el lote regresa a ese paso).", example={"1301": {"wash_tone_ids": {101, 102}, "except": false, "returns": false}}),
  *     @OA\Property(property="uuid", type="string", nullable=true, description="Identificador del QR del puesto de trabajo. Lo crea la ruta `qr` la primera vez.", example="9b2f6c1e-4a7d-4c3b-8e5f-2d1a0b9c8e7f"),
  *     @OA\Property(property="schema", ref="#/components/schemas/WorkflowFormSchema")
  * )
@@ -76,7 +76,7 @@ use App\Traits\ApiResponser;
  *         property="data",
  *         type="object",
  *         @OA\Property(property="subprocess", ref="#/components/schemas/Subprocess"),
- *         @OA\Property(property="model_types", type="object", additionalProperties=true, description="Catálogo de tipos de dato (`ModelTypes::getModelTypes()`) para armar campos `selectdinamic` del formulario: etiqueta, modelo y URL de cada catálogo.", example={"trademarks": {"label": "MARCAS", "model": "App\Models\Trademark", "url": "/trademarks/all", "value": "id", "option": "name"}})
+ *         @OA\Property(property="model_types", type="object", description="Catálogo de tipos de dato (`ModelTypes::getModelTypes()`) para armar campos `selectdinamic` del formulario: etiqueta, modelo y URL de cada catálogo.", example={"trademarks": {"label": "MARCAS", "model": "App\Models\Trademark", "url": "/trademarks/all", "value": "id", "option": "name"}})
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)
@@ -119,7 +119,7 @@ use App\Traits\ApiResponser;
  *         @OA\Property(property="units_entry", type="string", nullable=true, enum={"plus", "finish"}, example="plus"),
  *         @OA\Property(property="schedule_units", type="string", nullable=true, enum={"auto", "typed"}, example="auto"),
  *         @OA\Property(property="only_after_previous", type="boolean", nullable=true, example=false),
- *         @OA\Property(property="next_conditions", type="object", nullable=true, additionalProperties=true, description="Condición por subproceso siguiente (clave = id): `wash_tone_ids` (ids de tonos de lavado), `except` y `returns`.", example={"1301": {"wash_tone_ids": {101, 102}, "except": false, "returns": false}})
+ *         @OA\Property(property="next_conditions", type="object", nullable=true, description="Condición por subproceso siguiente (clave = id): `wash_tone_ids` (ids de tonos de lavado), `except` y `returns`.", example={"1301": {"wash_tone_ids": {101, 102}, "except": false, "returns": false}})
  *     )
  * )
  */
@@ -130,7 +130,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/all",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Listar los subprocesos",
      *     description="Cada subproceso trae su ítem, su proceso y sus subprocesos anteriores y siguientes. Con el identificador de un proceso en la ruta (`/all/{process_id}`) solo se listan los subprocesos de ese proceso; un proceso inexistente devuelve una lista vacía.",
      *     security={{"sanctum":{}}},
@@ -170,7 +170,7 @@ class SubprocessController extends Controller
      *
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/all/{process_id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Listar los subprocesos de un proceso",
      *     description="Igual que `/all`, pero solo con los subprocesos del proceso indicado.",
      *     security={{"sanctum":{}}},
@@ -238,7 +238,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/find/{id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Obtener un subproceso",
      *     description="Trae el subproceso con su proceso y sus subprocesos anteriores y siguientes. Un subproceso desactivado no se encuentra.",
      *     security={{"sanctum":{}}},
@@ -279,7 +279,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Post(
      *     path="/workflow/processes/subprocesses/store",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Crear un subproceso",
      *     description="Crea el subproceso dentro del proceso `process_id` y guarda sus subprocesos siguientes (`after_subprocesses`), que solo se aceptan si el proceso tiene `settings.subprocess_flow = sequence`. El `schema` del formulario no se envía aquí: se configura con `setting`.",
      *     security={{"sanctum":{}}},
@@ -342,7 +342,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Put(
      *     path="/workflow/processes/subprocesses/update/{id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Editar un subproceso",
      *     description="Reemplaza nombre, descripción y `settings`. El `schema` guardado con `setting` se conserva aunque no se envíe. `after_subprocesses` solo se sincroniza si se envía. `process_id` es obligatorio pero no cambia el proceso del subproceso. Las cadenas se validan: no se puede ser su propio siguiente, ni formar ciclos (salvo un regreso a un paso anterior con `returns`). Hoy responde 201 (no 200), tal como está escrito el controlador.",
      *     security={{"sanctum":{}}},
@@ -416,7 +416,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Delete(
      *     path="/workflow/processes/subprocesses/delete/{id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Desactivar un subproceso",
      *     description="Desactivación lógica (soft delete): el registro se conserva y puede restaurarse. Un subproceso ya desactivado responde 422.",
      *     security={{"sanctum":{}}},
@@ -457,7 +457,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Patch(
      *     path="/workflow/processes/subprocesses/restore/{id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Restaurar un subproceso",
      *     description="Reactiva un subproceso desactivado. Un subproceso que no está desactivado responde 422.",
      *     security={{"sanctum":{}}},
@@ -498,7 +498,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Put(
      *     path="/workflow/processes/subprocesses/setting/{id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Configurar el formulario de un subproceso",
      *     description="Guarda el esquema del formulario (`settings.schema`, con sus partes `static` y `dinamic`). Reemplaza `settings` completo, así que se pierden las banderas (`operations`, `in_technical_sheet`, etc.) si no se envían. Requiere el permiso `workflow.processes.subprocesses.settings`.",
      *     security={{"sanctum":{}}},
@@ -552,7 +552,7 @@ class SubprocessController extends Controller
     /**
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/qr/{id}",
-     *     tags={"Workflow › Subprocesses"},
+     *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Generar el QR del puesto de trabajo (subproceso)",
      *     description="Devuelve el QR (SVG en base64) que se pega en el puesto de trabajo. Al escanearlo, la tablet abre Productividad (`<FRONTEND_URL>/productivity?qr=<uuid>`) lista para registrar trabajo. El identificador (uuid) se crea la primera vez y se guarda en `settings.uuid`. Solo se permite en el nivel más bajo: un proceso sin subprocesos, un subproceso sin operaciones o una operación, y que esté activo.",
      *     security={{"sanctum":{}}},

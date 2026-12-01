@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasAuditAuthors;
 use App\Traits\SortableByRelation;
 use App\Services\ProductivityDetailService;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +18,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class ProductionOrder extends Model implements Auditable
 {
-    use Auditing, SoftDeletes;
+    use Auditing, HasAuditAuthors, SoftDeletes;
     use SortableByRelation;
 
     protected $table = 'production_orders';

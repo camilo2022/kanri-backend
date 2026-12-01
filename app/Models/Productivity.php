@@ -70,9 +70,33 @@ class Productivity extends Model implements Auditable
         return Carbon::parse($this->date->format('Y-m-d').' '.$this->end_time);
     }
 
+    /**
+     * Descanso del turno (settings.break): [inicio, fin] dentro del horario, o null. No se cuenta como tiempo del turno
+     * ni como tiempo trabajado de los registros que lo cruzan.
+     */
+    public function breakRange(): ?array
+    {
+        $break = $this->settings->break ?? null;
+
+        if (empty($break->start) || empty($break->end)) {
+            return null;
+        }
+
+        $date = $this->date->format('Y-m-d');
+        $from = Carbon::parse($date.' '.$break->start)->max($this->startsAt());
+        $to = Carbon::parse($date.' '.$break->end)->min($this->endsAt());
+
+        return $to->gt($from) ? [$from, $to] : null;
+    }
+
     protected function durationHours(): Attribute
     {
-        return Attribute::get(fn () => Carbon::parse($this->start_time)->diffInHours(Carbon::parse($this->end_time)));
+        return Attribute::get(function () {
+            $minutes = $this->startsAt()->diffInMinutes($this->endsAt());
+            $break = $this->breakRange();
+
+            return round(($minutes - ($break ? $break[0]->diffInMinutes($break[1]) : 0)) / 60, 2);
+        });
     }
 
     protected function goalDay(): Attribute

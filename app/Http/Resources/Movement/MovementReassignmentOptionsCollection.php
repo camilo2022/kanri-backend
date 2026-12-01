@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Http\Resources\Movement\ProductionOrderDetail;
+namespace App\Http\Resources\Movement;
 
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
-class ProductionOrderDetailCollection extends ResourceCollection
+class MovementReassignmentOptionsCollection extends ResourceCollection
 {
     public function toArray($request)
     {

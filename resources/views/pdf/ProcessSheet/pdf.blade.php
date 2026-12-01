@@ -48,6 +48,8 @@
             <div><span>Versión</span>{{ $version ?? '01' }}</div>
             <div><span>Vigente desde</span>13/04/2026</div>
             <div><span>Impreso</span>{{ now()->format('d/m/Y · h:i a') }}</div>
+            <div><span>Creada por</span>{{ trim(($technical_sheet->created_by?->employee?->person?->names ?? '') . ' ' . ($technical_sheet->created_by?->employee?->person?->last_names ?? '')) ?: '-' }}{{ $technical_sheet->created_at ? ' · ' . $technical_sheet->created_at->format('d/m/Y') : '' }}</div>
+            <div><span>Actualizada por</span>{{ trim(($technical_sheet->updated_by?->employee?->person?->names ?? '') . ' ' . ($technical_sheet->updated_by?->employee?->person?->last_names ?? '')) ?: '-' }}{{ $technical_sheet->updated_by ? ' · ' . $technical_sheet->updated_at->format('d/m/Y') : '' }}</div>
         </div>
         <div style="font-size: 8.5px;">Página <b class="pageNumber"></b> de <b class="totalPages"></b></div>
     </div>

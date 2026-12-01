@@ -73,10 +73,6 @@ class Movement extends Model implements Auditable
         ];
     }
 
-    /**
-     * Movimientos con algo por mover: inventario (ingresos aprobados − salidas aprobadas y pendientes) mayor a 0, o un
-     * ingreso pendiente de aprobar. Las mismas cuentas de la columna Inventario de la lista.
-     */
     public function scopeWithStock(Builder $query): Builder
     {
         $units = 'SELECT COALESCE(SUM(quantities.quantity), 0) FROM movement_details AS details JOIN movement_detail_quantities AS quantities ON quantities.movement_detail_id = details.id';

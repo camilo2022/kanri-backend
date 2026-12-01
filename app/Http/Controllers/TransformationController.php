@@ -50,7 +50,7 @@ use App\Traits\ModelTypes;
  *         ),
  *         @OA\Property(property="status_technical_sheet", type="array", @OA\Items(type="string"), example={"Pendiente", "En revision", "Aprobado", "Cancelado"}),
  *         @OA\Property(property="status_technical_sheet_detail", type="array", @OA\Items(type="string"), example={"Pendiente", "En revision", "Aprobado"}),
- *         @OA\Property(property="model_types", type="array", description="Catálogo de modelos que pueden alimentar las tablas dinámicas.", @OA\Items(type="object", additionalProperties=true))
+ *         @OA\Property(property="model_types", type="array", description="Catálogo de modelos que pueden alimentar las tablas dinámicas.", @OA\Items(type="object"))
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)
@@ -72,7 +72,7 @@ use App\Traits\ModelTypes;
  *             required={"production_order_id", "selected_rows", "reassigned_details"},
  *             @OA\Property(property="production_order_id", type="integer", description="Orden de producción de origen.", example=1204),
  *             @OA\Property(property="selected_rows", type="array", description="Destinos seleccionados.", @OA\Items(type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}), example={"NACIONAL"}),
- *             @OA\Property(property="reassigned_details", type="array", description="Detalle de lo reasignado (estructura que consume `ProductionOrderCurveService`).", @OA\Items(type="object", additionalProperties=true))
+ *             @OA\Property(property="reassigned_details", type="array", description="Detalle de lo reasignado (estructura que consume `ProductionOrderCurveService`).", @OA\Items(type="object"))
  *         )
  *     ),
  *     @OA\Property(
@@ -134,7 +134,7 @@ use App\Traits\ModelTypes;
  *             @OA\Property(property="photo_subtype_id", type="integer", example=10)
  *         ),
  *         @OA\Property(property="supplies", type="array", description="Ids de insumos; uno por cada tipo de insumo marcado `in_technical_sheet`.", @OA\Items(type="integer"), example={61, 74}),
- *         @OA\Property(property="technical_sheet_details", type="array", description="Detalles por subproceso u operación, con la misma forma que en `TechnicalSheetRequest`.", @OA\Items(type="object", additionalProperties=true))
+ *         @OA\Property(property="technical_sheet_details", type="array", description="Detalles por subproceso u operación, con la misma forma que en `TechnicalSheetRequest`.", @OA\Items(type="object"))
  *     ),
  *     @OA\Property(
  *         property="production_order",

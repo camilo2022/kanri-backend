@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *     @OA\Property(property="model_type", type="string", example="App\Models\Process"),
  *     @OA\Property(property="model_id", type="integer", description="Id del proceso.", example=24),
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado"}, example="En revision"),
- *     @OA\Property(property="settings", type="object", additionalProperties=true, description="Formulario del proceso (secciones `static` y `dinamic`) tal como lo envía el frontend. `{}` si no se envía."),
+ *     @OA\Property(property="settings", type="object", description="Formulario del proceso (secciones `static` y `dinamic`) tal como lo envía el frontend. `{}` si no se envía."),
  *     @OA\Property(property="created_at", type="string", format="date-time", example="2026-05-14T21:00:00.000000Z"),
  *     @OA\Property(property="updated_at", type="string", format="date-time", example="2026-05-14T21:00:00.000000Z"),
  *     @OA\Property(property="typology", type="array", description="Tipología del proceso (0 o 1 elemento).", @OA\Items(ref="#/components/schemas/Subitem"))
@@ -139,7 +139,7 @@ use Illuminate\Support\Facades\DB;
  *             @OA\Property(property="model_id", type="integer", description="Id del proceso.", example=24),
  *             @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado"}, example="En revision"),
  *             @OA\Property(property="typology", type="integer", nullable=true, description="Id de tipología activa.", example=310),
- *             @OA\Property(property="settings", type="object", additionalProperties=true, description="Formulario del proceso. Opcional.")
+ *             @OA\Property(property="settings", type="object", description="Formulario del proceso. Opcional.")
  *         )
  *     ),
  *     @OA\Property(property="supplies", type="array", description="Ids de insumos. Debe haber al menos uno de cada tipo de insumo marcado para ficha técnica (hoy TELA e HILO).", @OA\Items(type="integer"), example={7020, 7055}),

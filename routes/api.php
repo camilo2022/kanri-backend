@@ -39,7 +39,6 @@ use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProcessController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductionOrderController;
-use App\Http\Controllers\ProductionOrderDetailController;
 use App\Http\Controllers\ProductivityController;
 use App\Http\Controllers\ProductivityDetailController;
 use App\Http\Controllers\ReportController;
@@ -332,14 +331,9 @@ Route::prefix('/movements')->group(function () {
         Route::post('/approve', 'approve')->middleware(['auth:sanctum']);
         Route::post('/decline', 'decline')->middleware(['auth:sanctum']);
         Route::post('/cancel', 'cancel')->middleware(['auth:sanctum']);
+        Route::get('/reassignment_options', 'reassignment_options')->middleware(['auth:sanctum']);
     });
     Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Movement::class)->middleware(['auth:sanctum']);
-
-    Route::prefix('/production_order_details')->group(function () {
-        Route::controller(ProductionOrderDetailController::class)->group(function () {
-            Route::get('/all', 'all')->middleware(['auth:sanctum']);
-        });
-    });
 });
 
 Route::prefix('/navegation')->group(function () {

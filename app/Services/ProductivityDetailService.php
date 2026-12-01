@@ -1699,6 +1699,19 @@ class ProductivityDetailService
                 ]) : null;
             })
             ->filter()
+            ->when($detail->productivity->breakRange(), function ($stops, $break) use ($start, $end) {
+                $from = $break[0]->copy()->max($start);
+                $to = $break[1]->copy()->min($end);
+
+                return $to->gt($from) ? $stops->push([
+                    'stop_id' => null,
+                    'name' => 'DESCANSO DEL TURNO',
+                    'type' => ProductivityDetailModel::PROGRAMMED,
+                    'start' => $from->format('Y-m-d H:i:s'),
+                    'end' => $to->format('Y-m-d H:i:s'),
+                    'minutes' => round($this->minutes($from, $to), 2),
+                ]) : $stops;
+            })
             ->sortBy('start')
             ->values();
 
@@ -2717,70 +2730,6 @@ class ProductivityDetailService
             ->unique(fn (Model $step) => $step::class.':'.$step->id)
             ->map(fn (Model $step) => collect([$step]))
             ->values();
-    }
-
-    /**
-     * Cuánto se puede trasladar del movimiento (lote-destino en un proceso) a otro proceso: lo que ya pasó por todos los
-     * pasos que exige la ficha (el menor de ellos) − lo ya trasladado. Por unidades, lo que lleva cada paso; por lote,
-     * todo cuando el lote terminó en el paso; ETIQUETADO, lo que registró (ya son los ingresos). Los pasos sin
-     * medición no cuentan; null si el proceso no mide nada (no hay tope).
-     */
-    public function transferable(Movement $movement): ?int
-    {
-        $process = $movement->model;
-        $production_order = $movement->production_order_detail?->production_order;
-
-        if (! $process instanceof Process || ! $production_order) {
-            return null;
-        }
-
-        $received = $movement->movement_details_input()->where('status', MovementDetail::APPROVED)->with('movement_detail_quantities')->get();
-        $received_units = (int) $received->sum(fn ($detail) => $detail->movement_detail_quantities->sum('quantity'));
-
-        $units_of = function (Model $step) use ($process, $production_order, $received, $received_units) {
-            $workstations = $this->stepWorkstations($step, $process);
-            $workstation = $workstations->first();
-
-            if (! $workstation || ! $this->measurementOf($workstation)) {
-                return null;
-            }
-
-            if ($this->programmable($process, $workstation)) {
-                $produced = $this->stepProduced($production_order, $step, $process);
-
-                return (int) $received->sum(fn ($detail) => min($produced[$detail->id] ?? 0, $detail->movement_detail_quantities->sum('quantity')));
-            }
-
-            if ($this->countsAtFinish($process, $workstation)) {
-                return $received_units;
-            }
-
-            $finished = ProductivityDetail::where('production_order_id', $production_order->id)
-                ->whereNotNull('end')
-                ->where(fn ($query) => $workstations->each(fn (Model $item) => $query->orWhere(fn ($sub) => $sub
-                    ->where('model_type', $item::class)
-                    ->where('model_id', $item->id))))
-                ->exists();
-
-            return $finished ? $received_units : 0;
-        };
-
-        // Cada grupo se cumple con uno de sus pasos (el que más lleva); lo trasladable es lo del grupo que menos lleva
-        $done = $this->requiredGroups($production_order, $process)
-            ->map(fn (Collection $group) => $group->map($units_of)->filter(fn ($units) => $units !== null)->max())
-            ->filter(fn ($units) => $units !== null);
-
-        if ($done->isEmpty()) {
-            return null;
-        }
-
-        $transferred = (int) $movement->movement_details_output()
-            ->whereIn('status', [MovementDetail::PENDING, MovementDetail::APPROVED])
-            ->with('movement_detail_quantities')
-            ->get()
-            ->sum(fn ($detail) => $detail->movement_detail_quantities->sum('quantity'));
-
-        return max(0, $done->min() - $transferred);
     }
 
     public function producedBy(ProductivityDetail $detail): int

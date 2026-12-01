@@ -78,7 +78,10 @@ class TraceabilityReportService
     public function rows(array $filters, ?int $page = null, int $per_page = 50, ?Closure $scope = null): array
     {
         $process_ids = $filters[Process::class] ?? null;
-        $processes = Process::orderBy('id')->when($process_ids, fn ($query) => $query->whereIn('id', $process_ids))->get();
+        // Los procesos de resguardo (DISEÑO, EXTRAVIADO) van al final: no son parte de la cadena del lote
+        $processes = Process::orderBy('id')->when($process_ids, fn ($query) => $query->whereIn('id', $process_ids))->get()
+            ->sortBy(fn (Process $process) => ($process->isHolding() ? 1e12 : 0) + $process->id)
+            ->values();
         $from = data_get($filters, 'date.from');
         $to = data_get($filters, 'date.to');
         // Destinos que cumplen los filtros por data_key y el de inventario (null: todos)
@@ -164,6 +167,8 @@ class TraceabilityReportService
         $last = Process::get()
             ->filter(fn (Process $process) => $process->before_processes()->exists() && ! $process->after_processes()->exists())
             ->modelKeys();
+        // Las unidades en resguardo no están ni en proceso ni en bodega
+        $holding = Process::holding()->pluck('id');
 
         $quantities = DB::table('movement_detail_quantities')
             ->whereNotNull('size_id')
@@ -185,6 +190,7 @@ class TraceabilityReportService
             ->joinSub($received, 'received', 'received.movement_id', '=', 'movements.id')
             ->leftJoinSub($dispatched, 'dispatched', 'dispatched.model_id', '=', 'movements.id')
             ->where('movements.model_type', Process::class)
+            ->whereNotIn('movements.model_id', $holding)
             ->whereRaw('received.units > COALESCE(dispatched.units, 0)')
             ->get(['movements.production_order_detail_id', 'movements.model_id'])
             ->groupBy('production_order_detail_id')
@@ -210,7 +216,10 @@ class TraceabilityReportService
         $steps = $stages->mapWithKeys(fn ($stage) => [$stage['process']->id => $this->stepRows($order, $stage)]);
         // Donde quedó: el último proceso con unidades (o el último al que llegó) y su primer paso registrado sin terminar o,
         // si todos terminaron, el último registrado
-        $last = $stages->reverse()->first(fn ($stage) => $stage['received'] > $stage['dispatched']) ?? $stages->last();
+        // Un proceso de resguardo solo cuenta como «donde quedó» si no hay unidades en ningún proceso de la cadena
+        $in_chain = $stages->reject(fn ($stage) => $stage['process']->isHolding());
+        $has_stock = fn ($stage) => $stage['received'] > $stage['dispatched'];
+        $last = $in_chain->reverse()->first($has_stock) ?? $stages->reverse()->first($has_stock) ?? $in_chain->last() ?? $stages->last();
         $last_step = collect($steps[$last['process']->id])->firstWhere('complete', false) ?? collect($steps[$last['process']->id])->last();
 
         $rows = [[
@@ -223,7 +232,7 @@ class TraceabilityReportService
             $stage_steps = $steps[$stage['process']->id];
 
             foreach ($stage_steps ?: (count($stage['entries']) > 1 ? $stage['entries'] : []) as $entry) {
-                $rows[] = ['values' => array_merge($base, ['process' => $stage['process']->name], $stage_steps ? [] : ['curve' => $curve], $entry, $this->balance($entry), $stage_steps ? ['curve' => $entry['sizes'] ? array_sum($entry['sizes']) : $entry['dispatched'], 'dispatched' => null] : []), 'style' => null, 'level' => 2];
+                $rows[] = ['values' => array_merge($base, ['process' => $stage['process']->name], $stage_steps ? [] : ['curve' => $curve], $entry, $this->balance($entry, $stage['process']), $stage_steps ? ['curve' => $entry['sizes'] ? array_sum($entry['sizes']) : $entry['dispatched'], 'dispatched' => null] : []), 'style' => null, 'level' => 2];
             }
 
             $rows[] = [
@@ -231,7 +240,7 @@ class TraceabilityReportService
                     $base,
                     ['curve' => $curve, 'sizes' => $stage['sizes']],
                     $stage,
-                    $this->balance($stage),
+                    $this->balance($stage, $stage['process']),
                     ['process' => $stage['process']->name, 'date' => collect($stage['entries'])->pluck('date')->filter()->min()],
                 ),
                 'style' => self::pastel(data_get($stage['process']->settings, 'color')),
@@ -243,8 +252,8 @@ class TraceabilityReportService
             'values' => [
                 'reference' => $base['reference'],
                 'process' => 'TOTAL EN PROCESO',
-                'result' => (int) $stages->sum(fn ($stage) => max(0, $stage['received'] - $stage['dispatched'])),
-                'sizes' => $stages->reduce(function ($sizes, $stage) {
+                'result' => (int) $in_chain->sum(fn ($stage) => max(0, $stage['received'] - $stage['dispatched'])),
+                'sizes' => $in_chain->reduce(function ($sizes, $stage) {
                     foreach ($stage['sizes'] as $size_id => $units) {
                         $sizes[$size_id] = ($sizes[$size_id] ?? 0) + $units;
                     }
@@ -387,13 +396,15 @@ class TraceabilityReportService
     }
 
     /**
-     * Resultado (recibido − despachado) y estado del renglón; los pasos traen su propio estado.
+     * Resultado (recibido − despachado) y estado del renglón; los pasos traen su propio estado. Lo que sigue en un proceso de
+     * resguardo tiene como estado el nombre del proceso (DISEÑO, EXTRAVIADO), no EN PROCESO.
      */
-    protected function balance(array $row): array
+    protected function balance(array $row, ?Process $process = null): array
     {
         $result = max(0, $row['received'] - $row['dispatched']);
+        $pending = $process?->isHolding() ? $process->name : 'EN PROCESO';
 
-        return ['result' => $result, 'status' => $row['status'] ?? ($result > 0 ? 'EN PROCESO' : 'COMPLETADO')];
+        return ['result' => $result, 'status' => $row['status'] ?? ($result > 0 ? $pending : 'COMPLETADO')];
     }
 
     /**

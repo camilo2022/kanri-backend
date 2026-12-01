@@ -42,8 +42,8 @@ use OwenIt\Auditing\Models\Audit;
  *                 @OA\Property(property="ip_address", type="string", example="192.168.1.25"),
  *                 @OA\Property(property="user_agent", type="string", nullable=true, example="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/128.0"),
  *                 @OA\Property(property="origin", type="string", nullable=true, enum={"web", "mobile", "mcp", "api", "system"}, description="Desde dónde se hizo el cambio: la web, la aplicación móvil, el asistente de IA (MCP), la API sin cabecera de cliente o el sistema (consola). Las auditorías anteriores al 2026-11-25 no lo traen.", example="web"),
- *                 @OA\Property(property="old_values", type="object", description="Valores anteriores, con el nombre legible de cada campo.", additionalProperties=true, example={"Marca": "ADIDAS (#7)"}),
- *                 @OA\Property(property="new_values", type="object", description="Valores nuevos, con el nombre legible de cada campo.", additionalProperties=true, example={"Marca": "STARA DENIM (#91)"}),
+ *                 @OA\Property(property="old_values", type="object", description="Valores anteriores, con el nombre legible de cada campo.", example={"Marca": "ADIDAS (#7)"}),
+ *                 @OA\Property(property="new_values", type="object", description="Valores nuevos, con el nombre legible de cada campo.", example={"Marca": "STARA DENIM (#91)"}),
  *                 @OA\Property(property="created_at", type="string", example="2026-11-05 10:02:45")
  *             )
  *         ),

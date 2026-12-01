@@ -120,10 +120,20 @@ class MovementSaveRequest extends FormRequest
                         })
                         ->exists();
 
-                    // Un proceso de resguardo (DISEÑO, EXTRAVIADO) recibe unidades de cualquier proceso de la cadena, pero no de otro de resguardo
-                    $to_holding = Process::holding()->whereKey($destination_id)->exists() && Process::holding()->whereKey($origin_id)->doesntExist();
+                    // Un proceso de resguardo (DISEÑO, EXTRAVIADO) recibe unidades de cualquier proceso de la cadena y las devuelve a
+                    // cualquiera donde el lote ya tenga movimiento (menos al primero), pero no hay traslados entre resguardos
+                    $origin_is_holding = Process::holding()->whereKey($origin_id)->exists();
+                    $destination_is_holding = Process::holding()->whereKey($destination_id)->exists();
+                    $to_holding = $destination_is_holding && ! $origin_is_holding;
+                    $from_holding = $origin_is_holding && ! $destination_is_holding;
 
-                    if (! $is_related_process && ! $to_holding) {
+                    if ($from_holding && Process::find($destination_id)?->isFirst()) {
+                        $validator->errors()->add('destination.process.model_id', 'El primer proceso solo recibe ingresos de Productividad.');
+                    } elseif ($from_holding && Movement::where('production_order_detail_id', (int) $this->input('destination.production_order_detail_id'))->where('model_type', Process::class)->where('model_id', $destination_id)->doesntExist()) {
+                        $validator->errors()->add('destination.process.model_id', 'El lote aún no ha pasado por ese proceso.');
+                    }
+
+                    if (! $is_related_process && ! $to_holding && ! $from_holding) {
                         $validator->errors()->add(
                             'destination.process.model_id',
                             'El proceso destino debe ser el mismo proceso o un proceso anterior o siguiente del proceso origen.'
@@ -209,15 +219,16 @@ class MovementSaveRequest extends FormRequest
                 }
             }
 
-            $to_holding = $origin_id && $destination_id && is_numeric($destination_id) && Process::holding()->whereKey((int) $destination_id)->exists();
+            $with_holding = $origin_id && $destination_id && is_numeric($origin_id) && is_numeric($destination_id)
+                && Process::holding()->whereKey([(int) $origin_id, (int) $destination_id])->exists();
 
-            // Al resguardo se manda lo que el proceso tiene en inventario (ingresos aprobados − salidas aprobadas y pendientes), por talla,
-            // y siempre del mismo lote
-            if ($to_holding && ! $this->filled('movement_detail_id')) {
+            // Desde o hacia el resguardo se manda lo que el proceso tiene en inventario (ingresos aprobados − salidas aprobadas y
+            // pendientes), por talla, y siempre del mismo lote
+            if ($with_holding && ! $this->filled('movement_detail_id')) {
                 $origin = Movement::with(['movement_details_input' => ['movement_detail_quantities'], 'movement_details_output' => ['movement_detail_quantities']])->find($this->input('movement_origin_id'));
 
                 if ($origin && (int) $origin->production_order_detail_id !== (int) $this->input('destination.production_order_detail_id')) {
-                    $validator->errors()->add('destination.production_order_detail_id', 'Al proceso de resguardo solo se trasladan unidades del mismo lote.');
+                    $validator->errors()->add('destination.production_order_detail_id', 'Desde o hacia el proceso de resguardo solo se trasladan unidades del mismo lote.');
                 }
 
                 if ($origin) {
@@ -231,20 +242,6 @@ class MovementSaveRequest extends FormRequest
                             $validator->errors()->add("quantities.{$index}.quantity", "No hay suficientes unidades en el proceso. Disponible: {$available}.");
                         }
                     }
-                }
-            }
-
-            // Un traslado nuevo a otro proceso solo lleva lo que ya pasó por todos los pasos que exige la ficha (el menor
-            // de ellos) menos lo ya trasladado: no se traslada lo que no se ha producido
-            if (! $to_holding && ! $this->filled('movement_detail_id') && $origin_id && $destination_id && (int) $origin_id !== (int) $destination_id) {
-                $origin = Movement::find($this->input('movement_origin_id'));
-                $transferable = $origin ? app(ProductivityDetailService::class)->transferable($origin) : null;
-                $requested = collect($this->input('quantities', []))->sum(fn ($quantity) => (int) ($quantity['quantity'] ?? 0));
-
-                if ($transferable !== null && $requested > $transferable) {
-                    $validator->errors()->add('quantities', $transferable > 0
-                        ? "Solo se pueden trasladar {$transferable} unidades: las que ya pasaron por todos los puestos que exige la ficha."
-                        : 'Aún no hay unidades para trasladar: el lote no ha pasado por todos los puestos que exige la ficha.');
                 }
             }
 
