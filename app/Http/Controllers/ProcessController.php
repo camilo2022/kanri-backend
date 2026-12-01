@@ -31,6 +31,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="productivity_measurement", type="string", nullable=true, description="Cómo se mide la productividad: `lots` o `units`. Obligatorio si `in_production_order` es verdadero.", example="lots"),
  *     @OA\Property(property="any_workstation", type="boolean", nullable=true, description="Cualquier puesto del proceso trabaja la referencia (los módulos se reparten el lote).", example=false),
  *     @OA\Property(property="reprocesses", type="boolean", nullable=true, description="Permite registrar reprocesos entre sus subprocesos y operaciones.", example=false),
+ *     @OA\Property(property="holding", type="boolean", nullable=true, description="Proceso de resguardo (DISEÑO, EXTRAVIADO): guarda unidades fuera de la cadena del lote. Cualquier proceso puede trasladarle unidades; no va en la ficha ni en la orden.", example=false),
  *     @OA\Property(property="uuid", type="string", nullable=true, description="Identificador del QR del puesto de trabajo. Lo crea la ruta `qr` la primera vez.", example="9b2f6c1e-4a7d-4c3b-8e5f-2d1a0b9c8e7f"),
  *     @OA\Property(property="schema", ref="#/components/schemas/WorkflowFormSchema")
  * )
@@ -127,7 +128,8 @@ use App\Traits\ApiResponser;
  *         @OA\Property(property="paragraph", type="string", description="Con `in_production_order` verdadero, `production_place` solo puede tenerlo un proceso.", example="production_place"),
  *         @OA\Property(property="productivity_measurement", type="string", description="Obligatorio si `in_production_order` es verdadero. Valores usados: `lots` o `units`.", example="lots"),
  *         @OA\Property(property="any_workstation", type="boolean", nullable=true, example=false),
- *         @OA\Property(property="reprocesses", type="boolean", nullable=true, example=false)
+ *         @OA\Property(property="reprocesses", type="boolean", nullable=true, example=false),
+ *         @OA\Property(property="holding", type="boolean", nullable=true, description="Proceso de resguardo: guarda unidades fuera de la cadena del lote.", example=false)
  *     )
  * )
  */

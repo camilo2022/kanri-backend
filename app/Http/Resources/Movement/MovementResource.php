@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Movement;
 
 use App\Models\MovementDetail;
+use App\Models\Process;
 use App\Services\ProductivityDetailService;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -29,6 +30,7 @@ class MovementResource extends JsonResource
                 'transferable' => app(ProductivityDetailService::class)->transferable($this->resource),
             ],
             'statuses' => MovementDetail::statuses(),
+            'holding_processes' => Process::holding()->get(),
         ];
     }
 
