@@ -137,6 +137,19 @@ class Process extends Model implements Auditable
     }
 
     /**
+     * Proceso de resguardo (DISEÑO, EXTRAVIADO): guarda unidades fuera de la cadena del lote y no va en la ficha.
+     */
+    public function isHolding(): bool
+    {
+        return (bool) ($this->settings->holding ?? false);
+    }
+
+    public function scopeHolding(Builder $query): Builder
+    {
+        return $query->where('settings->holding', true);
+    }
+
+    /**
      * Empleados asignados a este puesto de trabajo.
      */
     public function employees(): HasMany

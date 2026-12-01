@@ -120,7 +120,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  *         property="data",
  *         type="object",
  *         @OA\Property(property="movement", ref="#/components/schemas/Movement"),
- *         @OA\Property(property="statuses", type="array", description="Estados posibles de un traslado.", @OA\Items(type="string"), example={"Pendiente", "Aprobado", "Rechazado", "Cancelado"})
+ *         @OA\Property(property="statuses", type="array", description="Estados posibles de un traslado.", @OA\Items(type="string"), example={"Pendiente", "Aprobado", "Rechazado", "Cancelado"}),
+ *         @OA\Property(property="holding_processes", type="array", description="Procesos de resguardo (DISEÑO, EXTRAVIADO): reciben unidades de cualquier proceso de la cadena del lote.", @OA\Items(ref="#/components/schemas/Process"))
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)

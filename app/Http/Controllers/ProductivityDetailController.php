@@ -281,6 +281,8 @@ class ProductivityDetailController extends Controller
             $movement = Movement::with(['model', 'production_order_detail', 'movement_details_input' => ['movement_detail_quantities']])->find($movement_id);
             $workstations = app(ProductivityDetailService::class)->workstations($movement->model);
 
+            logger()->debug($workstations);
+
             $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'productivity', 'employees' => ['person'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
                 ->where('production_order_id', $movement->production_order_detail->production_order_id)
                 ->whereNotNull('settings->scanned_at')
