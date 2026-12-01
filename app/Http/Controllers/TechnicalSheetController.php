@@ -66,15 +66,15 @@ use Illuminate\Support\Str;
  *             @OA\Property(property="model_type", type="string", example="App\Models\Subprocess"),
  *             @OA\Property(property="model_id", type="integer", example=18),
  *             @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado"}, example="Pendiente"),
- *             @OA\Property(property="settings", type="object", additionalProperties=true, description="Tablas del detalle: `static` y/o `dinamic`, cada una con `body`, `values` e `insert_values`."),
+ *             @OA\Property(property="settings", type="object", description="Tablas del detalle: `static` y/o `dinamic`, cada una con `body`, `values` e `insert_values`."),
  *             @OA\Property(property="typology", type="array", description="Tipologías del detalle (catálogo Typology).", @OA\Items(ref="#/components/schemas/Subitem"))
  *         )
  *     ),
- *     @OA\Property(property="technical_sheet_details_processes", type="array", description="Relación `technical_sheet_details_processes` serializada tal cual.", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="supplies", type="array", description="Insumos de la ficha, cada uno con su tipo de insumo (`supply_type`).", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="pattern_maker", type="object", nullable=true, description="Empleado patronista con su persona y cargo.", additionalProperties=true),
- *     @OA\Property(property="product", type="object", nullable=true, description="Producto de la ficha con su marca (grupo y tallas) y su subcategoría (categoría).", additionalProperties=true),
- *     @OA\Property(property="products", type="object", nullable=true, description="Primer producto STARA ligado a la ficha, con su marca. `null` si no tiene.", additionalProperties=true),
+ *     @OA\Property(property="technical_sheet_details_processes", type="array", description="Relación `technical_sheet_details_processes` serializada tal cual.", @OA\Items(type="object")),
+ *     @OA\Property(property="supplies", type="array", description="Insumos de la ficha, cada uno con su tipo de insumo (`supply_type`).", @OA\Items(type="object")),
+ *     @OA\Property(property="pattern_maker", type="object", nullable=true, description="Empleado patronista con su persona y cargo."),
+ *     @OA\Property(property="product", type="object", nullable=true, description="Producto de la ficha con su marca (grupo y tallas) y su subcategoría (categoría)."),
+ *     @OA\Property(property="products", type="object", nullable=true, description="Primer producto STARA ligado a la ficha, con su marca. `null` si no tiene."),
  *     @OA\Property(property="collection", ref="#/components/schemas/Subitem"),
  *     @OA\Property(property="garment_type", ref="#/components/schemas/Subitem"),
  *     @OA\Property(property="subgroup", ref="#/components/schemas/Subitem"),
@@ -98,7 +98,7 @@ use Illuminate\Support\Str;
  *         @OA\Property(property="status_technical_sheet", type="array", description="Estados posibles de una ficha.", @OA\Items(type="string"), example={"Pendiente", "En revision", "Aprobado", "Cancelado"}),
  *         @OA\Property(property="status_technical_sheet_detail", type="array", description="Estados posibles de un detalle de la ficha.", @OA\Items(type="string"), example={"Pendiente", "En revision", "Aprobado"}),
  *         @OA\Property(property="status_production_order", type="array", description="Estados posibles de una orden de producción.", @OA\Items(type="string"), example={"Pendiente", "Cancelado", "Aprobado"}),
- *         @OA\Property(property="model_types", type="array", description="Catálogo de modelos que pueden alimentar las tablas dinámicas (`getModelTypes()`).", @OA\Items(type="object", additionalProperties=true))
+ *         @OA\Property(property="model_types", type="array", description="Catálogo de modelos que pueden alimentar las tablas dinámicas (`getModelTypes()`).", @OA\Items(type="object"))
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)
@@ -154,7 +154,7 @@ use Illuminate\Support\Str;
  *             @OA\Property(property="model_id", type="integer", description="Id del subproceso u operación (no se valida en las reglas, pero se usa al guardar).", example=18),
  *             @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado"}, description="No se valida en las reglas, pero se usa al guardar.", example="Pendiente"),
  *             @OA\Property(property="typology", type="integer", nullable=true, description="Id de tipología activa.", example=2301),
- *             @OA\Property(property="settings", type="object", additionalProperties=true, description="Tablas: `static` y/o `dinamic`, cada una con `values` e `insert_values` (booleano obligatorio si la tabla viene). Las filas se validan con las reglas de su `body`.")
+ *             @OA\Property(property="settings", type="object", description="Tablas: `static` y/o `dinamic`, cada una con `values` e `insert_values` (booleano obligatorio si la tabla viene). Las filas se validan con las reglas de su `body`.")
  *         )
  *     )
  * )
@@ -740,6 +740,8 @@ class TechnicalSheetController extends Controller
 
             $name = $production_order->technicalSheetPdfName();
 
+            $production_order->technical_sheet->load(['created_by' => ['employee' => ['person']], 'updated_by' => ['employee' => ['person']]]);
+
             $production_order->technical_sheet->technical_sheet_details =
                 $this->formatTechnicalSheetDetails(
                     $production_order->technical_sheet->technical_sheet_details
@@ -760,7 +762,7 @@ class TechnicalSheetController extends Controller
                     'name' => $name,
                 ])->render(),
                 [
-                    'footer' => view('pdf.TechnicalSheet.pdf', ['footer' => true, 'kanri' => $image('images/logo-kanri-dark.png')])->render(),
+                    'footer' => view('pdf.TechnicalSheet.pdf', ['footer' => true, 'kanri' => $image('images/logo-kanri-dark.png'), 'technical_sheet' => $production_order->technical_sheet])->render(),
                     'margin_top' => 12,
                     'margin_bottom' => 22,
                     'margin_side' => 20,
@@ -857,6 +859,7 @@ class TechnicalSheetController extends Controller
 
             $line =app(ProductivityDetailService::class)->sheetLine($technical_sheet);
 
+            $technical_sheet->load(['created_by' => ['employee' => ['person']], 'updated_by' => ['employee' => ['person']]]);
             $technical_sheet->technical_sheet_details = $this->formatTechnicalSheetDetails($technical_sheet->technical_sheet_details);
 
             $name = TechnicalSheet::processPdfName($technical_sheet->product->code ?? null);
@@ -873,7 +876,7 @@ class TechnicalSheetController extends Controller
                     'qr' => app(QrCodeService::class)->generate(URL::signedRoute('technical_sheets.process_pdf', ['uuid' => $technical_sheet->uuid])),
                 ])->render(),
                 [
-                    'footer' => view('pdf.ProcessSheet.pdf', ['footer' => true, 'kanri' => $image('images/logo-kanri-dark.png')])->render(),
+                    'footer' => view('pdf.ProcessSheet.pdf', ['footer' => true, 'kanri' => $image('images/logo-kanri-dark.png'), 'technical_sheet' => $technical_sheet])->render(),
                     'margin_top' => 12,
                     'margin_bottom' => 22,
                     'margin_side' => 20,

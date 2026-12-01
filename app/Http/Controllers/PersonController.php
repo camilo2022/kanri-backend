@@ -60,7 +60,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="gender", ref="#/components/schemas/Subitem"),
  *     @OA\Property(property="photo", nullable=true, allOf={@OA\Schema(ref="#/components/schemas/File")}),
  *     @OA\Property(property="blood_type", ref="#/components/schemas/Subitem"),
- *     @OA\Property(property="employee", nullable=true, type="object", additionalProperties=true, description="Empleado de la persona (`null` si no lo es).")
+ *     @OA\Property(property="employee", nullable=true, type="object", description="Empleado de la persona (`null` si no lo es).")
  * )
  *
  * @OA\Schema(
@@ -81,7 +81,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="photo", nullable=true, allOf={@OA\Schema(ref="#/components/schemas/File")}),
  *     @OA\Property(property="blood_type", ref="#/components/schemas/Subitem"),
  *     @OA\Property(property="document_type", description="Tipo de documento (en `find`, con `person_type`).", allOf={@OA\Schema(ref="#/components/schemas/Subitem")}),
- *     @OA\Property(property="employee", nullable=true, type="object", additionalProperties=true)
+ *     @OA\Property(property="employee", nullable=true, type="object")
  * )
  *
  * @OA\Schema(

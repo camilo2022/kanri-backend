@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\HasAuditAuthors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,7 +16,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 
 class TechnicalSheet extends Model implements Auditable
 {
-    use Auditing, SoftDeletes;
+    use Auditing, HasAuditAuthors, SoftDeletes;
 
     protected $table = 'technical_sheets';
 

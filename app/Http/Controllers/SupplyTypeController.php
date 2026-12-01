@@ -95,7 +95,7 @@ use App\Traits\ApiResponser;
  *         @OA\Property(property="supply_types", type="array", @OA\Items(allOf={
  *
  *             @OA\Schema(ref="#/components/schemas/SupplyType"),
- *             @OA\Schema(@OA\Property(property="supplies", type="array", description="Insumos del tipo, serializados por Eloquent.", @OA\Items(type="object", additionalProperties=true)))
+ *             @OA\Schema(@OA\Property(property="supplies", type="array", description="Insumos del tipo, serializados por Eloquent.", @OA\Items(type="object")))
  *         })),
  *
  *         @OA\Property(property="meta", ref="#/components/schemas/PaginationMeta")

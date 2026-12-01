@@ -32,15 +32,15 @@ use Carbon\Carbon;
  *     @OA\Property(property="date", type="string", format="date", example="2026-10-21"),
  *     @OA\Property(property="start_time", type="string", example="07:00:00"),
  *     @OA\Property(property="end_time", type="string", example="17:00:00"),
- *     @OA\Property(property="settings", type="object", description="Solo se expone la meta por hora.", @OA\Property(property="goal_hour", type="number", nullable=true, example=300)),
+ *     @OA\Property(property="settings", type="object", description="Meta por hora y descanso del turno (opcional).", @OA\Property(property="goal_hour", type="number", nullable=true, example=300), @OA\Property(property="break", type="object", description="Descanso del turno: no cuenta en la duración ni como tiempo trabajado.", @OA\Property(property="start", type="string", example="12:30"), @OA\Property(property="end", type="string", example="13:30"))),
  *     @OA\Property(property="duration_hours", type="integer", description="Horas entre el inicio y el fin.", example=10),
- *     @OA\Property(property="goal_day", type="number", nullable=true, description="Meta del día: `goal_hour` por `duration_hours`. Nulo si no hay meta por hora.", example=3000),
+ *     @OA\Property(property="goal_day", type="number", nullable=true, description="Meta del día: `goal_hour` por `duration_hours` (la duración ya descuenta el descanso del turno). Nulo si no hay meta por hora.", example=3000),
  *     @OA\Property(property="status", type="string", enum={"Por iniciar", "En curso", "Terminado"}, description="Según la hora actual frente al horario del turno.", example="Por iniciar"),
  *     @OA\Property(property="created_at", type="string", example="2026-10-21 13:17:29"),
  *     @OA\Property(property="updated_at", type="string", example="2026-10-21 13:17:29"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
- *     @OA\Property(property="model", type="object", nullable=true, additionalProperties=true, description="Proceso, subproceso u operación del turno, tal cual lo serializa Eloquent."),
- *     @OA\Property(property="productivity_details", type="array", description="Detalle de trabajo del turno (programación y registros). En `all` trae sus movimientos con cantidades.", @OA\Items(type="object", additionalProperties=true))
+ *     @OA\Property(property="model", type="object", nullable=true, description="Proceso, subproceso u operación del turno, tal cual lo serializa Eloquent."),
+ *     @OA\Property(property="productivity_details", type="array", description="Detalle de trabajo del turno (programación y registros). En `all` trae sus movimientos con cantidades.", @OA\Items(type="object"))
  * )
  *
  * @OA\Schema(
@@ -83,7 +83,8 @@ use Carbon\Carbon;
  *     @OA\Property(
  *         property="settings",
  *         type="object",
- *         @OA\Property(property="goal_hour", type="number", minimum=1, description="Meta por hora. Obligatoria si el proceso se mide por lotes (`productivity_measurement = lots`).", example=300)
+ *         @OA\Property(property="goal_hour", type="number", minimum=1, description="Meta por hora. Obligatoria si el proceso se mide por lotes (`productivity_measurement = lots`).", example=300),
+ *         @OA\Property(property="break", type="object", description="Descanso del turno (opcional): `start` y `end` en H:i, dentro del horario del turno. Se descuenta de la duración y del tiempo trabajado de los registros que lo cruzan.", @OA\Property(property="start", type="string", example="12:30"), @OA\Property(property="end", type="string", example="13:30"))
  *     )
  * )
  */

@@ -26,9 +26,9 @@ use App\Traits\ApiResponser;
  *         property="static",
  *         type="object",
  *         @OA\Property(property="header", type="object", @OA\Property(property="label", type="string", description="En MAYÚSCULAS.", example="PEGAR PRETINA"), @OA\Property(property="colspan", type="integer", example=4), @OA\Property(property="rowspan", type="integer", example=1)),
- *         @OA\Property(property="body", type="array", description="Filas; cada fila es una lista de celdas.", @OA\Items(type="array", @OA\Items(type="object", additionalProperties=true)))
+ *         @OA\Property(property="body", type="array", description="Filas; cada fila es una lista de celdas.", @OA\Items(type="array", @OA\Items(type="object")))
  *     ),
- *     @OA\Property(property="dinamic", type="object", additionalProperties=true),
+ *     @OA\Property(property="dinamic", type="object"),
  *     example={"static": {"header": {"label": "PEGAR PRETINA", "colspan": 4, "rowspan": 1}, "body": {{{"id": 1, "cell": "th", "label": "RESPONSABLE", "colspan": 1, "rowspan": 1}, {"id": 2, "cell": "td", "type": "selectdinamic", "field": "employee_id", "model": "App\Models\Employee", "rules": {"exists:employees,id,deleted_at,NULL", "required"}, "colspan": 1, "rowspan": 1}, {"id": 3, "cell": "th", "label": "UNIDADES", "colspan": 1, "rowspan": 1}, {"id": 4, "cell": "td", "type": "number", "field": "units", "rules": {"numeric", "required", "min:1"}, "colspan": 1, "rowspan": 1}}}}}
  * )
  *
@@ -81,7 +81,7 @@ use App\Traits\ApiResponser;
  *         property="data",
  *         type="object",
  *         @OA\Property(property="operation", ref="#/components/schemas/Operation"),
- *         @OA\Property(property="model_types", type="object", additionalProperties=true, description="Catálogo de tipos de dato (`ModelTypes::getModelTypes()`) para armar campos `selectdinamic` del formulario: etiqueta, modelo y URL de cada catálogo.", example={"trademarks": {"label": "MARCAS", "model": "App\Models\Trademark", "url": "/trademarks/all", "value": "id", "option": "name"}})
+ *         @OA\Property(property="model_types", type="object", description="Catálogo de tipos de dato (`ModelTypes::getModelTypes()`) para armar campos `selectdinamic` del formulario: etiqueta, modelo y URL de cada catálogo.", example={"trademarks": {"label": "MARCAS", "model": "App\Models\Trademark", "url": "/trademarks/all", "value": "id", "option": "name"}})
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)
@@ -127,7 +127,7 @@ class OperationController extends Controller
     /**
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/operations/all/{subprocess_id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Listar las operaciones de un subproceso",
      *     description="Cada operación trae su subproceso. Un subproceso inexistente devuelve una lista vacía.",
      *     security={{"sanctum":{}}},
@@ -201,7 +201,7 @@ class OperationController extends Controller
     /**
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/operations/find/{id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Obtener una operación",
      *     description="Incluye el catálogo `model_types` para configurar el formulario.",
      *     security={{"sanctum":{}}},
@@ -242,7 +242,7 @@ class OperationController extends Controller
     /**
      * @OA\Post(
      *     path="/workflow/processes/subprocesses/operations/store",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Crear una operación",
      *     description="La vincula al subproceso indicado.",
      *     security={{"sanctum":{}}},
@@ -312,7 +312,7 @@ class OperationController extends Controller
     /**
      * @OA\Put(
      *     path="/workflow/processes/subprocesses/operations/update/{id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Editar una operación",
      *     description="Cambia nombre, descripción y `settings` (reemplaza el objeto completo, incluido el `schema`). No cambia el subproceso.",
      *     security={{"sanctum":{}}},
@@ -397,7 +397,7 @@ class OperationController extends Controller
     /**
      * @OA\Delete(
      *     path="/workflow/processes/subprocesses/operations/delete/{id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Desactivar una operación",
      *     description="Desactivación lógica (soft delete): el registro se conserva y puede restaurarse.",
      *     security={{"sanctum":{}}},
@@ -438,7 +438,7 @@ class OperationController extends Controller
     /**
      * @OA\Patch(
      *     path="/workflow/processes/subprocesses/operations/restore/{id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Restaurar una operación desactivada",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
@@ -478,7 +478,7 @@ class OperationController extends Controller
     /**
      * @OA\Put(
      *     path="/workflow/processes/subprocesses/operations/setting/{id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Configurar el formulario de una operación",
      *     description="Guarda el esquema del formulario (`settings.schema`, con sus partes `static` y `dinamic`). Reemplaza `settings` completo, así que se pierden `in_technical_sheet` e `in_production_order` si no se envían (ver pendientes). Requiere el permiso `workflow.processes.subprocesses.operations.settings`.",
      *     security={{"sanctum":{}}},
@@ -532,7 +532,7 @@ class OperationController extends Controller
     /**
      * @OA\Get(
      *     path="/workflow/processes/subprocesses/operations/qr/{id}",
-     *     tags={"Workflow › Operations"},
+     *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Generar el QR del puesto de trabajo (operación)",
      *     description="Devuelve el QR (SVG en base64) que se pega en el puesto de trabajo. Al escanearlo, la tablet abre Productividad (`<FRONTEND_URL>/productivity?qr=<uuid>`) lista para registrar trabajo. El identificador (uuid) se crea la primera vez y se guarda en `settings.uuid`. Solo se permite en el nivel más bajo: un proceso sin subprocesos, un subproceso sin operaciones o una operación, y que esté activo.",
      *     security={{"sanctum":{}}},

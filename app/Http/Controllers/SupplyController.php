@@ -31,7 +31,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *     schema="SupplySettings",
  *     type="object",
  *     description="Configuración del insumo. La arma el Request: en `values` van los campos simples del formulario de su tipo y las listas «asociado a» (`[{origin_id, ids}]`: por cada elemento del campo de origen, los ids elegidos). Los `selectdinamic` van como relaciones y las fotos como archivos (`files`), no aquí.",
- *     @OA\Property(property="values", type="object", additionalProperties=true, example={"width": 150, "tallas": {{"origin_id": 512, "ids": {30, 31}}, {"origin_id": 515, "ids": {30}}}})
+ *     @OA\Property(property="values", type="object", example={"width": 150, "tallas": {{"origin_id": 512, "ids": {30, 31}}, {"origin_id": 515, "ids": {30}}}})
  * )
  *
  * @OA\Schema(
@@ -51,7 +51,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *     @OA\Property(property="updated_at", type="string", example="2026-05-14 10:15:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
  *     @OA\Property(property="settings", ref="#/components/schemas/SupplySettings"),
- *     @OA\Property(property="production_order_details", type="array", description="Detalles de órdenes de producción donde se usa el insumo.", @OA\Items(type="object", additionalProperties=true))
+ *     @OA\Property(property="production_order_details", type="array", description="Detalles de órdenes de producción donde se usa el insumo.", @OA\Items(type="object"))
  * )
  *
  * @OA\Schema(
@@ -66,9 +66,9 @@ use Maatwebsite\Excel\Facades\Excel;
  *     @OA\Property(property="created_at", type="string", example="2026-05-14 10:15:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-05-14 10:15:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
- *     @OA\Property(property="item", type="object", additionalProperties=true),
+ *     @OA\Property(property="item", type="object"),
  *     @OA\Property(property="supply_type", description="Su tipo de insumo, con el formulario en `settings.form`.", allOf={@OA\Schema(ref="#/components/schemas/Subitem")}),
- *     @OA\Property(property="supplier", type="object", additionalProperties=true, description="Ejemplo de relación dinámica (tipo TELA, campo `supplier_id`)."),
+ *     @OA\Property(property="supplier", type="object", description="Ejemplo de relación dinámica (tipo TELA, campo `supplier_id`)."),
  *     @OA\Property(property="supplier_id", type="integer", description="Ejemplo de relación dinámica: id del proveedor.", example=470)
  * )
  *
@@ -105,9 +105,9 @@ use Maatwebsite\Excel\Facades\Excel;
  *     @OA\Property(property="supply_type_id", type="integer", description="Tipo de insumo. Al crear se asocia; al editar no es obligatorio, pero sin él no se validan los campos del formulario.", example=218),
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre los insumos.", example="DENIM STRETCH 12 OZ"),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="DENIM AZUL ÍNDIGO CON ELASTANO"),
- *     @OA\Property(property="values", type="object", additionalProperties=true, description="Campos simples del formulario (se validan, pero no se guardan por sí solos: el frontend los copia a `settings.values`).", example={"width": 150, "heigth": 1200}),
- *     @OA\Property(property="class", type="object", additionalProperties=true, description="Campos `selectdinamic`: se guardan como relaciones del insumo.", example={"supplier_id": 470, "color_id": {512, 515}}),
- *     @OA\Property(property="photos", type="object", additionalProperties=true, description="Fotos nuevas por campo: `photos[foto_general][]` o `photos[foto][512][]`."),
+ *     @OA\Property(property="values", type="object", description="Campos simples del formulario (se validan, pero no se guardan por sí solos: el frontend los copia a `settings.values`).", example={"width": 150, "heigth": 1200}),
+ *     @OA\Property(property="class", type="object", description="Campos `selectdinamic`: se guardan como relaciones del insumo.", example={"supplier_id": 470, "color_id": {512, 515}}),
+ *     @OA\Property(property="photos", type="object", description="Fotos nuevas por campo: `photos[foto_general][]` o `photos[foto][512][]`."),
  *     @OA\Property(property="deleted_files", type="array", @OA\Items(type="integer"), description="Al editar: ids de fotos del insumo que se borran.", example={901}),
  *     @OA\Property(property="settings", ref="#/components/schemas/SupplySettings")
  * )
@@ -548,7 +548,7 @@ class SupplyController extends Controller
      *         description="Insumos importados. `data` es la lista de filas leídas.",
      *         @OA\JsonContent(
      *             type="object",
-     *             @OA\Property(property="data", type="array", @OA\Items(type="object", additionalProperties=true)),
+     *             @OA\Property(property="data", type="array", @OA\Items(type="object")),
      *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
      *             @OA\Property(property="error", type="boolean", example=false)
      *         )

@@ -769,78 +769,6 @@
                 ]
             }
         },
-        "/assistant/key/store": {
-            "post": {
-                "tags": [
-                    "Assistant › Keys"
-                ],
-                "summary": "Generar mi llave de IA",
-                "description": "Crea la llave que la persona pega en el chat del asistente para que todo lo que dicte quede a su nombre. Solo hay una por persona: al generar una nueva, la anterior se revoca. La llave se muestra una sola vez. No sirve para las demás rutas de esta API: solo la acepta el asistente (`/mcp`). Deja de servir tras los minutos de inactividad que indica la respuesta, a la hora `expires_at`, al cerrar sesión o al revocarla. Permiso: `assistant.connect`.",
-                "operationId": "98e7bf7630e5247ff9abf435837fd402",
-                "responses": {
-                    "201": {
-                        "description": "Llave generada",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AssistantKeyResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
-        "/assistant/key/delete": {
-            "delete": {
-                "tags": [
-                    "Assistant › Keys"
-                ],
-                "summary": "Revocar mi llave de IA",
-                "description": "Revoca la llave de IA de la persona: el asistente deja de poder trabajar a su nombre. Se puede repetir; si ya no había llave, responde `deleted: false`. Permiso: `assistant.connect`.",
-                "operationId": "6c77b223f4cb9ebf94004ee9e30af55a",
-                "responses": {
-                    "200": {
-                        "description": "Llave revocada",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/AssistantKeyDeleteResponse"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
         "/products/audit/{id}": {
             "get": {
                 "tags": [
@@ -848,7 +776,7 @@
                 ],
                 "summary": "Historial de cambios de un producto",
                 "description": "Cada grupo de rutas con listado tiene su `/audit/{id}` (por ejemplo `/typification/supply_types/supplies/audit/{id}`): todas devuelven solo los cambios de ese registro, del más reciente al más antiguo, con nombres legibles. Los eventos sin datos no se incluyen, y los +1 y −1 seguidos de un registro de trabajo llegan como un solo evento `units`.",
-                "operationId": "6f0df7a3d7cb622507d39f839d83bdc0",
+                "operationId": "902bf2d6d105ce532c00ff0313d0fda5",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -897,7 +825,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una ficha técnica",
-                "operationId": "901e61fb0df54089442963ebe07d1829",
+                "operationId": "8faeae868074bf28d869a8133a72287b",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -946,7 +874,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una orden de producción",
-                "operationId": "b3868e5fbe0c0b032d86d0891effca08",
+                "operationId": "18b54a0d4d0bcd622e4fe3a735f57942",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -995,7 +923,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un permiso",
-                "operationId": "0d55e56a0e81801df3958c3ad4dca5a7",
+                "operationId": "4014b6f5dcbcc33a5944215b5738ab7d",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1044,7 +972,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un rol",
-                "operationId": "c45e3078e57b47aa37d5da461a990ee8",
+                "operationId": "2503090cdadced340d1529cd0d0b0aa8",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1093,7 +1021,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un banco",
-                "operationId": "0c32a9c8a26b847717374cce7e53daf3",
+                "operationId": "d6f08b2b71c80b180ecd0516c5268960",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1142,7 +1070,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una categoría",
-                "operationId": "03cea7ac92e120a1e70bbe0472b9574f",
+                "operationId": "a6aac74b7e04f84fa36e3a7b4b1f5976",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1191,7 +1119,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una subcategoría",
-                "operationId": "9b408fca0944ba0003d68b330154dfb9",
+                "operationId": "53faf1507eda2956a8b727e5fc80c10c",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1240,7 +1168,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un grupo",
-                "operationId": "ea227bcb28a918deff61c61ab27e0722",
+                "operationId": "dc6d579444fac343b800fa84e1cd2627",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1289,7 +1217,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un subgrupo",
-                "operationId": "0ad60a82578a407ebb107bc114340505",
+                "operationId": "e817ab75170d674e93e642ed2260d858",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1338,7 +1266,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una colección",
-                "operationId": "795316f29e2dcdb394f2239971f7baf1",
+                "operationId": "8bc2df7ac4bbf24c5d8e23a4221aa68d",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1387,7 +1315,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un color",
-                "operationId": "ac695311356b431ad5e7d4e8f5412182",
+                "operationId": "c1a18487957243296443123a703e9501",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1436,7 +1364,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una caja de compensación",
-                "operationId": "6a4b5b68a741427817b8993197fbb360",
+                "operationId": "313b4883e6a9433c8e7a0a38a983023e",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1485,7 +1413,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un empleado",
-                "operationId": "36c766c707593fc2311c20c9a3fee7d1",
+                "operationId": "c271d05ad9d851e70c278816c76ac862",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1534,7 +1462,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un género",
-                "operationId": "89fba0e048505d36103011e47a8ba3e7",
+                "operationId": "e4f7b4045381680c401060d23d68df4c",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1583,7 +1511,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una entidad de salud",
-                "operationId": "56fc056866647f244765322554c27814",
+                "operationId": "135f5089214f51da5e1e0b9154a2981f",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1632,7 +1560,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un país",
-                "operationId": "998b221c4ed064714546131f1a1a480d",
+                "operationId": "11f2d898ace917187746f3e3a5d4adaf",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1681,7 +1609,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un movimiento",
-                "operationId": "805f305aeecf63c6cc460b3d54b83a38",
+                "operationId": "ea98b2332694c80de75e94394bd6bffd",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1730,7 +1658,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un módulo del menú",
-                "operationId": "0b642c5875c5be4d2dae20ae99e3bc88",
+                "operationId": "dee39509fa7cf2059edd9060e4365976",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1779,7 +1707,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un submódulo del menú",
-                "operationId": "0577df47b2e929a72f1d6fd8ce32ebf7",
+                "operationId": "20225bef87c7a967fed76ccee0da82c1",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1828,7 +1756,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un área",
-                "operationId": "f95fc72d1732fa176b66d96e4068ed9e",
+                "operationId": "2f306f6c73bd6da1080ccc0870575ed7",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1877,7 +1805,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un cargo",
-                "operationId": "99f70fc09640812d757db38339746c8c",
+                "operationId": "da4f9b98de4640eb00d454495527e467",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1926,7 +1854,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un fondo de pensión",
-                "operationId": "75992a68f3c326eb111b06b460659fe8",
+                "operationId": "3b6fbb6368c69237a73e8eb325ee3aa3",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -1975,7 +1903,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una persona",
-                "operationId": "f14350da65b3df36e60835369348596d",
+                "operationId": "268eeb6b4e9277a0cc70cd32020f78cf",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2024,7 +1952,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una pieza",
-                "operationId": "92f2ade9a1ee969cc51c88c602ba7654",
+                "operationId": "b8c881fd6205c286b9bfd3eb66b8ea77",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2073,7 +2001,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una administradora de riesgos laborales (ARL)",
-                "operationId": "90b478d8d96d158195eab256395a3ecf",
+                "operationId": "3fc2fba7216c6a2eb94e82250ab01296",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2122,7 +2050,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una regla",
-                "operationId": "f00f57b82e10454433352a26e4f00628",
+                "operationId": "2ff34417137405b7a793f4dd3be5c224",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2171,7 +2099,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una talla",
-                "operationId": "5ed1cd0245625f90b742f3ef34ae064e",
+                "operationId": "da36cd08ea61aa137fb26e2e9761c922",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2220,7 +2148,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una marca",
-                "operationId": "ac5366810e898fe314f0ba11fc1d4588",
+                "operationId": "d28b3d6141fe396f783c999d5e4cf1f9",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2269,7 +2197,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de cuenta",
-                "operationId": "ee0dd13d6b6718ff7382e2ca9c54665c",
+                "operationId": "6b00a77403e40026987602cda17fd820",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2318,7 +2246,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de trasero",
-                "operationId": "546333b86bb0a6af8b0d8dbaadfc82b7",
+                "operationId": "77d21cea930aac96ee4fa1ac2ac9bef0",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2367,7 +2295,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de sangre",
-                "operationId": "a0ff0107684caac02d693c06c9ad1127",
+                "operationId": "5f99dcf40a703ef19bc7916694babd9f",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2416,7 +2344,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de bota",
-                "operationId": "24e8a81ab846114650f6b312943f54ff",
+                "operationId": "4924330e490653308491f37e5df04e87",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2465,7 +2393,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de archivo",
-                "operationId": "464421c9ba78ac9d8d33884b9b33a3d5",
+                "operationId": "31597671389cc04946d842adc54fb07e",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2514,7 +2442,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un subtipo de archivo",
-                "operationId": "31ea23e4bb50b41b6e7f40bdd0e3f738",
+                "operationId": "d61c24962982191c2d432bda93eeb480",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2563,7 +2491,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de prenda",
-                "operationId": "f08a6a1146ca668afe5efc1969c1bc2c",
+                "operationId": "aa6026944fe5a76fc5e331609d54dae8",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2612,7 +2540,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de persona",
-                "operationId": "995e65455eee510bb9f4c1ceed4fb0b0",
+                "operationId": "438444558e3c71c5448280aff3e1e999",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2661,7 +2589,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de documento",
-                "operationId": "46e9827367f1606914129191a659f919",
+                "operationId": "93bd52d49d0e97c944d4a63b056b24ba",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2710,7 +2638,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de parada",
-                "operationId": "a971d710d83c48122109a71de01a2422",
+                "operationId": "a3e7c6c8f1199e9602ca3d39464ea858",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2759,7 +2687,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una parada",
-                "operationId": "d40eb2470831448fe37f9fdc1aed2643",
+                "operationId": "837237b2aa8cda00ec18585ded3a4cb9",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2808,7 +2736,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de proveedor",
-                "operationId": "a7db07bc0cc0f92866c133a009c76594",
+                "operationId": "63f662417c64df5fbf07d26b0b343c03",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2857,7 +2785,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un proveedor",
-                "operationId": "37c0f9737446b4b3b378038c139267fc",
+                "operationId": "cc6db690eafe2bbe6093110e4eeb0035",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2906,7 +2834,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de insumo",
-                "operationId": "eeafbc3d83a50ecc7a43dfad8f06c551",
+                "operationId": "937e56cf5d6acd9d30dab0489a3f0167",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -2955,7 +2883,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un insumo",
-                "operationId": "6f77b8876efd0fd21ba349ec3d8e01a3",
+                "operationId": "58e625d0f331dd4f5cfa6318b93cf166",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3004,7 +2932,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una tipología",
-                "operationId": "ab04e68c7f388fe8cf50e82712b6b85a",
+                "operationId": "9cc94a040ffd68a2a7d0f15c684508ba",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3053,7 +2981,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de pretina",
-                "operationId": "33b3d28a1ce6622cde914eae002c2b08",
+                "operationId": "15923514b8282c41fc6da3ae66e52710",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3102,7 +3030,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tipo de cotilla",
-                "operationId": "12d94530e720a6d5977406df6ed0d1cc",
+                "operationId": "56c62aca91c3878d2c69e798e2dcb725",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3151,7 +3079,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un usuario",
-                "operationId": "f84ede4346de23421fc18e1057fe8b0e",
+                "operationId": "7770878c931babcda632138b0817e09c",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3200,7 +3128,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un tono de lavado",
-                "operationId": "42c900d6ed5e8f3a799037366fb14118",
+                "operationId": "b997b49c2f8031a9ad39ac7610893a28",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3249,7 +3177,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un proceso",
-                "operationId": "dcf678ff85d3f81bc2cd5e9efd6e4aae",
+                "operationId": "dc99a1efd1fcf52785fcf8c53330a5f3",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3298,7 +3226,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de un subproceso",
-                "operationId": "36aef479531b9704fc8f5501ab2df2d5",
+                "operationId": "ff986ca3e02881a3af7b0ed07b7aec24",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -3347,7 +3275,7 @@
                     "Audit"
                 ],
                 "summary": "Historial de cambios de una operación",
-                "operationId": "09c12d3a25e121e83b763cd238fc529c",
+                "operationId": "8ea9a5c183a29ed4962a9d8b67a64045",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
@@ -8016,7 +7944,6 @@
                             "enum": [
                                 "id",
                                 "person_id",
-                                "operation_center",
                                 "position_id",
                                 "risk_manager_id",
                                 "health_entity_id",
@@ -8199,7 +8126,6 @@
                                     "message": "Error de validación.",
                                     "attributes": {
                                         "person_id": "Persona",
-                                        "operation_center": "Centro de operaciones",
                                         "position_id": "Cargo",
                                         "risk_manager_id": "Administradora de Riesgos",
                                         "health_entity_id": "Entidad de Salud",
@@ -8243,7 +8169,7 @@
                     "Employees"
                 ],
                 "summary": "Editar un empleado",
-                "description": "Reemplaza todos los campos. Si no se envía `operation_center` o `end_date`, quedan en `null`.",
+                "description": "Reemplaza todos los campos. Si no se envía `end_date`, queda en `null`.",
                 "operationId": "119a101baa33eb2f3f97787901f258aa",
                 "parameters": [
                     {
@@ -8259,7 +8185,6 @@
                             },
                             "example": {
                                 "person_id": 57,
-                                "operation_center": "051",
                                 "position_id": 59,
                                 "risk_manager_id": 94,
                                 "health_entity_id": 101,
@@ -8294,7 +8219,6 @@
                                     "attributes": {
                                         "id": "Identificador del empleado",
                                         "person_id": "Persona",
-                                        "operation_center": "Centro de operaciones",
                                         "position_id": "Cargo",
                                         "risk_manager_id": "Administradora de Riesgos",
                                         "health_entity_id": "Entidad de Salud",
@@ -10706,12 +10630,42 @@
                 "tags": [
                     "Management › Collections"
                 ],
-                "summary": "Obtener una colección con sus fichas técnicas para gestionarlas",
-                "description": "Carga la colección con todas sus fichas técnicas: producto (marca, subcategoría y categoría), insumos con su tipo, estado por proceso con tipología, tipo de prenda, tono de lavado, tipo de bota y fotos delantera y trasera.",
+                "summary": "Obtener una colección con su árbol de marcas y, filtradas, sus fichas técnicas",
+                "description": "Sin filtros devuelve la colección y `tree` (marcas → categorías → subcategorías de las fichas de la colección, con `technical_sheets_count` por subcategoría), con `technical_sheets` vacío. Con `trademark_id` devuelve además las fichas de esa marca, y se pueden acotar con `category_id` y `subcategory_id`. Cada ficha trae producto (marca, subcategoría y categoría), insumos con su tipo, estado por proceso con tipología, tipo de prenda, tono de lavado, tipo de bota y fotos delantera y trasera.",
                 "operationId": "00719c97eeac09b37529cb5c885c265d",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
+                    },
+                    {
+                        "name": "trademark_id",
+                        "in": "query",
+                        "description": "Marca: pide las fichas de esa marca.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 21
+                        }
+                    },
+                    {
+                        "name": "category_id",
+                        "in": "query",
+                        "description": "Acota las fichas a una categoría (requiere trademark_id).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 7
+                        }
+                    },
+                    {
+                        "name": "subcategory_id",
+                        "in": "query",
+                        "description": "Acota las fichas a una subcategoría (requiere trademark_id).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 112
+                        }
                     }
                 ],
                 "responses": {
@@ -11015,11 +10969,41 @@
                     "Management › Production"
                 ],
                 "summary": "Obtener una colección con sus fichas y órdenes de producción para programar",
-                "description": "Carga la colección con sus fichas técnicas que **no** están en Pendiente, cada una con su producto (marca con sus tallas, subcategoría y categoría), catálogos, fotos, productos asociados (STARA) y órdenes de producción con detalles, cantidades por talla, tela, color, proveedor y reasignaciones. Incluye los catálogos de estados de orden y de prioridad (criterios, reglas y niveles). `ready_references` agrupa por proceso de Gestión los lotes listos para programar: el proceso está En revisión o Aprobado en la ficha y no tiene fecha; después del primero, además tiene un ingreso aprobado al proceso. `unworked_dates` lista las fechas que ya pasaron sin que el lote se trabajara en el proceso (no se borran: la pantalla las muestra en rojo para reprogramar).",
+                "description": "Sin `trademark_id` devuelve la colección y `tree` (marcas con sus tallas → categorías → subcategorías de las fichas que **no** están en Pendiente, con `technical_sheets_count`), con `technical_sheets` vacío; con `search` el árbol solo incluye lo que coincide. Con `trademark_id` (y opcionalmente `category_id` o `subcategory_id`) devuelve además esas fichas. Cada ficha trae su producto (marca con sus tallas, subcategoría y categoría), catálogos, fotos, productos asociados (STARA) y órdenes de producción con detalles, cantidades por talla, tela, color, proveedor y reasignaciones. Incluye los catálogos de estados de orden y de prioridad (criterios, reglas y niveles). `ready_references` agrupa por proceso de Gestión los lotes listos para programar: el proceso está En revisión o Aprobado en la ficha y no tiene fecha; después del primero, además tiene un ingreso aprobado al proceso. `unworked_dates` lista las fechas que ya pasaron sin que el lote se trabajara en el proceso (no se borran: la pantalla las muestra en rojo para reprogramar).",
                 "operationId": "312894781b494141096d1b139aed8729",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/PathId"
+                    },
+                    {
+                        "name": "trademark_id",
+                        "in": "query",
+                        "description": "Marca: pide las fichas de esa marca.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 21
+                        }
+                    },
+                    {
+                        "name": "category_id",
+                        "in": "query",
+                        "description": "Acota las fichas a una categoría (requiere trademark_id).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 7
+                        }
+                    },
+                    {
+                        "name": "subcategory_id",
+                        "in": "query",
+                        "description": "Acota las fichas a una subcategoría (requiere trademark_id).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 112
+                        }
                     },
                     {
                         "name": "search",
@@ -11635,6 +11619,26 @@
                         "$ref": "#/components/parameters/Page"
                     },
                     {
+                        "name": "process_id",
+                        "in": "query",
+                        "description": "Solo los movimientos de este proceso (p. ej. un proceso de resguardo).",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 27960
+                        }
+                    },
+                    {
+                        "name": "production_order_detail_id",
+                        "in": "query",
+                        "description": "Solo los movimientos de este detalle de orden (curva y destino de un lote): los procesos por donde ha pasado.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 78324
+                        }
+                    },
+                    {
                         "name": "with_trashed",
                         "in": "query",
                         "description": "Se valida pero no tiene efecto: los movimientos no tienen borrado lógico.",
@@ -12071,10 +12075,150 @@
                 ]
             }
         },
+        "/movements/reassignment_options": {
+            "get": {
+                "tags": [
+                    "Movements"
+                ],
+                "summary": "Opciones de reasignación: lotes a los que se pueden pasar unidades",
+                "description": "Alimenta el selector de REASIGNACIÓN del detalle de un movimiento: otra referencia (lote-destino) a la que pasar unidades. Devuelve detalles de órdenes de producción (sin paginar), con su orden y su producto (marca con tallas).",
+                "operationId": "6f5f14bee9debc2f8c634866a6bf2d85",
+                "parameters": [
+                    {
+                        "name": "production_order_detail_id",
+                        "in": "query",
+                        "description": "Curva actual: se excluye del resultado.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 40122
+                        }
+                    },
+                    {
+                        "name": "has_destination",
+                        "in": "query",
+                        "description": "`true`/`1`: solo detalles con destino (curvas NACIONAL, MEDELLIN o STARA). Se convierte antes de validar, así que en la práctica es opcional.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de curvas cargada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "production_order_details": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "integer",
+                                                                "example": 40130
+                                                            },
+                                                            "production_order_id": {
+                                                                "type": "integer",
+                                                                "example": 1315
+                                                            },
+                                                            "destination": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "NACIONAL",
+                                                                    "MEDELLIN",
+                                                                    "STARA"
+                                                                ],
+                                                                "example": "MEDELLIN",
+                                                                "nullable": true
+                                                            },
+                                                            "model": {
+                                                                "description": "Producto de la curva, con `trademark.sizes`.",
+                                                                "type": "object"
+                                                            },
+                                                            "production_order": {
+                                                                "description": "Orden de producción (lote) a la que pertenece.",
+                                                                "type": "object"
+                                                            },
+                                                            "created_at": {
+                                                                "type": "string",
+                                                                "example": "2026-10-22 11:00:00"
+                                                            },
+                                                            "updated_at": {
+                                                                "type": "string",
+                                                                "example": "2026-10-22 11:00:00"
+                                                            },
+                                                            "deleted_at": {
+                                                                "example": null,
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Operación completada con éxito."
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Parámetros inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                },
+                                "example": {
+                                    "message": "Error de validación.",
+                                    "attributes": {
+                                        "production_order_detail_id": "Identificado del detalle de la orden de producción."
+                                    },
+                                    "errors": {
+                                        "production_order_detail_id": [
+                                            "No hay ningún registro."
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/workflow/processes/subprocesses/operations/all/{subprocess_id}": {
             "get": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Listar las operaciones de un subproceso",
                 "description": "Cada operación trae su subproceso. Un subproceso inexistente devuelve una lista vacía.",
@@ -12165,7 +12309,7 @@
         "/workflow/processes/subprocesses/operations/find/{id}": {
             "get": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Obtener una operación",
                 "description": "Incluye el catálogo `model_types` para configurar el formulario.",
@@ -12209,7 +12353,7 @@
         "/workflow/processes/subprocesses/operations/store": {
             "post": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Crear una operación",
                 "description": "La vincula al subproceso indicado.",
@@ -12281,7 +12425,7 @@
         "/workflow/processes/subprocesses/operations/update/{id}": {
             "put": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Editar una operación",
                 "description": "Cambia nombre, descripción y `settings` (reemplaza el objeto completo, incluido el `schema`). No cambia el subproceso.",
@@ -12351,7 +12495,7 @@
         "/workflow/processes/subprocesses/operations/delete/{id}": {
             "delete": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Desactivar una operación",
                 "description": "Desactivación lógica (soft delete): el registro se conserva y puede restaurarse.",
@@ -12395,7 +12539,7 @@
         "/workflow/processes/subprocesses/operations/restore/{id}": {
             "patch": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Restaurar una operación desactivada",
                 "operationId": "d9941d1a1c5332149b615e0f4b8cb845",
@@ -12438,7 +12582,7 @@
         "/workflow/processes/subprocesses/operations/setting/{id}": {
             "put": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Configurar el formulario de una operación",
                 "description": "Guarda el esquema del formulario (`settings.schema`, con sus partes `static` y `dinamic`). Reemplaza `settings` completo, así que se pierden `in_technical_sheet` e `in_production_order` si no se envían (ver pendientes). Requiere el permiso `workflow.processes.subprocesses.operations.settings`.",
@@ -12515,7 +12659,7 @@
         "/workflow/processes/subprocesses/operations/qr/{id}": {
             "get": {
                 "tags": [
-                    "Workflow › Operations"
+                    "Workflow › Processes › Subprocesses › Operations"
                 ],
                 "summary": "Generar el QR del puesto de trabajo (operación)",
                 "description": "Devuelve el QR (SVG en base64) que se pega en el puesto de trabajo. Al escanearlo, la tablet abre Productividad (`<FRONTEND_URL>/productivity?qr=<uuid>`) lista para registrar trabajo. El identificador (uuid) se crea la primera vez y se guarda en `settings.uuid`. Solo se permite en el nivel más bajo: un proceso sin subprocesos, un subproceso sin operaciones o una operación, y que esté activo.",
@@ -16535,7 +16679,7 @@
                     "Technical Sheets › Production Orders"
                 ],
                 "summary": "Ver el PDF de una orden de producción (enlace firmado temporal)",
-                "description": "Entrega el PDF de la orden sin pedir sesión: la ruta está protegida por **firma** en la dirección (`signature`, y `expires` en las temporales), no por token. Hay dos clases de enlace: el temporal (con `{name}` y vence a los 5 minutos) lo devuelve `download_pdf` y entrega el PDF ya generado; el del código QR del documento, sin `name` ni vencimiento, genera el PDF de nuevo. El PDF (A4 horizontal, nombre `PO-<referencia>-<corte>.pdf`) lleva el diseño de la orden y, al final, las páginas del PDF de trazos si existe. Responde el archivo, no JSON.",
+                "description": "Entrega el PDF de la orden sin pedir sesión: la ruta está protegida por **firma** en la dirección (`signature`, sin vencimiento), no por token. La dirección con `{name}` la envía la lista de órdenes en `pdf_url`; la del código QR del documento va sin `name`. En los dos casos genera el PDF en ese momento. El PDF (A4 horizontal, nombre `PO-<referencia>-<corte>.pdf`) lleva el diseño de la orden y, al final, las páginas del PDF de trazos si existe. Responde el archivo, no JSON.",
                 "operationId": "8bda081297ef99b80fc7fa125541bbb9",
                 "parameters": [
                     {
@@ -16552,7 +16696,7 @@
                     {
                         "name": "name",
                         "in": "path",
-                        "description": "Nombre del archivo que devolvió `download_pdf`; permite entregar el PDF guardado en lugar de generarlo de nuevo.",
+                        "description": "Nombre del archivo (`PO-<referencia>-<corte>.pdf`), para que el navegador lo muestre y lo guarde con ese nombre.",
                         "required": true,
                         "schema": {
                             "type": "string",
@@ -16566,15 +16710,6 @@
                         "required": true,
                         "schema": {
                             "type": "string"
-                        }
-                    },
-                    {
-                        "name": "expires",
-                        "in": "query",
-                        "description": "Marca de vencimiento; solo viene en los enlaces temporales.",
-                        "required": false,
-                        "schema": {
-                            "type": "integer"
                         }
                     }
                 ],
@@ -16665,15 +16800,6 @@
                         "schema": {
                             "type": "string"
                         }
-                    },
-                    {
-                        "name": "expires",
-                        "in": "query",
-                        "description": "Marca de vencimiento; solo viene en los enlaces temporales.",
-                        "required": false,
-                        "schema": {
-                            "type": "integer"
-                        }
                     }
                 ],
                 "responses": {
@@ -16733,235 +16859,6 @@
                         "$ref": "#/components/responses/ServerError"
                     }
                 }
-            }
-        },
-        "/technical_sheets/production_orders/download_pdf/{uuid}": {
-            "get": {
-                "tags": [
-                    "Technical Sheets › Production Orders"
-                ],
-                "summary": "Generar el PDF de una orden de producción desde el sistema",
-                "description": "Ruta con sesión que atiende el mismo método `pdf`: genera el PDF, lo guarda unos minutos y devuelve la dirección firmada temporal (5 minutos) que lo entrega en `/pdf/{uuid}/{name}`; el navegador abre esa dirección. No exige un permiso concreto, solo estar autenticado.",
-                "operationId": "9ed7188572dc3dd8d1c385b7b7fb16c2",
-                "parameters": [
-                    {
-                        "name": "uuid",
-                        "in": "path",
-                        "description": "Identificador público (`uuid`) de la orden, el que trae la lista en `uuid`. Debe existir.",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "example": "9b2f3a54-6c1e-4d57-8a0f-1e2d3c4b5a69"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Dirección firmada del PDF generado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "data": {
-                                            "properties": {
-                                                "url": {
-                                                    "description": "Enlace firmado temporal que termina en el nombre del PDF.",
-                                                    "type": "string",
-                                                    "example": "http://kanri-backend.test/api/technical_sheets/production_orders/pdf/9b2f3a54-6c1e-4d57-8a0f-1e2d3c4b5a69/PO-LM4521-A.pdf?expires=1795600000&signature=0f1e2d3c4b5a6978"
-                                                }
-                                            },
-                                            "type": "object"
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Success"
-                                        },
-                                        "error": {
-                                            "type": "boolean",
-                                            "example": false
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "No existe una orden con ese `uuid`.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationErrorResponse"
-                                },
-                                "example": {
-                                    "message": "Error de validación.",
-                                    "attributes": {
-                                        "id": "Identificador de la orden de producción"
-                                    },
-                                    "errors": {
-                                        "uuid": [
-                                            "No hay ningún registro."
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
-        "/movements/production_order_details/all": {
-            "get": {
-                "tags": [
-                    "Movements › Production Order Details"
-                ],
-                "summary": "Listar curvas de lotes para elegir el destino de un traslado",
-                "description": "Alimenta el selector de 'otro lote' al trasladar unidades. Devuelve detalles de órdenes de producción (sin paginar), con su orden y su producto (marca con tallas).",
-                "operationId": "4f1b73b51cec596ba8f1a4df2eff24be",
-                "parameters": [
-                    {
-                        "name": "production_order_detail_id",
-                        "in": "query",
-                        "description": "Curva actual: se excluye del resultado.",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "example": 40122
-                        }
-                    },
-                    {
-                        "name": "has_destination",
-                        "in": "query",
-                        "description": "`true`/`1`: solo detalles con destino (curvas NACIONAL, MEDELLIN o STARA). Se convierte antes de validar, así que en la práctica es opcional.",
-                        "required": false,
-                        "schema": {
-                            "type": "boolean",
-                            "example": true
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Lista de curvas cargada correctamente",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "data": {
-                                            "properties": {
-                                                "production_order_details": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "properties": {
-                                                            "id": {
-                                                                "type": "integer",
-                                                                "example": 40130
-                                                            },
-                                                            "production_order_id": {
-                                                                "type": "integer",
-                                                                "example": 1315
-                                                            },
-                                                            "destination": {
-                                                                "type": "string",
-                                                                "enum": [
-                                                                    "NACIONAL",
-                                                                    "MEDELLIN",
-                                                                    "STARA"
-                                                                ],
-                                                                "example": "MEDELLIN",
-                                                                "nullable": true
-                                                            },
-                                                            "model": {
-                                                                "description": "Producto de la curva, con `trademark.sizes`.",
-                                                                "type": "object",
-                                                                "additionalProperties": true
-                                                            },
-                                                            "production_order": {
-                                                                "description": "Orden de producción (lote) a la que pertenece.",
-                                                                "type": "object",
-                                                                "additionalProperties": true
-                                                            },
-                                                            "created_at": {
-                                                                "type": "string",
-                                                                "example": "2026-10-22 11:00:00"
-                                                            },
-                                                            "updated_at": {
-                                                                "type": "string",
-                                                                "example": "2026-10-22 11:00:00"
-                                                            },
-                                                            "deleted_at": {
-                                                                "example": null,
-                                                                "nullable": true
-                                                            }
-                                                        },
-                                                        "type": "object"
-                                                    }
-                                                }
-                                            },
-                                            "type": "object"
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Operación completada con éxito."
-                                        },
-                                        "error": {
-                                            "type": "boolean",
-                                            "example": false
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Parámetros inválidos.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationErrorResponse"
-                                },
-                                "example": {
-                                    "message": "Error de validación.",
-                                    "attributes": {
-                                        "production_order_detail_id": "Identificado del detalle de la orden de producción."
-                                    },
-                                    "errors": {
-                                        "production_order_detail_id": [
-                                            "No hay ningún registro."
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Forbidden"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
             }
         },
         "/productivity/all": {
@@ -21358,8 +21255,7 @@
                                                     "group": 2,
                                                     "subgroup": 4,
                                                     "category": 8
-                                                },
-                                                "additionalProperties": true
+                                                }
                                             }
                                         },
                                         "type": "object"
@@ -21394,8 +21290,7 @@
                                                             "subgroup": 4,
                                                             "category": 8
                                                         }
-                                                    },
-                                                    "additionalProperties": true
+                                                    }
                                                 }
                                             },
                                             "type": "object"
@@ -23904,7 +23799,7 @@
         "/workflow/processes/subprocesses/all": {
             "get": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Listar los subprocesos",
                 "description": "Cada subproceso trae su ítem, su proceso y sus subprocesos anteriores y siguientes. Con el identificador de un proceso en la ruta (`/all/{process_id}`) solo se listan los subprocesos de ese proceso; un proceso inexistente devuelve una lista vacía.",
@@ -23997,7 +23892,7 @@
         "/workflow/processes/subprocesses/all/{process_id}": {
             "get": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Listar los subprocesos de un proceso",
                 "description": "Igual que `/all`, pero solo con los subprocesos del proceso indicado.",
@@ -24088,7 +23983,7 @@
         "/workflow/processes/subprocesses/find/{id}": {
             "get": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Obtener un subproceso",
                 "description": "Trae el subproceso con su proceso y sus subprocesos anteriores y siguientes. Un subproceso desactivado no se encuentra.",
@@ -24132,7 +24027,7 @@
         "/workflow/processes/subprocesses/store": {
             "post": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Crear un subproceso",
                 "description": "Crea el subproceso dentro del proceso `process_id` y guarda sus subprocesos siguientes (`after_subprocesses`), que solo se aceptan si el proceso tiene `settings.subprocess_flow = sequence`. El `schema` del formulario no se envía aquí: se configura con `setting`.",
@@ -24204,7 +24099,7 @@
         "/workflow/processes/subprocesses/update/{id}": {
             "put": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Editar un subproceso",
                 "description": "Reemplaza nombre, descripción y `settings`. El `schema` guardado con `setting` se conserva aunque no se envíe. `after_subprocesses` solo se sincroniza si se envía. `process_id` es obligatorio pero no cambia el proceso del subproceso. Las cadenas se validan: no se puede ser su propio siguiente, ni formar ciclos (salvo un regreso a un paso anterior con `returns`). Hoy responde 201 (no 200), tal como está escrito el controlador.",
@@ -24292,7 +24187,7 @@
         "/workflow/processes/subprocesses/delete/{id}": {
             "delete": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Desactivar un subproceso",
                 "description": "Desactivación lógica (soft delete): el registro se conserva y puede restaurarse. Un subproceso ya desactivado responde 422.",
@@ -24336,7 +24231,7 @@
         "/workflow/processes/subprocesses/restore/{id}": {
             "patch": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Restaurar un subproceso",
                 "description": "Reactiva un subproceso desactivado. Un subproceso que no está desactivado responde 422.",
@@ -24380,7 +24275,7 @@
         "/workflow/processes/subprocesses/setting/{id}": {
             "put": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Configurar el formulario de un subproceso",
                 "description": "Guarda el esquema del formulario (`settings.schema`, con sus partes `static` y `dinamic`). Reemplaza `settings` completo, así que se pierden las banderas (`operations`, `in_technical_sheet`, etc.) si no se envían. Requiere el permiso `workflow.processes.subprocesses.settings`.",
@@ -24457,7 +24352,7 @@
         "/workflow/processes/subprocesses/qr/{id}": {
             "get": {
                 "tags": [
-                    "Workflow › Subprocesses"
+                    "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Generar el QR del puesto de trabajo (subproceso)",
                 "description": "Devuelve el QR (SVG en base64) que se pega en el puesto de trabajo. Al escanearlo, la tablet abre Productividad (`<FRONTEND_URL>/productivity?qr=<uuid>`) lista para registrar trabajo. El identificador (uuid) se crea la primera vez y se guarda en `settings.uuid`. Solo se permite en el nivel más bajo: un proceso sin subprocesos, un subproceso sin operaciones o una operación, y que esté activo.",
@@ -25733,7 +25628,7 @@
                     "Typification › Supplies"
                 ],
                 "summary": "Exportar a Excel los insumos de un tipo",
-                "description": "Descarga `insumos.xlsx`: una hoja con los insumos del tipo y, por cada campo `selectdinamic` múltiple del formulario, una hoja con sus relaciones. Sirve también como plantilla para importar.",
+                "description": "Descarga `INSUMOS_<TIPO DE INSUMO>.xlsx` (por ejemplo `INSUMOS_ROLLO.xlsx`): una hoja con los insumos del tipo y, por cada campo `selectdinamic` múltiple del formulario, una hoja con sus relaciones. Sirve también como plantilla para importar.",
                 "operationId": "a76aca468a0f8ca002de9bb20ef5a1de",
                 "parameters": [
                     {
@@ -25847,8 +25742,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "type": "object",
-                                                "additionalProperties": true
+                                                "type": "object"
                                             }
                                         },
                                         "message": {
@@ -26337,7 +26231,7 @@
                     "Typification › Supply Types"
                 ],
                 "summary": "Configurar el formulario de los insumos de un tipo",
-                "description": "Guarda `settings.form`: los campos que se piden al crear o editar los insumos de este tipo. Reemplaza `settings` completo, así que hay que enviar también las banderas (`has_supplies`, `in_technical_sheet`, `in_production_order`, `paragraph`); el frontend las mezcla con lo que ya había. Requiere el permiso `typification.supply_types.settings`. El `{id}` no se valida: si no existe, responde 404.",
+                "description": "Guarda `settings.form`: los campos que se piden al crear o editar los insumos de este tipo. Reemplaza `settings` completo, así que hay que enviar también las banderas (`has_supplies`, `in_technical_sheet`, `in_production_order`, `paragraph`); el frontend las mezcla con lo que ya había. Requiere el permiso `supply_types.settings`. El `{id}` no se valida: si no existe, responde 404.",
                 "operationId": "45298ab857860a103609f69109cdfae9",
                 "parameters": [
                     {
@@ -26638,7 +26532,7 @@
                     "Technical Sheets"
                 ],
                 "summary": "Editar una ficha técnica",
-                "description": "Reemplaza los datos de la ficha, sincroniza sus insumos, guarda las fotos que lleguen y actualiza los detalles por proceso. Lo que ya está Aprobado se conserva. `removed_details` quita subprocesos u operaciones de la ficha. Para adjuntar fotos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Permiso: `technical_sheets.update` o `technical_sheets.transformations.update`.",
+                "description": "Actualiza solo los campos que se envían (por ejemplo, únicamente `collection_id`); lo demás de la ficha no se toca. Si llegan, sincroniza sus insumos, guarda las fotos y actualiza los detalles por proceso. Lo que ya está Aprobado se conserva. Si se envían los detalles, deben ir completos: lo guardado que no llegue se quita de la ficha, salvo lo Aprobado, lo que algún lote ya trabajó y los subprocesos automáticos (esos dan 422 o los resuelve el sistema). Para adjuntar fotos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Permiso: `technical_sheets.update` o `technical_sheets.transformations.update`.",
                 "operationId": "779406c3c31ec41105b2478f0be778c5",
                 "parameters": [
                     {
@@ -26693,7 +26587,7 @@
                                     "message": "Error de validación.",
                                     "attributes": {
                                         "date": "Fecha de aporbación del producto",
-                                        "removed_details": "Subprocesos y operaciones quitados de la ficha"
+                                        "technical_sheet_details": "Detalles de la ficha tecnica"
                                     },
                                     "errors": {
                                         "date": [
@@ -26721,81 +26615,13 @@
                 ]
             }
         },
-        "/technical_sheets/download_pdf/{uuid}": {
-            "get": {
-                "tags": [
-                    "Technical Sheets"
-                ],
-                "summary": "Pedir el PDF de la ficha técnica de un lote",
-                "description": "Ruta con sesión. Genera el PDF de la ficha técnica del lote (orden de producción) con ese `uuid`, lo guarda unos minutos y **no devuelve el archivo** sino una dirección firmada y temporal (vence a los 5 minutos) que termina en el nombre `TS-<referencia>-<lote>.pdf`; esa dirección se abre con la ruta `GET /technical_sheets/pdf/{uuid}/{name}`. Ojo: el `uuid` es el de la **orden de producción**, no el de la ficha. El Request no exige permisos: basta con estar autenticado.",
-                "operationId": "48482433f5b47b689a2b35c756fc196e",
-                "parameters": [
-                    {
-                        "name": "uuid",
-                        "in": "path",
-                        "description": "UUID de la orden de producción (lote) cuya ficha se imprime.",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "example": "9b2f3c1e-7a44-4d0e-8f5a-2c61d0b7e913"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Dirección firmada del PDF generado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TechnicalSheetPdfLinkResponse"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "El `uuid` no corresponde a ninguna orden de producción.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationErrorResponse"
-                                },
-                                "example": {
-                                    "message": "Error de validación.",
-                                    "attributes": {
-                                        "uuid": "Código UUID de la ficha tecníca",
-                                        "production_order_id": "Identificador de la orden de producción"
-                                    },
-                                    "errors": {
-                                        "uuid": [
-                                            "No está registrado."
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
         "/technical_sheets/pdf/{uuid}/{name}": {
             "get": {
                 "tags": [
                     "Technical Sheets"
                 ],
                 "summary": "Descargar el PDF de la ficha técnica de un lote (dirección firmada)",
-                "description": "Sin token Bearer: la protege la firma de la URL (middleware `signed`), no la sesión. Es la dirección que devuelve `download_pdf` (con `expires` y `signature`) y la que lleva el código QR del PDF (sin `name` ni `expires`, ver la operación siguiente). Si hay un PDF guardado para ese `uuid` y `name` y no ha vencido, lo entrega tal cual; si no, lo genera de nuevo. Responde el archivo `application/pdf` (`inline`), no JSON. El `uuid` es el de la **orden de producción**.",
+                "description": "Sin token Bearer: la protege la firma de la URL (middleware `signed`), no la sesión. Es la dirección que envía la lista de órdenes en `technical_sheet_pdf_url` (firma sin vencimiento); la del código QR va sin `name` (ver la operación siguiente). Genera el PDF en ese momento. Responde el archivo `application/pdf` (`inline`), no JSON. El `uuid` es el de la **orden de producción**.",
                 "operationId": "8a6e02f22ff6ea57aab31a09b3526637",
                 "parameters": [
                     {
@@ -26812,7 +26638,7 @@
                     {
                         "name": "name",
                         "in": "path",
-                        "description": "Nombre del archivo que devolvió `download_pdf`. Solo sirve para encontrar el PDF guardado y como nombre del archivo.",
+                        "description": "Nombre del archivo (`TS-<referencia>-<lote>.pdf`), para que el navegador lo muestre y lo guarde con ese nombre.",
                         "required": true,
                         "schema": {
                             "type": "string",
@@ -26827,16 +26653,6 @@
                         "schema": {
                             "type": "string",
                             "example": "firma"
-                        }
-                    },
-                    {
-                        "name": "expires",
-                        "in": "query",
-                        "description": "Marca de vencimiento (timestamp). Solo viene en las direcciones temporales de `download_pdf`.",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "example": 1795600000
                         }
                     }
                 ],
@@ -26853,7 +26669,7 @@
                         }
                     },
                     "403": {
-                        "description": "La firma de la URL no es válida o la dirección venció."
+                        "description": "La firma de la URL no es válida."
                     },
                     "422": {
                         "description": "El `uuid` no corresponde a ninguna orden de producción.",
@@ -26933,80 +26749,13 @@
                 }
             }
         },
-        "/technical_sheets/download_process_pdf/{uuid}": {
-            "get": {
-                "tags": [
-                    "Technical Sheets"
-                ],
-                "summary": "Pedir el PDF de la ficha de procesos",
-                "description": "Ruta con sesión. Genera la ficha de procesos de la ficha técnica con ese `uuid`: la ficha sin lote, curva ni destinos, con sus procesos, subprocesos y operaciones y, al final, la línea de trabajo por la que pasa la referencia. **No devuelve el archivo** sino una dirección firmada y temporal (vence a los 5 minutos) que termina en el nombre `WS-<referencia>.pdf`; esa dirección se abre con `GET /technical_sheets/process_pdf/{uuid}/{name}`. Aquí el `uuid` es el de la **ficha técnica**. El Request no exige permisos: basta con estar autenticado.",
-                "operationId": "a06e2de3ef4ca4a28a58a80b62b40ef7",
-                "parameters": [
-                    {
-                        "name": "uuid",
-                        "in": "path",
-                        "description": "UUID de la ficha técnica (activa).",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "example": "3f8c2a10-5b7d-4e6a-9c21-8d4e0f1a7b52"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Dirección firmada del PDF generado",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/TechnicalSheetPdfLinkResponse"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "El `uuid` no es válido o no corresponde a una ficha técnica activa.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationErrorResponse"
-                                },
-                                "example": {
-                                    "message": "Error de validación.",
-                                    "attributes": {
-                                        "uuid": "Código UUID de la ficha técnica"
-                                    },
-                                    "errors": {
-                                        "uuid": [
-                                            "No está registrado."
-                                        ]
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Unauthorized"
-                    },
-                    "500": {
-                        "$ref": "#/components/responses/ServerError"
-                    }
-                },
-                "security": [
-                    {
-                        "sanctum": []
-                    }
-                ]
-            }
-        },
         "/technical_sheets/process_pdf/{uuid}/{name}": {
             "get": {
                 "tags": [
                     "Technical Sheets"
                 ],
                 "summary": "Descargar el PDF de la ficha de procesos (dirección firmada)",
-                "description": "Sin token Bearer: la protege la firma de la URL (middleware `signed`). Es la dirección que devuelve `download_process_pdf` (con `expires` y `signature`). Si hay un PDF guardado para ese `uuid` y `name` y no ha vencido, lo entrega tal cual; si no, lo genera de nuevo. Responde el archivo `application/pdf` (`inline`), no JSON. El `uuid` es el de la **ficha técnica**.",
+                "description": "Sin token Bearer: la protege la firma de la URL (middleware `signed`). Es la dirección que envía la lista de productos en `process_pdf_url` (firma sin vencimiento). Genera el PDF en ese momento. Responde el archivo `application/pdf` (`inline`), no JSON. El `uuid` es el de la **ficha técnica**.",
                 "operationId": "1fa467fddae9ca046dbe735ccbae3560",
                 "parameters": [
                     {
@@ -27023,7 +26772,7 @@
                     {
                         "name": "name",
                         "in": "path",
-                        "description": "Nombre del archivo que devolvió `download_process_pdf`. Solo sirve para encontrar el PDF guardado y como nombre del archivo.",
+                        "description": "Nombre del archivo (`WS-<referencia>.pdf`), para que el navegador lo muestre y lo guarde con ese nombre.",
                         "required": true,
                         "schema": {
                             "type": "string",
@@ -27038,16 +26787,6 @@
                         "schema": {
                             "type": "string",
                             "example": "firma"
-                        }
-                    },
-                    {
-                        "name": "expires",
-                        "in": "query",
-                        "description": "Marca de vencimiento (timestamp). Solo viene en las direcciones temporales de `download_process_pdf`.",
-                        "required": false,
-                        "schema": {
-                            "type": "integer",
-                            "example": 1795600000
                         }
                     }
                 ],
@@ -27064,7 +26803,7 @@
                         }
                     },
                     "403": {
-                        "description": "La firma de la URL no es válida o la dirección venció."
+                        "description": "La firma de la URL no es válida."
                     },
                     "422": {
                         "description": "El `uuid` no corresponde a una ficha técnica activa.",
@@ -28820,10 +28559,6 @@
                                                                     "type": "integer",
                                                                     "example": 1
                                                                 },
-                                                                "operation_center": {
-                                                                    "type": "string",
-                                                                    "example": "Principal"
-                                                                },
                                                                 "position_id": {
                                                                     "type": "integer",
                                                                     "example": 2
@@ -29365,10 +29100,6 @@
                                                                     "type": "integer",
                                                                     "example": 1
                                                                 },
-                                                                "operation_center": {
-                                                                    "type": "string",
-                                                                    "example": "Principal"
-                                                                },
                                                                 "position_id": {
                                                                     "type": "integer",
                                                                     "example": 2
@@ -29798,10 +29529,6 @@
                                                         "person_id": {
                                                             "type": "integer",
                                                             "example": 1
-                                                        },
-                                                        "operation_center": {
-                                                            "type": "string",
-                                                            "example": "Principal"
                                                         },
                                                         "position_id": {
                                                             "type": "integer",
@@ -31371,6 +31098,78 @@
                     }
                 ]
             }
+        },
+        "/assistant/key/store": {
+            "post": {
+                "tags": [
+                    "Assistant › Keys"
+                ],
+                "summary": "Generar mi llave de IA",
+                "description": "Crea la llave que la persona pega en el chat del asistente para que todo lo que dicte quede a su nombre. Solo hay una por persona: al generar una nueva, la anterior se revoca. La llave se muestra una sola vez. No sirve para las demás rutas de esta API: solo la acepta el asistente (`/mcp`). Deja de servir tras los minutos de inactividad que indica la respuesta, a la hora `expires_at`, al cerrar sesión o al revocarla. Permiso: `assistant.connect`.",
+                "operationId": "fe2cca24ae898461c585a6a16f0a880c",
+                "responses": {
+                    "201": {
+                        "description": "Llave generada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssistantKeyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/assistant/key/delete": {
+            "delete": {
+                "tags": [
+                    "Assistant › Keys"
+                ],
+                "summary": "Revocar mi llave de IA",
+                "description": "Revoca la llave de IA de la persona: el asistente deja de poder trabajar a su nombre. Se puede repetir; si ya no había llave, responde `deleted: false`. Permiso: `assistant.connect`.",
+                "operationId": "4e85c4f6cd0edd77b7fb7ea194e8e3cc",
+                "responses": {
+                    "200": {
+                        "description": "Llave revocada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssistantKeyDeleteResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
         }
     },
     "components": {
@@ -31720,62 +31519,6 @@
                 },
                 "type": "object"
             },
-            "AssistantKeyResponse": {
-                "properties": {
-                    "data": {
-                        "properties": {
-                            "key": {
-                                "description": "La llave de IA completa. Solo se muestra esta vez: no se puede volver a consultar.",
-                                "type": "string",
-                                "example": "45|aB3dEfGhIjKlMnOpQrStUvWxYz0123456789abcd"
-                            },
-                            "expires_at": {
-                                "description": "Hora en la que vence aunque se siga usando (duración máxima).",
-                                "type": "string",
-                                "example": "2026-11-26 16:30:00"
-                            },
-                            "inactivity_minutes": {
-                                "description": "Minutos sin usarla tras los cuales deja de servir.",
-                                "type": "integer",
-                                "example": 30
-                            }
-                        },
-                        "type": "object"
-                    },
-                    "message": {
-                        "type": "string",
-                        "example": "Operación completada con éxito."
-                    },
-                    "error": {
-                        "type": "boolean",
-                        "example": false
-                    }
-                },
-                "type": "object"
-            },
-            "AssistantKeyDeleteResponse": {
-                "properties": {
-                    "data": {
-                        "properties": {
-                            "deleted": {
-                                "description": "`true` si había una llave activa y se revocó; `false` si ya no había ninguna.",
-                                "type": "boolean",
-                                "example": true
-                            }
-                        },
-                        "type": "object"
-                    },
-                    "message": {
-                        "type": "string",
-                        "example": "Operación completada con éxito."
-                    },
-                    "error": {
-                        "type": "boolean",
-                        "example": false
-                    }
-                },
-                "type": "object"
-            },
             "AuditTimelineResponse": {
                 "properties": {
                     "data": {
@@ -31866,16 +31609,14 @@
                                             "type": "object",
                                             "example": {
                                                 "Marca": "ADIDAS (#7)"
-                                            },
-                                            "additionalProperties": true
+                                            }
                                         },
                                         "new_values": {
                                             "description": "Valores nuevos, con el nombre legible de cada campo.",
                                             "type": "object",
                                             "example": {
                                                 "Marca": "STARA DENIM (#91)"
-                                            },
-                                            "additionalProperties": true
+                                            }
                                         },
                                         "created_at": {
                                             "type": "string",
@@ -31903,29 +31644,22 @@
                 "type": "object"
             },
             "AuthUser": {
-                "description": "Usuario autenticado: el de `User` más los procesos, subprocesos y operaciones que tiene asignados.",
+                "description": "Usuario autenticado, anidado y solo con lo que tiene asignado: `roles` (cada rol trae en `permissions` únicamente los permisos del rol que el usuario tiene) y `processes` (cada proceso trae en `subprocesses` los subprocesos que el usuario tiene, y cada subproceso trae en `operations` las operaciones que tiene). No trae `permissions`, `subprocesses` ni `operations` sueltos.",
                 "allOf": [
                     {
                         "$ref": "#/components/schemas/User"
                     },
                     {
                         "properties": {
+                            "roles": {
+                                "description": "Roles del usuario, cada uno con `permissions`: solo los permisos de ese rol que el usuario tiene.",
+                                "type": "array",
+                                "items": {
+                                    "type": "object"
+                                }
+                            },
                             "processes": {
-                                "description": "Procesos asignados (con `pivot`).",
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/Subitem"
-                                }
-                            },
-                            "subprocesses": {
-                                "description": "Subprocesos asignados (con `pivot`).",
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/Subitem"
-                                }
-                            },
-                            "operations": {
-                                "description": "Operaciones asignadas (con `pivot`).",
+                                "description": "Procesos asignados (con `pivot`), cada uno con `subprocesses` y cada subproceso con `operations`: solo los que el usuario tiene. Un subproceso u operación asignado sin su proceso o subproceso padre no aparece.",
                                 "type": "array",
                                 "items": {
                                     "$ref": "#/components/schemas/Subitem"
@@ -34174,12 +33908,6 @@
                         "type": "integer",
                         "example": 57
                     },
-                    "operation_center": {
-                        "description": "Código del centro de operaciones (texto libre).",
-                        "type": "string",
-                        "example": "050",
-                        "nullable": true
-                    },
                     "position_id": {
                         "type": "integer",
                         "example": 58
@@ -34351,12 +34079,6 @@
                         "description": "Persona activa. Una persona solo puede tener un empleado.",
                         "type": "integer",
                         "example": 57
-                    },
-                    "operation_center": {
-                        "description": "Centro de operaciones. Opcional.",
-                        "type": "string",
-                        "example": "050",
-                        "nullable": true
                     },
                     "position_id": {
                         "description": "Cargo activo.",
@@ -35428,8 +35150,7 @@
                     },
                     "settings": {
                         "description": "Formulario del proceso (secciones `static` y `dinamic`) tal como lo envía el frontend. `{}` si no se envía.",
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "created_at": {
                         "type": "string",
@@ -35832,8 +35553,7 @@
                                 },
                                 "settings": {
                                     "description": "Formulario del proceso. Opcional.",
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 }
                             },
                             "type": "object"
@@ -35977,8 +35697,7 @@
                     },
                     "model": {
                         "description": "El registro al que apunta `model_type`/`model_id` (producto, insumo, proceso, orden…).",
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     }
                 },
                 "type": "object"
@@ -36156,8 +35875,7 @@
                                 "description": "Productos asociados a la ficha en `model_has_product` (por ejemplo, el producto de la marca STARA).",
                                 "type": "array",
                                 "items": {
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 }
                             },
                             "production_orders": {
@@ -36224,15 +35942,13 @@
                                         "value": "rolls",
                                         "label": "Rollos"
                                     }
-                                },
-                                "additionalProperties": true
+                                }
                             },
                             "rules": {
                                 "description": "Reglas que convierten los criterios marcados en un nivel (1 = 0 o 1 criterio; 2 = 2 o más, sin Correría actual + Venta juntas; 3 = Correría actual + Venta; 4 = Correría actual + Venta + Insumo o Rollos; 5 = los cuatro).",
                                 "type": "array",
                                 "items": {
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 },
                                 "example": [
                                     {
@@ -36261,8 +35977,7 @@
                                 "description": "Niveles de prioridad con etiqueta, color de texto y color de fondo.",
                                 "type": "array",
                                 "items": {
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 },
                                 "example": [
                                     {
@@ -36565,8 +36280,7 @@
                                         }
                                     }
                                 },
-                                "type": "object",
-                                "additionalProperties": true
+                                "type": "object"
                             },
                             "status_production_order": {
                                 "type": "array",
@@ -36964,17 +36678,15 @@
                             "$ref": "#/components/schemas/MovementDetailRedistribution"
                         }
                     },
-                    "user_created": {
+                    "created_by": {
                         "description": "Solo en `find`: usuario que creó el traslado, con empleado y persona.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
-                    "user_updated": {
+                    "updated_by": {
                         "description": "Solo en `find`: último usuario que lo modificó.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     }
                 },
                 "type": "object"
@@ -37053,8 +36765,7 @@
                                 "example": "NACIONAL"
                             }
                         },
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "movement_details_input": {
                         "description": "Traslados que llegan a este movimiento.",
@@ -37119,6 +36830,13 @@
                                     "Rechazado",
                                     "Cancelado"
                                 ]
+                            },
+                            "holding_processes": {
+                                "description": "Procesos de resguardo (DISEÑO, EXTRAVIADO): reciben unidades de cualquier proceso de la cadena del lote.",
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/Process"
+                                }
                             }
                         },
                         "type": "object"
@@ -37345,8 +37063,7 @@
                                 "items": {
                                     "type": "array",
                                     "items": {
-                                        "type": "object",
-                                        "additionalProperties": true
+                                        "type": "object"
                                     }
                                 }
                             }
@@ -37354,8 +37071,7 @@
                         "type": "object"
                     },
                     "dinamic": {
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     }
                 },
                 "type": "object",
@@ -37559,8 +37275,7 @@
                                         "value": "id",
                                         "option": "name"
                                     }
-                                },
-                                "additionalProperties": true
+                                }
                             }
                         },
                         "type": "object"
@@ -38154,8 +37869,7 @@
                     "employee": {
                         "description": "Empleado de la persona (`null` si no lo es).",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     }
                 },
                 "type": "object"
@@ -38229,8 +37943,7 @@
                     },
                     "employee": {
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     }
                 },
                 "type": "object"
@@ -39215,6 +38928,12 @@
                         "example": false,
                         "nullable": true
                     },
+                    "holding": {
+                        "description": "Proceso de resguardo (DISEÑO, EXTRAVIADO): guarda unidades fuera de la cadena del lote. Cualquier proceso puede trasladarle unidades; no va en la ficha ni en la orden.",
+                        "type": "boolean",
+                        "example": false,
+                        "nullable": true
+                    },
                     "uuid": {
                         "description": "Identificador del QR del puesto de trabajo. Lo crea la ruta `qr` la primera vez.",
                         "type": "string",
@@ -39367,8 +39086,7 @@
                                         "value": "id",
                                         "option": "name"
                                     }
-                                },
-                                "additionalProperties": true
+                                }
                             }
                         },
                         "type": "object"
@@ -39516,6 +39234,12 @@
                                 "type": "boolean",
                                 "example": false,
                                 "nullable": true
+                            },
+                            "holding": {
+                                "description": "Proceso de resguardo: guarda unidades fuera de la cadena del lote.",
+                                "type": "boolean",
+                                "example": false,
+                                "nullable": true
                             }
                         },
                         "type": "object"
@@ -39623,14 +39347,12 @@
                     },
                     "subcategory": {
                         "description": "Subcategoría con su categoría en `category`.",
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "technical_sheet": {
                         "description": "Ficha técnica con sus catálogos (colección, subgrupo, color, tipos de pretina, prenda, lavado, bota, cotilla y trasero), detalles por proceso, fotos, insumos y órdenes de producción (cada una con `in_traceability`). `null` si el producto aún no tiene ficha.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "original": {
                         "description": "`true` si el producto no es STARA (no está ligado como STARA a la ficha de otra referencia).",
@@ -39679,8 +39401,7 @@
                             },
                             "model_types": {
                                 "description": "Catálogos que usan los formularios dinámicos (etiqueta, modelo, URL y campo de cada uno).",
-                                "type": "object",
-                                "additionalProperties": true
+                                "type": "object"
                             }
                         },
                         "type": "object"
@@ -39955,8 +39676,7 @@
                     "technical_sheet": {
                         "description": "Ficha técnica. En `find` trae el producto (con marca, grupo y tallas, subcategoría y categoría), los productos STARA, el tipo de prenda, el subgrupo, la colección y las fotos.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "strokes": {
                         "description": "Archivo PDF de los trazos (tipo de archivo 3, subtipo 15).",
@@ -39971,15 +39691,13 @@
                         "description": "Detalles de la orden: curva de cada destino (Product, con `production_order_detail_quantities`), tela y rollos (Supply), color, piezas, procesos programados y reasignaciones; `model` es el elemento al que apunta cada uno.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "fabric": {
                         "description": "Detalle de la tela de la orden (con su `model`).",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "fabric_id": {
                         "description": "Identificador del detalle de tela (no del insumo).",
@@ -39998,24 +39716,21 @@
                         "description": "Detalles de tipo pieza.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "rolls": {
                         "description": "Rollos de tela con metros asignados a la orden.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "reassignments": {
                         "description": "Reasignaciones de curva desde otras órdenes.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     }
                 },
@@ -40131,37 +39846,31 @@
                     "technical_sheet": {
                         "description": "Ficha técnica con su producto, productos STARA y tipo de prenda (y las tipologías de cada proceso con `with_typologies`).",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "production_order_details": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "fabric": {
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "pieces": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "supplier": {
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "estimate": {
                         "description": "Solo con `process_id`, `model_type` y `model_id`: estimado del lote en el puesto.",
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "previous_missing": {
                         "description": "Solo con puesto: puestos anteriores de la cadena donde al lote aún le falta estar programado.",
@@ -40507,8 +40216,7 @@
                                     "description": "Detalles de la orden de origen que se reasignan (no se valida su contenido).",
                                     "type": "array",
                                     "items": {
-                                        "type": "object",
-                                        "additionalProperties": true
+                                        "type": "object"
                                     }
                                 }
                             },
@@ -40621,15 +40329,13 @@
                     "model": {
                         "description": "Proceso, subproceso u operación del turno, tal cual lo serializa Eloquent.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "productivity_details": {
                         "description": "Detalle de trabajo del turno (programación y registros). En `all` trae sus movimientos con cantidades.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     }
                 },
@@ -42796,8 +42502,7 @@
                                 "returns": false
                             }
                         },
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "uuid": {
                         "description": "Identificador del QR del puesto de trabajo. Lo crea la ruta `qr` la primera vez.",
@@ -42939,8 +42644,7 @@
                                         "value": "id",
                                         "option": "name"
                                     }
-                                },
-                                "additionalProperties": true
+                                }
                             }
                         },
                         "type": "object"
@@ -43115,8 +42819,7 @@
                                         "returns": false
                                     }
                                 },
-                                "nullable": true,
-                                "additionalProperties": true
+                                "nullable": true
                             }
                         },
                         "type": "object"
@@ -43324,8 +43027,7 @@
                         "nullable": true
                     },
                     "item": {
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "supplier_type": {
                         "description": "Su tipo de proveedor (el primero).",
@@ -43755,8 +43457,7 @@
                                     ]
                                 }
                             ]
-                        },
-                        "additionalProperties": true
+                        }
                     }
                 },
                 "type": "object"
@@ -43809,8 +43510,7 @@
                         "description": "Detalles de órdenes de producción donde se usa el insumo.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     }
                 },
@@ -43852,8 +43552,7 @@
                         "nullable": true
                     },
                     "item": {
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "supply_type": {
                         "description": "Su tipo de insumo, con el formulario en `settings.form`.",
@@ -43865,8 +43564,7 @@
                     },
                     "supplier": {
                         "description": "Ejemplo de relación dinámica (tipo TELA, campo `supplier_id`).",
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "supplier_id": {
                         "description": "Ejemplo de relación dinámica: id del proveedor.",
@@ -43956,8 +43654,7 @@
                         "example": {
                             "width": 150,
                             "heigth": 1200
-                        },
-                        "additionalProperties": true
+                        }
                     },
                     "class": {
                         "description": "Campos `selectdinamic`: se guardan como relaciones del insumo.",
@@ -43968,13 +43665,11 @@
                                 512,
                                 515
                             ]
-                        },
-                        "additionalProperties": true
+                        }
                     },
                     "photos": {
                         "description": "Fotos nuevas por campo: `photos[foto_general][]` o `photos[foto][512][]`.",
-                        "type": "object",
-                        "additionalProperties": true
+                        "type": "object"
                     },
                     "deleted_files": {
                         "description": "Al editar: ids de fotos del insumo que se borran.",
@@ -44257,8 +43952,7 @@
                                                     "description": "Insumos del tipo, serializados por Eloquent.",
                                                     "type": "array",
                                                     "items": {
-                                                        "type": "object",
-                                                        "additionalProperties": true
+                                                        "type": "object"
                                                     }
                                                 }
                                             },
@@ -44491,8 +44185,7 @@
                                 },
                                 "settings": {
                                     "description": "Tablas del detalle: `static` y/o `dinamic`, cada una con `body`, `values` e `insert_values`.",
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 },
                                 "typology": {
                                     "description": "Tipologías del detalle (catálogo Typology).",
@@ -44509,35 +44202,30 @@
                         "description": "Relación `technical_sheet_details_processes` serializada tal cual.",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "supplies": {
                         "description": "Insumos de la ficha, cada uno con su tipo de insumo (`supply_type`).",
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "type": "object"
                         }
                     },
                     "pattern_maker": {
                         "description": "Empleado patronista con su persona y cargo.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "product": {
                         "description": "Producto de la ficha con su marca (grupo y tallas) y su subcategoría (categoría).",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "products": {
                         "description": "Primer producto STARA ligado a la ficha, con su marca. `null` si no tiene.",
                         "type": "object",
-                        "nullable": true,
-                        "additionalProperties": true
+                        "nullable": true
                     },
                     "collection": {
                         "$ref": "#/components/schemas/Subitem"
@@ -44635,8 +44323,7 @@
                                 "description": "Catálogo de modelos que pueden alimentar las tablas dinámicas (`getModelTypes()`).",
                                 "type": "array",
                                 "items": {
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 }
                             }
                         },
@@ -44645,30 +44332,6 @@
                     "message": {
                         "type": "string",
                         "example": "Operación completada con éxito."
-                    },
-                    "error": {
-                        "type": "boolean",
-                        "example": false
-                    }
-                },
-                "type": "object"
-            },
-            "TechnicalSheetPdfLinkResponse": {
-                "description": "Respuesta de las rutas `download_*` (con sesión): no devuelve el PDF sino la dirección firmada desde la cual se entrega.",
-                "properties": {
-                    "data": {
-                        "properties": {
-                            "url": {
-                                "description": "Dirección firmada y temporal (vence a los 5 minutos) que termina en el nombre del PDF.",
-                                "type": "string",
-                                "example": "http://kanri-backend.test/api/technical_sheets/pdf/9b2f3c1e-7a44-4d0e-8f5a-2c61d0b7e913/TS-XJ1042-A.pdf?expires=1795600000&signature=firma"
-                            }
-                        },
-                        "type": "object"
-                    },
-                    "message": {
-                        "type": "string",
-                        "example": "Success"
                     },
                     "error": {
                         "type": "boolean",
@@ -44882,8 +44545,7 @@
                                 },
                                 "settings": {
                                     "description": "Tablas: `static` y/o `dinamic`, cada una con `values` e `insert_values` (booleano obligatorio si la tabla viene). Las filas se validan con las reglas de su `body`.",
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 }
                             },
                             "type": "object"
@@ -44893,30 +44555,7 @@
                 "type": "object"
             },
             "TechnicalSheetUpdateRequest": {
-                "description": "Mismos campos que `TechnicalSheetRequest`, con estas diferencias: `status` es obligatorio, `technical_sheet_details` es obligatorio, las fotos son opcionales (si no se envía `file`, se conserva la actual) y se puede enviar `removed_details`. El id de la ficha va en la URL.",
-                "required": [
-                    "date",
-                    "status",
-                    "code",
-                    "product_id",
-                    "collection_id",
-                    "garment_type_id",
-                    "subgroup_id",
-                    "wash_tone_id",
-                    "color_id",
-                    "waistband_type_id",
-                    "measure_of_waistband",
-                    "boot_type_id",
-                    "yoke_type_id",
-                    "back_type_id",
-                    "pattern_maker_id",
-                    "physical_sample",
-                    "number_of_buttons",
-                    "photo_d",
-                    "photo_t",
-                    "technical_sheet_details",
-                    "supplies"
-                ],
+                "description": "Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan, los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
                 "properties": {
                     "status": {
                         "type": "string",
@@ -44927,31 +44566,6 @@
                             "Cancelado"
                         ],
                         "example": "En revision"
-                    },
-                    "removed_details": {
-                        "description": "Subprocesos u operaciones que se quitan de la ficha (se borran con sus operaciones). No se puede quitar uno que esté Aprobado.",
-                        "type": "array",
-                        "items": {
-                            "required": [
-                                "model_type",
-                                "model_id"
-                            ],
-                            "properties": {
-                                "model_type": {
-                                    "type": "string",
-                                    "enum": [
-                                        "App\\Models\\Subprocess",
-                                        "App\\Models\\Operation"
-                                    ],
-                                    "example": "App\\Models\\Subprocess"
-                                },
-                                "model_id": {
-                                    "type": "integer",
-                                    "example": 18
-                                }
-                            },
-                            "type": "object"
-                        }
                     }
                 },
                 "type": "object"
@@ -45309,8 +44923,7 @@
                                 "description": "Catálogo de modelos que pueden alimentar las tablas dinámicas.",
                                 "type": "array",
                                 "items": {
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 }
                             }
                         },
@@ -45380,8 +44993,7 @@
                                     "description": "Detalle de lo reasignado (estructura que consume `ProductionOrderCurveService`).",
                                     "type": "array",
                                     "items": {
-                                        "type": "object",
-                                        "additionalProperties": true
+                                        "type": "object"
                                     }
                                 }
                             },
@@ -45604,8 +45216,7 @@
                                 "description": "Detalles por subproceso u operación, con la misma forma que en `TechnicalSheetRequest`.",
                                 "type": "array",
                                 "items": {
-                                    "type": "object",
-                                    "additionalProperties": true
+                                    "type": "object"
                                 }
                             }
                         },
@@ -45814,8 +45425,7 @@
                             },
                             "model_types": {
                                 "description": "Modelos disponibles para campos `selectdinamic` (igual que en tipos de insumo).",
-                                "type": "object",
-                                "additionalProperties": true
+                                "type": "object"
                             }
                         },
                         "type": "object"
@@ -45853,8 +45463,7 @@
                                                 "technical_sheet_details": {
                                                     "type": "array",
                                                     "items": {
-                                                        "type": "object",
-                                                        "additionalProperties": true
+                                                        "type": "object"
                                                     }
                                                 }
                                             },
@@ -45956,10 +45565,6 @@
                             "person_id": {
                                 "type": "integer",
                                 "example": 1
-                            },
-                            "operation_center": {
-                                "type": "string",
-                                "example": "Principal"
                             },
                             "position_id": {
                                 "type": "integer",
@@ -46649,6 +46254,62 @@
                 },
                 "type": "object"
             },
+            "AssistantKeyResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "key": {
+                                "description": "La llave de IA completa. Solo se muestra esta vez: no se puede volver a consultar.",
+                                "type": "string",
+                                "example": "45|aB3dEfGhIjKlMnOpQrStUvWxYz0123456789abcd"
+                            },
+                            "expires_at": {
+                                "description": "Hora en la que vence aunque se siga usando (duración máxima).",
+                                "type": "string",
+                                "example": "2026-11-26 16:30:00"
+                            },
+                            "inactivity_minutes": {
+                                "description": "Minutos sin usarla tras los cuales deja de servir.",
+                                "type": "integer",
+                                "example": 30
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "AssistantKeyDeleteResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "deleted": {
+                                "description": "`true` si había una llave activa y se revocó; `false` si ya no había ninguna.",
+                                "type": "boolean",
+                                "example": true
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
             "Role": {
                 "properties": {
                     "id": {
@@ -46929,8 +46590,7 @@
                             },
                             "original_name": "DC-000245-D.jpg",
                             "uploaded_at": "2026-05-14 16:00:00"
-                        },
-                        "additionalProperties": true
+                        }
                     },
                     "settings": {
                         "type": "object",
@@ -47301,16 +46961,16 @@
             "description": "Endpoints para gestionar tipos de cotilla"
         },
         {
-            "name": "Workflow › Operations",
-            "description": "Endpoints para gestionar operaciones de cada subproceso"
-        },
-        {
             "name": "Workflow › Processes",
             "description": "Endpoints para gestionar procesos"
         },
         {
-            "name": "Workflow › Subprocesses",
+            "name": "Workflow › Processes › Subprocesses",
             "description": "Endpoints para gestionar subprocesos de cada proceso"
+        },
+        {
+            "name": "Workflow › Processes › Subprocesses › Operations",
+            "description": "Endpoints para gestionar operaciones de cada subproceso"
         },
         {
             "name": "Management › Collections",
@@ -47323,10 +46983,6 @@
         {
             "name": "Movements",
             "description": "Endpoints para gestionar los movimientos y traslados de unidades entre procesos"
-        },
-        {
-            "name": "Movements › Production Order Details",
-            "description": "Endpoints para gestionar las curvas de los lotes que se usan en los traslados"
         },
         {
             "name": "Cache › Builders",

@@ -7,15 +7,19 @@ use App\Http\Requests\Movement\MovementApproveRequest;
 use App\Http\Requests\Movement\MovementCancelRequest;
 use App\Http\Requests\Movement\MovementDeclineRequest;
 use App\Http\Requests\Movement\MovementFindRequest;
+use App\Http\Requests\Movement\MovementReassignmentOptionsRequest;
 use App\Http\Requests\Movement\MovementSaveRequest;
 use App\Http\Resources\Movement\MovementCollection;
 use App\Http\Resources\Movement\MovementDetail\MovementDetailResource;
+use App\Http\Resources\Movement\MovementReassignmentOptionsCollection;
 use App\Http\Resources\Movement\MovementResource;
 use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\MovementDetailQuantity;
 use App\Models\MovementDetailRedistribution;
 use App\Models\Process;
+use App\Models\Product;
+use App\Models\ProductionOrderDetail;
 use App\Models\ProductivityDetail;
 use App\Services\MovementDetailService;
 use App\Traits\ApiMessage;
@@ -67,8 +71,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  *     @OA\Property(property="updated_at", type="string", format="date-time", example="2026-11-05T14:00:00.000000Z"),
  *     @OA\Property(property="movement_detail_quantities", type="array", @OA\Items(ref="#/components/schemas/MovementDetailQuantity")),
  *     @OA\Property(property="movement_detail_redistributions", type="array", @OA\Items(ref="#/components/schemas/MovementDetailRedistribution")),
- *     @OA\Property(property="user_created", nullable=true, description="Solo en `find`: usuario que creó el traslado, con empleado y persona.", type="object", additionalProperties=true),
- *     @OA\Property(property="user_updated", nullable=true, description="Solo en `find`: último usuario que lo modificó.", type="object", additionalProperties=true)
+ *     @OA\Property(property="created_by", nullable=true, description="Solo en `find`: usuario que creó el traslado, con empleado y persona.", type="object"),
+ *     @OA\Property(property="updated_by", nullable=true, description="Solo en `find`: último usuario que lo modificó.", type="object")
  * )
  *
  * @OA\Schema(
@@ -88,8 +92,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  *     @OA\Property(
  *         property="production_order_detail",
  *         type="object",
- *         additionalProperties=true,
- *         description="Curva del lote (detalle de orden con destino): `destination`, `production_order` (con ficha y colección), cantidades por talla (`production_order_detail_quantities`, saldo actual) y el producto (`model`, con marca y tallas en `find`).",
+ *         *         description="Curva del lote (detalle de orden con destino): `destination`, `production_order` (con ficha y colección), cantidades por talla (`production_order_detail_quantities`, saldo actual) y el producto (`model`, con marca y tallas en `find`).",
  *         @OA\Property(property="id", type="integer", example=40122),
  *         @OA\Property(property="production_order_id", type="integer", example=1312),
  *         @OA\Property(property="destination", type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}, example="NACIONAL")
@@ -212,6 +215,8 @@ class MovementController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
+     *     @OA\Parameter(name="process_id", in="query", required=false, description="Solo los movimientos de este proceso (p. ej. un proceso de resguardo).", @OA\Schema(type="integer", example=27960)),
+     *     @OA\Parameter(name="production_order_detail_id", in="query", required=false, description="Solo los movimientos de este detalle de orden (curva y destino de un lote): los procesos por donde ha pasado.", @OA\Schema(type="integer", example=78324)),
      *     @OA\Parameter(
      *         name="with_trashed",
      *         in="query",
@@ -243,9 +248,15 @@ class MovementController extends Controller
     public function all(MovementAllRequest $request)
     {
         try {
-            $movements = Movement::with(['movement_details_input' => ['movement_detail_quantities'], 'movement_details_output' => ['movement_detail_quantities'], 'model', 'production_order_detail' => ['production_order_detail_quantities', 'production_order' => ['technical_sheet' => ['collection']], 'model' => ['trademark', 'subcategory' => ['category'], 'technical_sheets' => ['collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type'], 'technical_sheet' => ['collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type']]]])
+            $movements = Movement::with(['movement_details_input' => ['movement_detail_quantities' => ['size']], 'movement_details_output' => ['movement_detail_quantities' => ['size']], 'model', 'production_order_detail' => ['production_order_detail_quantities', 'production_order' => ['technical_sheet' => ['collection']], 'model' => ['trademark', 'subcategory' => ['category'], 'technical_sheets' => ['collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type'], 'technical_sheet' => ['collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type']]]])
                 ->when($request->boolean('with_stock'), function ($query) {
                     return $query->withStock();
+                })
+                ->when($request->filled('process_id'), function ($query) use ($request) {
+                    return $query->where('model_type', Process::class)->where('model_id', $request->integer('process_id'));
+                })
+                ->when($request->filled('production_order_detail_id'), function ($query) use ($request) {
+                    return $query->where('production_order_detail_id', $request->integer('production_order_detail_id'));
                 })
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
@@ -298,7 +309,7 @@ class MovementController extends Controller
     public function find(MovementFindRequest $request, $id)
     {
         try {
-            $movement = Movement::with(['movement_details_output' => ['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => fn (MorphTo $morph) => $morph->morphWith([Movement::class => ['model', 'production_order_detail' => ['model' => ['trademark'], 'production_order' => ['technical_sheet' => ['collection']]]], ProductivityDetail::class => ['model', 'productivity' => ['model']]]), 'movement_detail_redistributions', 'movement_detail_quantities', 'user_created' => ['employee' => ['person']], 'user_updated' => ['employee' => ['person']]],  'movement_details_input' => ['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => fn (MorphTo $morph) => $morph->morphWith([Movement::class => ['model', 'production_order_detail' => ['model' => ['trademark'], 'production_order' => ['technical_sheet' => ['collection']]]], ProductivityDetail::class => ['model', 'productivity' => ['model']]]), 'movement_detail_redistributions', 'movement_detail_quantities', 'user_created' => ['employee' => ['person']], 'user_updated' => ['employee' => ['person']]], 'model' => ['after_processes', 'before_processes'], 'production_order_detail' => ['production_order_detail_quantities', 'production_order' => ['technical_sheet' => ['collection']], 'model' => ['trademark' => ['sizes'], 'subcategory' => ['category'], 'technical_sheet' => ['collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type']]]])
+            $movement = Movement::with(['movement_details_output' => ['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => fn (MorphTo $morph) => $morph->morphWith([Movement::class => ['model', 'production_order_detail' => ['model' => ['trademark'], 'production_order' => ['technical_sheet' => ['collection']]]], ProductivityDetail::class => ['model', 'productivity' => ['model']]]), 'movement_detail_redistributions', 'movement_detail_quantities', 'created_by' => ['employee' => ['person']], 'updated_by' => ['employee' => ['person']]],  'movement_details_input' => ['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => fn (MorphTo $morph) => $morph->morphWith([Movement::class => ['model', 'production_order_detail' => ['model' => ['trademark'], 'production_order' => ['technical_sheet' => ['collection']]]], ProductivityDetail::class => ['model', 'productivity' => ['model']]]), 'movement_detail_redistributions', 'movement_detail_quantities', 'created_by' => ['employee' => ['person']], 'updated_by' => ['employee' => ['person']]], 'model' => ['after_processes', 'before_processes'], 'production_order_detail' => ['production_order_detail_quantities', 'production_order' => ['technical_sheet' => ['collection']], 'model' => ['trademark' => ['sizes'], 'subcategory' => ['category'], 'technical_sheet' => ['collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type']]]])
                 ->findOrFail($id);
 
             return $this->successResponse(
@@ -499,7 +510,7 @@ class MovementController extends Controller
                 ]),
                 'movement_detail_quantities',
                 'movement_detail_redistributions',
-                'user_created' => ['employee' => ['person']],
+                'created_by' => ['employee' => ['person']],
             ]);
 
             return $this->successResponse(
@@ -648,7 +659,7 @@ class MovementController extends Controller
                 ]),
                 'movement_detail_quantities',
                 'movement_detail_redistributions',
-                'user_created' => ['employee' => ['person']],
+                'created_by' => ['employee' => ['person']],
             ]);
 
             return $this->successResponse(
@@ -736,7 +747,7 @@ class MovementController extends Controller
                 ]),
                 'movement_detail_quantities',
                 'movement_detail_redistributions',
-                'user_created' => ['employee' => ['person']],
+                'created_by' => ['employee' => ['person']],
             ]);
 
             return $this->successResponse(
@@ -821,7 +832,7 @@ class MovementController extends Controller
                 ]),
                 'movement_detail_quantities',
                 'movement_detail_redistributions',
-                'user_created' => ['employee' => ['person']],
+                'created_by' => ['employee' => ['person']],
             ]);
 
             return $this->successResponse(
@@ -830,6 +841,95 @@ class MovementController extends Controller
                 200
             );
 
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/movements/reassignment_options",
+     *     tags={"Movements"},
+     *     summary="Opciones de reasignación: lotes a los que se pueden pasar unidades",
+     *     description="Alimenta el selector de REASIGNACIÓN del detalle de un movimiento: otra referencia (lote-destino) a la que pasar unidades. Devuelve detalles de órdenes de producción (sin paginar), con su orden y su producto (marca con tallas).",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(
+     *         name="production_order_detail_id",
+     *         in="query",
+     *         required=false,
+     *         description="Curva actual: se excluye del resultado.",
+     *         @OA\Schema(type="integer", example=40122)
+     *     ),
+     *     @OA\Parameter(
+     *         name="has_destination",
+     *         in="query",
+     *         required=false,
+     *         description="`true`/`1`: solo detalles con destino (curvas NACIONAL, MEDELLIN o STARA). Se convierte antes de validar, así que en la práctica es opcional.",
+     *         @OA\Schema(type="boolean", example=true)
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Lista de curvas cargada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="object",
+     *                 @OA\Property(
+     *                     property="production_order_details",
+     *                     type="array",
+     *                     @OA\Items(
+     *                         type="object",
+     *                         @OA\Property(property="id", type="integer", example=40130),
+     *                         @OA\Property(property="production_order_id", type="integer", example=1315),
+     *                         @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}, example="MEDELLIN"),
+     *                         @OA\Property(property="model", type="object", description="Producto de la curva, con `trademark.sizes`."),
+     *                         @OA\Property(property="production_order", type="object", description="Orden de producción (lote) a la que pertenece."),
+     *                         @OA\Property(property="created_at", type="string", example="2026-10-22 11:00:00"),
+     *                         @OA\Property(property="updated_at", type="string", example="2026-10-22 11:00:00"),
+     *                         @OA\Property(property="deleted_at", nullable=true, example=null)
+     *                     )
+     *                 )
+     *             ),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=422,
+     *         description="Parámetros inválidos.",
+     *         @OA\JsonContent(
+     *             ref="#/components/schemas/ValidationErrorResponse",
+     *             example={"message": "Error de validación.", "attributes": {"production_order_detail_id": "Identificado del detalle de la orden de producción."}, "errors": {"production_order_detail_id": {"No hay ningún registro."}}}
+     *         )
+     *     ),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function reassignment_options(MovementReassignmentOptionsRequest $request)
+    {
+        try {
+            $production_order_details = ProductionOrderDetail::with(['production_order', 'model' => fn (MorphTo $morph) => $morph->morphWith([Product::class => ['trademark' => ['sizes']]])])
+                ->when($request->filled('production_order_detail_id'),
+                    function ($query) use ($request) {
+                        return $query->where('id', '!=', $request->input('production_order_detail_id'));
+                    }
+                )
+                ->whereNotNull('destination')
+                ->get();
+
+            return $this->successResponse(
+                new MovementReassignmentOptionsCollection($production_order_details),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [

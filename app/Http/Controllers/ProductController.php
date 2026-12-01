@@ -50,8 +50,8 @@ use Illuminate\Http\Request;
  *     @OA\Property(property="updated_at", type="string", example="2026-05-14 10:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
  *     @OA\Property(property="trademark", ref="#/components/schemas/Trademark"),
- *     @OA\Property(property="subcategory", type="object", additionalProperties=true, description="Subcategoría con su categoría en `category`."),
- *     @OA\Property(property="technical_sheet", type="object", nullable=true, additionalProperties=true, description="Ficha técnica con sus catálogos (colección, subgrupo, color, tipos de pretina, prenda, lavado, bota, cotilla y trasero), detalles por proceso, fotos, insumos y órdenes de producción (cada una con `in_traceability`). `null` si el producto aún no tiene ficha."),
+ *     @OA\Property(property="subcategory", type="object", description="Subcategoría con su categoría en `category`."),
+ *     @OA\Property(property="technical_sheet", type="object", nullable=true, description="Ficha técnica con sus catálogos (colección, subgrupo, color, tipos de pretina, prenda, lavado, bota, cotilla y trasero), detalles por proceso, fotos, insumos y órdenes de producción (cada una con `in_traceability`). `null` si el producto aún no tiene ficha."),
  *     @OA\Property(property="original", type="boolean", description="`true` si el producto no es STARA (no está ligado como STARA a la ficha de otra referencia).", example=true),
  *     @OA\Property(property="technical_sheet_has_audits", type="boolean", description="Si la ficha técnica tiene historial de auditoría.", example=false)
  * )
@@ -65,7 +65,7 @@ use Illuminate\Http\Request;
  *         @OA\Property(property="product", ref="#/components/schemas/Product"),
  *         @OA\Property(property="status_technical_sheet", type="array", description="Estados posibles de una ficha técnica.", @OA\Items(type="string"), example={"Pendiente", "En revision", "Aprobado", "Cancelado"}),
  *         @OA\Property(property="status_technical_sheet_detail", type="array", description="Estados posibles del detalle de una ficha (proceso, subproceso u operación).", @OA\Items(type="string"), example={"Pendiente", "En revision", "Aprobado"}),
- *         @OA\Property(property="model_types", type="object", additionalProperties=true, description="Catálogos que usan los formularios dinámicos (etiqueta, modelo, URL y campo de cada uno).")
+ *         @OA\Property(property="model_types", type="object", description="Catálogos que usan los formularios dinámicos (etiqueta, modelo, URL y campo de cada uno).")
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)

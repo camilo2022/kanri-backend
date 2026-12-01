@@ -91,7 +91,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="created_at", type="string", example="2026-05-14 15:10:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-05-14 15:10:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
- *     @OA\Property(property="item", type="object", additionalProperties=true),
+ *     @OA\Property(property="item", type="object"),
  *     @OA\Property(property="supplier_type", nullable=true, description="Su tipo de proveedor (el primero).", allOf={@OA\Schema(ref="#/components/schemas/Subitem")}),
  *     @OA\Property(property="person", type="array", @OA\Items(ref="#/components/schemas/SupplierPerson")),
  *     @OA\Property(property="bank_account", type="array", @OA\Items(ref="#/components/schemas/SupplierBankAccount"))

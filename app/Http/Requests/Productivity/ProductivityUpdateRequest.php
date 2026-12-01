@@ -48,6 +48,9 @@ class ProductivityUpdateRequest extends FormRequest
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'settings' => ['required', 'array'],
             'settings.goal_hour' => ['nullable', 'numeric', 'min:1'],
+            'settings.break' => ['nullable', 'array'],
+            'settings.break.start' => ['nullable', 'required_with:settings.break.end', 'date_format:H:i'],
+            'settings.break.end' => ['nullable', 'required_with:settings.break.start', 'date_format:H:i', 'after:settings.break.start'],
         ];
     }
 
@@ -95,6 +98,10 @@ class ProductivityUpdateRequest extends FormRequest
                 $validator->errors()->add('start_time', 'Ya existe un turno para este elemento que se cruza con este horario.');
             }
 
+            if ($this->filled('settings.break.start') && ($this->input('settings.break.start') < $this->input('start_time') || $this->input('settings.break.end') > $this->input('end_time'))) {
+                $validator->errors()->add('settings.break.start', 'El descanso debe estar dentro del horario del turno.');
+            }
+
             if (! $this->filled('settings.goal_hour') && (Process::find($this->input('model_id'))?->settings->productivity_measurement ?? null) === 'lots') {
                 $validator->errors()->add('settings.goal_hour', 'Es obligatorio cuando el proceso se mide por lotes.');
             }
@@ -111,6 +118,8 @@ class ProductivityUpdateRequest extends FormRequest
             'goal' => 'Meta por hora.',
             'start_time' => 'Hora de inicio.',
             'end_time' => 'Hora de fin.',
+            'settings.break.start' => 'Inicio del descanso.',
+            'settings.break.end' => 'Fin del descanso.',
         ];
     }
 

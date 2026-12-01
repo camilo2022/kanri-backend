@@ -48,15 +48,15 @@ use setasign\Fpdi\Fpdi;
  *     @OA\Property(property="created_at", type="string", example="2026-10-22 11:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-10-22 11:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
- *     @OA\Property(property="technical_sheet", type="object", nullable=true, additionalProperties=true, description="Ficha técnica. En `find` trae el producto (con marca, grupo y tallas, subcategoría y categoría), los productos STARA, el tipo de prenda, el subgrupo, la colección y las fotos."),
+ *     @OA\Property(property="technical_sheet", type="object", nullable=true, description="Ficha técnica. En `find` trae el producto (con marca, grupo y tallas, subcategoría y categoría), los productos STARA, el tipo de prenda, el subgrupo, la colección y las fotos."),
  *     @OA\Property(property="strokes", nullable=true, description="Archivo PDF de los trazos (tipo de archivo 3, subtipo 15).", allOf={@OA\Schema(ref="#/components/schemas/File")}),
- *     @OA\Property(property="production_order_details", type="array", description="Detalles de la orden: curva de cada destino (Product, con `production_order_detail_quantities`), tela y rollos (Supply), color, piezas, procesos programados y reasignaciones; `model` es el elemento al que apunta cada uno.", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="fabric", type="object", nullable=true, additionalProperties=true, description="Detalle de la tela de la orden (con su `model`)."),
+ *     @OA\Property(property="production_order_details", type="array", description="Detalles de la orden: curva de cada destino (Product, con `production_order_detail_quantities`), tela y rollos (Supply), color, piezas, procesos programados y reasignaciones; `model` es el elemento al que apunta cada uno.", @OA\Items(type="object")),
+ *     @OA\Property(property="fabric", type="object", nullable=true, description="Detalle de la tela de la orden (con su `model`)."),
  *     @OA\Property(property="fabric_id", type="integer", nullable=true, description="Identificador del detalle de tela (no del insumo).", example=40118),
  *     @OA\Property(property="color", type="array", description="Color de la orden.", @OA\Items(ref="#/components/schemas/Subitem")),
- *     @OA\Property(property="pieces", type="array", description="Detalles de tipo pieza.", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="rolls", type="array", description="Rollos de tela con metros asignados a la orden.", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="reassignments", type="array", description="Reasignaciones de curva desde otras órdenes.", @OA\Items(type="object", additionalProperties=true))
+ *     @OA\Property(property="pieces", type="array", description="Detalles de tipo pieza.", @OA\Items(type="object")),
+ *     @OA\Property(property="rolls", type="array", description="Rollos de tela con metros asignados a la orden.", @OA\Items(type="object")),
+ *     @OA\Property(property="reassignments", type="array", description="Reasignaciones de curva desde otras órdenes.", @OA\Items(type="object"))
  * )
  *
  * @OA\Schema(
@@ -81,12 +81,12 @@ use setasign\Fpdi\Fpdi;
  *     @OA\Property(property="updated_at", type="string", example="2026-10-22 11:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
  *     @OA\Property(property="strokes", nullable=true, allOf={@OA\Schema(ref="#/components/schemas/File")}),
- *     @OA\Property(property="technical_sheet", type="object", nullable=true, additionalProperties=true, description="Ficha técnica con su producto, productos STARA y tipo de prenda (y las tipologías de cada proceso con `with_typologies`)."),
- *     @OA\Property(property="production_order_details", type="array", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="fabric", type="object", nullable=true, additionalProperties=true),
- *     @OA\Property(property="pieces", type="array", @OA\Items(type="object", additionalProperties=true)),
- *     @OA\Property(property="supplier", type="object", nullable=true, additionalProperties=true),
- *     @OA\Property(property="estimate", type="object", additionalProperties=true, description="Solo con `process_id`, `model_type` y `model_id`: estimado del lote en el puesto."),
+ *     @OA\Property(property="technical_sheet", type="object", nullable=true, description="Ficha técnica con su producto, productos STARA y tipo de prenda (y las tipologías de cada proceso con `with_typologies`)."),
+ *     @OA\Property(property="production_order_details", type="array", @OA\Items(type="object")),
+ *     @OA\Property(property="fabric", type="object", nullable=true),
+ *     @OA\Property(property="pieces", type="array", @OA\Items(type="object")),
+ *     @OA\Property(property="supplier", type="object", nullable=true),
+ *     @OA\Property(property="estimate", type="object", description="Solo con `process_id`, `model_type` y `model_id`: estimado del lote en el puesto."),
  *     @OA\Property(property="previous_missing", type="array", description="Solo con puesto: puestos anteriores de la cadena donde al lote aún le falta estar programado.", @OA\Items(type="object", @OA\Property(property="model_type", type="string", example="App\Models\Operation"), @OA\Property(property="model_id", type="integer", example=312), @OA\Property(property="name", type="string", example="EXTENDIDO"))),
  *     @OA\Property(property="previous", type="array", description="Solo con puesto: puestos que van antes en la cadena del lote.", @OA\Items(type="object", @OA\Property(property="model_type", type="string", example="App\Models\Operation"), @OA\Property(property="model_id", type="integer", example=312))),
  *     @OA\Property(property="planned_date", type="string", nullable=true, description="Solo con `process_id`: fecha que Gestión de producción le puso al lote en ese proceso.", example="2026-10-27")
@@ -159,7 +159,7 @@ use setasign\Fpdi\Fpdi;
  *             required={"production_order_id", "selected_rows", "reassigned_details"},
  *             @OA\Property(property="production_order_id", type="integer", description="Orden de origen.", example=1290),
  *             @OA\Property(property="selected_rows", type="array", @OA\Items(type="string", enum={"NACIONAL", "MEDELLIN", "STARA"})),
- *             @OA\Property(property="reassigned_details", type="array", description="Detalles de la orden de origen que se reasignan (no se valida su contenido).", @OA\Items(type="object", additionalProperties=true))
+ *             @OA\Property(property="reassigned_details", type="array", description="Detalles de la orden de origen que se reasignan (no se valida su contenido).", @OA\Items(type="object"))
  *         )
  *     ),
  *     @OA\Property(property="strokes_file", type="object", description="Trazos en PDF (opcional).", @OA\Property(property="file", type="string", format="binary", description="PDF de máximo 10 MB. Al crear, el nombre del archivo (sin extensión) debe ser el código de la referencia seguido de un guion y el corte, por ejemplo `LM4521-A`."), @OA\Property(property="photo_type_id", type="integer", description="Tipo de archivo (no se valida). Hoy: 3.", example=3), @OA\Property(property="photo_subtype_id", type="integer", description="Subtipo de archivo (no se valida). Hoy: 15 = trazos.", example=15))

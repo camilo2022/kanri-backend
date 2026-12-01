@@ -4,6 +4,7 @@ namespace App\Http\Resources\Movement;
 
 use App\Models\MovementDetail;
 use App\Models\Process;
+use App\Models\Size;
 use App\Services\ProductivityDetailService;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -25,13 +26,24 @@ class MovementResource extends JsonResource
                 'production_order_detail' => $this->production_order_detail,
                 'movement_details_input' => $this->movement_details_input,
                 'movement_details_output' => $this->movement_details_output,
-                // Lo que se puede trasladar a otro proceso: lo que ya pasó por todos los pasos de la ficha − lo
-                // trasladado (null: el proceso no mide productividad, sin tope)
-                'transferable' => app(ProductivityDetailService::class)->transferable($this->resource),
             ],
             'statuses' => MovementDetail::statuses(),
             'holding_processes' => Process::holding()->get(),
+            'sizes' => $this->visibleSizes(),
         ];
+    }
+
+    // Tallas de la marca más las que tienen unidades en la curva o en los movimientos, aunque la marca ya no las maneje
+    protected function visibleSizes()
+    {
+        $used = collect($this->production_order_detail?->production_order_detail_quantities ?? [])
+            ->merge($this->movement_details_input->flatMap->movement_detail_quantities)
+            ->merge($this->movement_details_output->flatMap->movement_detail_quantities)
+            ->where('quantity', '!=', 0)
+            ->pluck('size_id');
+        $trademark = collect($this->production_order_detail?->model?->trademark?->sizes ?? [])->pluck('id');
+
+        return Size::whereIn('id', $used->merge($trademark)->unique()->values())->orderBy('id')->get();
     }
 
     protected function formatDate($date)

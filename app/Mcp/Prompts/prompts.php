@@ -99,7 +99,7 @@ return [
     'GET /movements/all' => \App\Mcp\Prompts\Movement\MovementAllPrompt::class,
     'GET /movements/audit/{id}' => \App\Mcp\Prompts\Movement\MovementAuditPrompt::class,
     'GET /movements/find/{id}' => \App\Mcp\Prompts\Movement\MovementFindPrompt::class,
-    'GET /movements/production_order_details/all' => \App\Mcp\Prompts\ProductionOrderDetail\ProductionOrderDetailAllPrompt::class,
+    'GET /movements/reassignment_options' => \App\Mcp\Prompts\Movement\MovementReassignmentOptionsPrompt::class,
     'GET /navegation/modules/all' => \App\Mcp\Prompts\Module\ModuleAllPrompt::class,
     'GET /navegation/modules/audit/{id}' => \App\Mcp\Prompts\Module\ModuleAuditPrompt::class,
     'GET /navegation/modules/find/{id}' => \App\Mcp\Prompts\Module\ModuleFindPrompt::class,

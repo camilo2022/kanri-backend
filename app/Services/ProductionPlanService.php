@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\Process;
 use App\Models\ProductionOrder;
@@ -108,10 +109,21 @@ class ProductionPlanService
             ->filter(fn ($item) => $service->routeStep($production_order, $item['model_type']::find($item['model_id']), $process));
         [$done, $missing] = $route->partition(fn ($item) => $rows->contains(fn ($row) => $row->end && $row->model_type === $item['model_type'] && $row->model_id === $item['model_id']));
 
+        // Trabajo registrado en el proceso mismo y no en sus puestos (lo migrado del Siver, que no tenía subprocesos): se trabajó completo
+        $whole = $rows->contains(fn ($row) => $row->end && $row->model_type === Process::class && $row->model_id === $process->id);
+
+        // Sin registros de trabajo pero con ingreso al proceso hasta esa fecha (lo migrado sin turno): ya se trabajó
+        $entered = $rows->isEmpty() && Movement::where('model_type', Process::class)
+            ->where('model_id', $process->id)
+            ->whereHas('production_order_detail', fn ($detail) => $detail->where('production_order_id', $production_order->id))
+            ->whereHas('movement_details_input', fn ($input) => $input->whereDate('created_at', '<=', $date))
+            ->exists();
+        $whole = $whole || $entered;
+
         return [
-            'status' => $rows->isEmpty() ? self::UNWORKED : ($missing->isEmpty() ? self::COMPLETE : self::PARTIAL),
-            'done' => $done->pluck('name')->values()->all(),
-            'missing' => $missing->pluck('name')->values()->all(),
+            'status' => $rows->isEmpty() && ! $entered ? self::UNWORKED : ($whole || $missing->isEmpty() ? self::COMPLETE : self::PARTIAL),
+            'done' => ($whole ? $route : $done)->pluck('name')->values()->all(),
+            'missing' => ($whole ? collect() : $missing)->pluck('name')->values()->all(),
         ];
     }
 

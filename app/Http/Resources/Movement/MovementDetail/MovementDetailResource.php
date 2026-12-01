@@ -25,7 +25,7 @@ class MovementDetailResource extends JsonResource
                 'model' => $this->whenLoaded('model'),
                 'movement_detail_quantities' => $this->whenLoaded('movement_detail_quantities'),
                 'movement_detail_redistributions' => $this->whenLoaded('movement_detail_redistributions'),
-                'user_created' => $this->whenLoaded('user_created'),
+                'created_by' => $this->whenLoaded('created_by'),
             ],
             'statuses' => MovementDetail::statuses(),
         ];

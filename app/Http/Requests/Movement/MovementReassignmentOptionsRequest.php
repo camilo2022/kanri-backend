@@ -1,13 +1,13 @@
 <?php
 
-namespace App\Http\Requests\Movement\ProductionOrderDetail;
+namespace App\Http\Requests\Movement;
 
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
-class ProductionOrderDetailAllRequest extends FormRequest
+class MovementReassignmentOptionsRequest extends FormRequest
 {
     protected function failedValidation(Validator $validator)
     {
@@ -25,7 +25,7 @@ class ProductionOrderDetailAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['movements.production_order_details.all', 'movements.find', 'movements.save'];
+        return ['movements.find', 'movements.save'];
     }
 
     public function rules(): array

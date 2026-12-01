@@ -175,18 +175,18 @@ use OpenApi\Annotations as OA;
  * )
  *
  * @OA\Tag(
- *     name="Workflow › Operations",
- *     description="Endpoints para gestionar operaciones de cada subproceso"
- * )
- *
- * @OA\Tag(
  *     name="Workflow › Processes",
  *     description="Endpoints para gestionar procesos"
  * )
  *
  * @OA\Tag(
- *     name="Workflow › Subprocesses",
+ *     name="Workflow › Processes › Subprocesses",
  *     description="Endpoints para gestionar subprocesos de cada proceso"
+ * )
+ *
+ * @OA\Tag(
+ *     name="Workflow › Processes › Subprocesses › Operations",
+ *     description="Endpoints para gestionar operaciones de cada subproceso"
  * )
  *
  * @OA\Tag(
@@ -368,7 +368,7 @@ use OpenApi\Annotations as OA;
  *    @OA\Property(property="mime", type="string", example="image/jpeg"),
  *    @OA\Property(property="extension", type="string", example="jpg"),
  *    @OA\Property(property="size", type="integer", description="Tamaño en bytes.", example=22829),
- *    @OA\Property(property="metadata", type="object", additionalProperties=true, description="Datos técnicos: tamaño, dimensiones, hashes, nombre original, fecha de carga.", example={"mime": "image/jpeg", "size": 22829, "image": {"width": 450, "height": 514}, "original_name": "DC-000245-D.jpg", "uploaded_at": "2026-05-14 16:00:00"}),
+ *    @OA\Property(property="metadata", type="object", description="Datos técnicos: tamaño, dimensiones, hashes, nombre original, fecha de carga.", example={"mime": "image/jpeg", "size": 22829, "image": {"width": 450, "height": 514}, "original_name": "DC-000245-D.jpg", "uploaded_at": "2026-05-14 16:00:00"}),
  *    @OA\Property(property="settings", type="object", nullable=true),
  *    @OA\Property(property="created_at", type="string", format="date-time", example="2026-05-14T21:00:00.000000Z"),
  *    @OA\Property(property="updated_at", type="string", format="date-time", example="2026-05-14T21:00:00.000000Z")
