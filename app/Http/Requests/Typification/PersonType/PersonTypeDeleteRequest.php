@@ -26,7 +26,7 @@ class PersonTypeDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.delete'];
+        return ['person_types.delete'];
     }
 
     public function rules(): array

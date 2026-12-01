@@ -28,7 +28,7 @@ class DocumentTypeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.document_types.all'];
+        return ['person_types.document_types.all', 'people.store', 'people.update', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update'];
     }
 
     public function rules(): array

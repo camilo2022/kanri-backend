@@ -27,7 +27,7 @@ class CityAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['locations.countries.all', 'people.store', 'people.update'];
+        return ['locations.countries.all', 'people.store', 'people.update', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update'];
     }
 
     public function rules(): array

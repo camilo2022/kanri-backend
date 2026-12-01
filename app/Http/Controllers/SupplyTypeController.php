@@ -516,7 +516,7 @@ class SupplyTypeController extends Controller
      *     path="/typification/supply_types/setting/{id}",
      *     tags={"Typification › Supply Types"},
      *     summary="Configurar el formulario de los insumos de un tipo",
-     *     description="Guarda `settings.form`: los campos que se piden al crear o editar los insumos de este tipo. Reemplaza `settings` completo, así que hay que enviar también las banderas (`has_supplies`, `in_technical_sheet`, `in_production_order`, `paragraph`); el frontend las mezcla con lo que ya había. Requiere el permiso `typification.supply_types.settings`. El `{id}` no se valida: si no existe, responde 404.",
+     *     description="Guarda `settings.form`: los campos que se piden al crear o editar los insumos de este tipo. Reemplaza `settings` completo, así que hay que enviar también las banderas (`has_supplies`, `in_technical_sheet`, `in_production_order`, `paragraph`); el frontend las mezcla con lo que ya había. Requiere el permiso `supply_types.settings`. El `{id}` no se valida: si no existe, responde 404.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),

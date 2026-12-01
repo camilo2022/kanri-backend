@@ -26,7 +26,7 @@ class ProductAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['products.all'];
+        return ['products.all', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update', 'technical_sheets.transformations.store', 'management.production.save'];
     }
 
     public function rules(): array

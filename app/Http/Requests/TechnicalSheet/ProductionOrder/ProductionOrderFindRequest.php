@@ -25,7 +25,7 @@ class ProductionOrderFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['technical_sheets.production_orders.find'];
+        return ['technical_sheets.production_orders.find', 'technical_sheets.transformations.store'];
     }
 
     public function rules(): array

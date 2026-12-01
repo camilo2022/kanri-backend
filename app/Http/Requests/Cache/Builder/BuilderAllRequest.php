@@ -14,7 +14,7 @@ class BuilderAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['cache.builders.all'];
+        return ['cache.builders.all', 'management.production.save'];
     }
 
     public function rules(): array

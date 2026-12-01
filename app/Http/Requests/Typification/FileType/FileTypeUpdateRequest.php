@@ -26,7 +26,7 @@ class FileTypeUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.update'];
+        return ['file_types.update'];
     }
 
     public function rules(): array

@@ -28,7 +28,7 @@ class TypologyAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.typologies.all'];
+        return ['typologies.all', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update', 'management.collections.save'];
     }
 
     public function rules(): array

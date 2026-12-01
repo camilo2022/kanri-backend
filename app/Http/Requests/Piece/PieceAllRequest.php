@@ -4,7 +4,6 @@ namespace App\Http\Requests\Piece;
 
 use App\Models\Piece;
 use App\Services\PermissionService;
-
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -16,7 +15,7 @@ class PieceAllRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -27,7 +26,20 @@ class PieceAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['pieces.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings'];
+        return [
+            'pieces.all',
+            'workflow.processes.settings',
+            'workflow.processes.subprocesses.settings',
+            'workflow.processes.subprocesses.operations.settings',
+            'technical_sheets.production_orders.store',
+            'technical_sheets.production_orders.update',
+            'supply_types.supplies.store',
+            'supply_types.supplies.update',
+            'technical_sheets.store',
+            'technical_sheets.update',
+            'technical_sheets.transformations.store',
+            'technical_sheets.transformations.update',
+        ];
     }
 
     public function rules(): array
@@ -38,7 +50,7 @@ class PieceAllRequest extends FormRequest
             'search' => ['nullable', 'string'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Piece::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
-            'with_trashed' => ['required', 'boolean']
+            'with_trashed' => ['required', 'boolean'],
         ];
     }
 
@@ -50,7 +62,7 @@ class PieceAllRequest extends FormRequest
             'search' => 'Filtro de Busqueda.',
             'column' => 'Columna a ordenar.',
             'dir' => 'Sentido del orden.',
-            'with_trashed' => 'Registros inactivos'
+            'with_trashed' => 'Registros inactivos',
         ];
     }
 

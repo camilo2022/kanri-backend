@@ -54,6 +54,7 @@ class ProcessUpdateRequest extends FormRequest
             'settings.any_workstation' => ['nullable', 'boolean'],
             // Se pueden registrar reprocesos entre sus subprocesos y operaciones (Lavandería)
             'settings.reprocesses' => ['nullable', 'boolean'],
+            'settings.holding' => ['nullable', 'boolean'],
         ];
     }
 
@@ -81,6 +82,7 @@ class ProcessUpdateRequest extends FormRequest
             'settings.productivity_measurement' => 'Medición de la productividad',
             'settings.any_workstation' => 'Cualquier puesto trabaja la referencia',
             'settings.reprocesses' => 'Permite reprocesos',
+            'settings.holding' => 'Proceso de resguardo',
         ];
     }
 

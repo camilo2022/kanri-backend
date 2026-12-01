@@ -26,7 +26,7 @@ class SupplierTypeFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supplier_types.find'];
+        return ['supplier_types.find', 'supplier_types.suppliers.all'];
     }
 
     public function rules(): array

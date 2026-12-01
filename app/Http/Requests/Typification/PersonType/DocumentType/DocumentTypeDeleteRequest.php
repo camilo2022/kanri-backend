@@ -26,7 +26,7 @@ class DocumentTypeDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.document_types.delete'];
+        return ['person_types.document_types.delete'];
     }
 
     public function rules(): array

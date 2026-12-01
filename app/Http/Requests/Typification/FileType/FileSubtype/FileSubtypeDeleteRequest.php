@@ -26,7 +26,7 @@ class FileSubtypeDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.file_types.file_subtypes.delete'];
+        return ['file_types.file_subtypes.delete'];
     }
 
     public function rules(): array

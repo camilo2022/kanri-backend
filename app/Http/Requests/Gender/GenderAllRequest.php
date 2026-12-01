@@ -27,7 +27,7 @@ class GenderAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['genders.all', 'people.store', 'people.update'];
+        return ['genders.all', 'people.store', 'people.update', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update'];
     }
 
     public function rules(): array

@@ -26,7 +26,7 @@ class PersonTypeUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.update'];
+        return ['person_types.update'];
     }
 
     public function rules(): array

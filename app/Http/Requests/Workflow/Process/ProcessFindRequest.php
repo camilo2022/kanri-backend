@@ -26,7 +26,7 @@ class ProcessFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['workflow.processes.find'];
+        return ['workflow.processes.find', 'productivity.store', 'productivity.update', 'technical_sheets.update', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

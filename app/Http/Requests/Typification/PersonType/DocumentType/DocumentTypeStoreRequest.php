@@ -27,7 +27,7 @@ class DocumentTypeStoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.document_types.store'];
+        return ['person_types.document_types.store'];
     }
 
     public function rules(): array

@@ -25,7 +25,7 @@ class RoleFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['authorization.roles.find'];
+        return ['authorization.roles.find', 'employees.find'];
     }
 
     public function rules(): array

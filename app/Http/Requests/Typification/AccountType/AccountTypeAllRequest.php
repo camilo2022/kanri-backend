@@ -27,7 +27,7 @@ class AccountTypeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['account_types.all', 'banks.settings'];
+        return ['account_types.all', 'banks.settings', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update'];
     }
 
     public function rules(): array

@@ -35,7 +35,7 @@ class SupplierStoreRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supplier_types.suppliers.store'];
+        return ['supplier_types.suppliers.store'];
     }
 
     public function rules(): array

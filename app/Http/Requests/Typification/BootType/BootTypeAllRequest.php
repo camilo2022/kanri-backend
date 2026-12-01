@@ -27,7 +27,7 @@ class BootTypeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['boot_types.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings'];
+        return ['boot_types.all', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'rules.store', 'rules.update', 'management.collections.save', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array

@@ -25,7 +25,7 @@ class DocumentTypeSettingsRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.person_types.document_types.settings'];
+        return ['person_types.document_types.settings'];
     }
 
     public function rules()

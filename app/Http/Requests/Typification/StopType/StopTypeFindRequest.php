@@ -26,7 +26,7 @@ class StopTypeFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['stop_types.find'];
+        return ['stop_types.find', 'stop_types.stops.all'];
     }
 
     public function rules(): array

@@ -34,7 +34,7 @@ class SupplyUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['typification.supply_types.supplies.update'];
+        return ['supply_types.supplies.update'];
     }
 
     public function rules(): array

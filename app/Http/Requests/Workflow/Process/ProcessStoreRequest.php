@@ -49,6 +49,7 @@ class ProcessStoreRequest extends FormRequest
             'settings.productivity_measurement' => ['required_if:settings.in_production_order,true'],
             'settings.any_workstation' => ['nullable', 'boolean'],
             'settings.reprocesses' => ['nullable', 'boolean'],
+            'settings.holding' => ['nullable', 'boolean'],
         ];
     }
 
@@ -76,6 +77,7 @@ class ProcessStoreRequest extends FormRequest
             'settings.productivity_measurement' => 'Medición de la productividad',
             'settings.any_workstation' => 'Cualquier puesto trabaja la referencia',
             'settings.reprocesses' => 'Permite reprocesos',
+            'settings.holding' => 'Proceso de resguardo',
         ];
     }
 

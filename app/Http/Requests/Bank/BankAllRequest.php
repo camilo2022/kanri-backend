@@ -27,7 +27,7 @@ class BankAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['banks.all'];
+        return ['banks.all', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update'];
     }
 
     public function rules(): array
