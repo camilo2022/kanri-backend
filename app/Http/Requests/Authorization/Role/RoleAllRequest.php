@@ -27,7 +27,7 @@ class RoleAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['authorization.roles.all', 'navegation.modules.submodules.store', 'navegation.modules.submodules.update', 'users.authorization.assign', 'users.authorization.remove', 'authorization.permissions.store', 'authorization.permissions.update', 'organizational_structure.areas.positions.authorization.assign', 'organizational_structure.areas.positions.authorization.remove'];
+        return ['authorization.roles.all', 'navegation.modules.submodules.store', 'navegation.modules.submodules.update', 'users.authorization.assign', 'users.authorization.remove', 'authorization.permissions.store', 'authorization.permissions.update', 'organizational_structure.areas.positions.authorization.assign', 'organizational_structure.areas.positions.authorization.remove', 'notification_types.update'];
     }
 
     public function rules(): array

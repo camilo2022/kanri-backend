@@ -124,7 +124,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  *         type="object",
  *         @OA\Property(property="movement", ref="#/components/schemas/Movement"),
  *         @OA\Property(property="statuses", type="array", description="Estados posibles de un traslado.", @OA\Items(type="string"), example={"Pendiente", "Aprobado", "Rechazado", "Cancelado"}),
- *         @OA\Property(property="holding_processes", type="array", description="Procesos de resguardo (DISEÑO, EXTRAVIADO): reciben unidades de cualquier proceso de la cadena del lote.", @OA\Items(ref="#/components/schemas/Process"))
+ *         @OA\Property(property="holding_processes", type="array", description="Procesos de resguardo (DISEÑO, EXTRAVIADO): reciben unidades de cualquier proceso de la cadena del lote.", @OA\Items(ref="#/components/schemas/Process")),
+ *         @OA\Property(property="free_processes", type="array", description="Solo si el movimiento es de un proceso de resguardo: los procesos a los que se pueden devolver sus unidades (todos los de la cadena, menos el primero y los resguardos). Vacío en los demás procesos.", @OA\Items(ref="#/components/schemas/Process"))
  *     ),
  *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
  *     @OA\Property(property="error", type="boolean", example=false)
@@ -199,7 +200,7 @@ class MovementController extends Controller
      *     path="/movements/all",
      *     tags={"Movements"},
      *     summary="Listar los movimientos",
-     *     description="Cada movimiento trae su proceso, la curva del lote (con orden, ficha, colección y producto) y sus traslados de entrada y salida con cantidades. Sin `per_page` devuelve todo (respuesta pesada).",
+     *     description="Cada movimiento trae su proceso, la curva del lote (con orden, ficha, colección y producto) y sus traslados de entrada y salida con cantidades. Solo salen los movimientos de los procesos que el usuario tiene asignados. Sin `per_page` devuelve todo (respuesta pesada).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/Search"),
@@ -215,7 +216,7 @@ class MovementController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
-     *     @OA\Parameter(name="process_id", in="query", required=false, description="Solo los movimientos de este proceso (p. ej. un proceso de resguardo).", @OA\Schema(type="integer", example=27960)),
+     *     @OA\Parameter(name="process_id", in="query", required=false, description="Solo los movimientos de este proceso (p. ej. un proceso de resguardo). Debe ser uno de los procesos asignados al usuario: la lista siempre se limita a los movimientos de sus procesos.", @OA\Schema(type="integer", example=927)),
      *     @OA\Parameter(name="production_order_detail_id", in="query", required=false, description="Solo los movimientos de este detalle de orden (curva y destino de un lote): los procesos por donde ha pasado.", @OA\Schema(type="integer", example=78324)),
      *     @OA\Parameter(
      *         name="with_trashed",
@@ -252,8 +253,10 @@ class MovementController extends Controller
                 ->when($request->boolean('with_stock'), function ($query) {
                     return $query->withStock();
                 })
+                ->where('model_type', Process::class)
+                ->whereIn('model_id', $request->user()->processes()->pluck('subitems.id'))
                 ->when($request->filled('process_id'), function ($query) use ($request) {
-                    return $query->where('model_type', Process::class)->where('model_id', $request->integer('process_id'));
+                    return $query->where('model_id', $request->integer('process_id'));
                 })
                 ->when($request->filled('production_order_detail_id'), function ($query) use ($request) {
                     return $query->where('production_order_detail_id', $request->integer('production_order_detail_id'));
@@ -288,7 +291,7 @@ class MovementController extends Controller
      *     path="/movements/find/{id}",
      *     tags={"Movements"},
      *     summary="Obtener un movimiento con sus traslados",
-     *     description="Para la pantalla de resumen y traslado de unidades: traslados de entrada y salida (con cantidades, redistribuciones y quién los creó o modificó), el proceso con sus procesos anterior y siguiente, y la curva del lote con las tallas de la marca.",
+     *     description="Para la pantalla de resumen y traslado de unidades: traslados de entrada y salida (con cantidades, redistribuciones y quién los creó o modificó), el proceso con sus procesos anterior y siguiente, y la curva del lote con las tallas de la marca. Solo se abre si el proceso del movimiento es uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
@@ -333,7 +336,7 @@ class MovementController extends Controller
      *     path="/movements/save",
      *     tags={"Movements"},
      *     summary="Trasladar unidades a otro proceso (o editar un traslado)",
-     *     description="Sin `movement_detail_id`: crea un traslado **Pendiente** desde el movimiento de origen (curva + proceso) hacia el de destino, que se crea en estado Ingreso si no existe. El destino puede ser la misma curva u otro lote. Con `movement_detail_id`: edita la observación y las cantidades de ese traslado (si una talla baja, se reducen sus redistribuciones). El movimiento de origen debe existir: hoy el primero de cada lote no lo crea este código (vendrá de la medición de productividad).",
+     *     description="Sin `movement_detail_id`: crea un traslado **Pendiente** desde el movimiento de origen (curva + proceso) hacia el de destino, que se crea en estado Ingreso si no existe. El destino puede ser la misma curva u otro lote. Con `movement_detail_id`: edita la observación y las cantidades de ese traslado (si una talla baja, se reducen sus redistribuciones). El movimiento de origen debe existir: hoy el primero de cada lote no lo crea este código (vendrá de la medición de productividad). El proceso del movimiento de origen debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
@@ -535,7 +538,7 @@ class MovementController extends Controller
      *     path="/movements/approve",
      *     tags={"Movements"},
      *     summary="Aprobar un traslado (proceso que recibe)",
-     *     description="Marca el traslado como Aprobado y guarda las cantidades realmente recibidas. Si se recibe menos de lo enviado en una talla, se reducen las redistribuciones de esa talla. El traslado debe estar Pendiente. Al cambiar el estado se recalculan el estado del movimiento de origen y el saldo por talla del lote.",
+     *     description="Marca el traslado como Aprobado y guarda las cantidades realmente recibidas. Si se recibe menos de lo enviado en una talla, se reducen las redistribuciones de esa talla. El traslado debe estar Pendiente. Al cambiar el estado se recalculan el estado del movimiento de origen y el saldo por talla del lote. El proceso del movimiento debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
@@ -684,7 +687,7 @@ class MovementController extends Controller
      *     path="/movements/decline",
      *     tags={"Movements"},
      *     summary="Rechazar un traslado (proceso que recibe)",
-     *     description="Marca el traslado como Rechazado con una observación. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente.",
+     *     description="Marca el traslado como Rechazado con una observación. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
@@ -772,7 +775,7 @@ class MovementController extends Controller
      *     path="/movements/cancel",
      *     tags={"Movements"},
      *     summary="Cancelar un traslado (proceso que envía)",
-     *     description="Marca el traslado como Cancelado con una observación, antes de que el destino lo reciba. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente.",
+     *     description="Marca el traslado como Cancelado con una observación, antes de que el destino lo reciba. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(

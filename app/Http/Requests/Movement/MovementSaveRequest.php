@@ -94,6 +94,12 @@ class MovementSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            $movement_origin = Movement::find($this->input('movement_origin_id'));
+
+            if ($movement_origin && ! $this->user()->processes()->whereKey($movement_origin->model_id)->exists()) {
+                $validator->errors()->add('movement_origin_id', 'No tienes asignado el proceso de este movimiento.');
+            }
+
 
             $origin_id = $this->input('origin.process.model_id');
             $destination_id = $this->input('destination.process.model_id');
@@ -121,7 +127,7 @@ class MovementSaveRequest extends FormRequest
                         ->exists();
 
                     // Un proceso de resguardo (DISEÑO, EXTRAVIADO) recibe unidades de cualquier proceso de la cadena y las devuelve a
-                    // cualquiera donde el lote ya tenga movimiento (menos al primero), pero no hay traslados entre resguardos
+                    // cualquiera (menos al primero), aunque el lote no haya pasado por él, pero no hay traslados entre resguardos
                     $origin_is_holding = Process::holding()->whereKey($origin_id)->exists();
                     $destination_is_holding = Process::holding()->whereKey($destination_id)->exists();
                     $to_holding = $destination_is_holding && ! $origin_is_holding;
@@ -129,8 +135,6 @@ class MovementSaveRequest extends FormRequest
 
                     if ($from_holding && Process::find($destination_id)?->isFirst()) {
                         $validator->errors()->add('destination.process.model_id', 'El primer proceso solo recibe ingresos de Productividad.');
-                    } elseif ($from_holding && Movement::where('production_order_detail_id', (int) $this->input('destination.production_order_detail_id'))->where('model_type', Process::class)->where('model_id', $destination_id)->doesntExist()) {
-                        $validator->errors()->add('destination.process.model_id', 'El lote aún no ha pasado por ese proceso.');
                     }
 
                     if (! $is_related_process && ! $to_holding && ! $from_holding) {

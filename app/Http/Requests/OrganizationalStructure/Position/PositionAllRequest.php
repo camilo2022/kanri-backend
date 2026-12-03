@@ -28,7 +28,7 @@ class PositionAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['organizational_structure.areas.positions.all', 'employees.store', 'employees.update'];
+        return ['organizational_structure.areas.positions.all', 'employees.store', 'employees.update', 'notification_types.update'];
     }
 
     public function rules(): array

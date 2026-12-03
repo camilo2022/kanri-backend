@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Models\Area;
 use App\Models\BackType;
 use App\Models\BootType;
 use App\Models\Category;
@@ -12,7 +13,10 @@ use App\Models\GarmentType;
 use App\Models\Group;
 use App\Models\Operation;
 use App\Models\Piece;
+use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Process;
+use App\Models\Role;
 use App\Models\Size;
 use App\Models\Subcategory;
 use App\Models\Subgroup;
@@ -22,6 +26,7 @@ use App\Models\SupplierType;
 use App\Models\Supply;
 use App\Models\SupplyType;
 use App\Models\Trademark;
+use App\Models\User;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
@@ -194,6 +199,49 @@ trait ModelTypes
                 'option' => 'name',
                 'field' => 'supplier_id',
                 'param' => SupplierType::class,
+            ],
+        ];
+    }
+
+    /**
+     * Modelos que se pueden elegir como destinatarios de una notificación. `url` es el listado que consulta el frontend
+     * `group` indica que la lista trae, dentro de cada elemento, la relación con los registros que se eligen (los
+     * permisos viven dentro de cada rol y los cargos dentro de cada área). `children` son los modelos que se eligen
+     * dentro de cada proceso (subprocesos y operaciones, que van en la misma fila) y `hidden` los que no se listan solos.
+     */
+    public function getModelTypesFromNotifications()
+    {
+        return [
+            'permission' => [
+                'label' => 'ROLES',
+                'model' => Permission::class,
+                'url' => '/authorization/roles/all',
+                'value' => 'id',
+                'option' => 'title',
+                'group' => 'permissions',
+            ],
+            'user' => [
+                'label' => 'USUARIOS',
+                'model' => User::class,
+                'url' => '/users/all',
+                'value' => 'id',
+                'option' => ['employee.person.names', 'employee.person.last_names'],
+            ],
+            'process' => [
+                'label' => 'PROCESOS',
+                'model' => Process::class,
+                'url' => '/workflow/processes/all',
+                'value' => 'id',
+                'option' => 'name',
+                'children' => ['subprocess' => 'subprocesses', 'operation' => 'operations'],
+            ],
+            'subprocess' => [
+                'model' => Subprocess::class,
+                'hidden' => true,
+            ],
+            'operation' => [
+                'model' => Operation::class,
+                'hidden' => true,
             ],
         ];
     }

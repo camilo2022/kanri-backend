@@ -23,6 +23,7 @@ class ModulesAndSubmodulesSeeder extends Seeder
                     ['name' => 'Empleados', 'url' => '/employees', 'icon' => 'FaHospitalUser', 'permission' => 'employees.all'],
                     ['name' => 'Roles', 'url' => '/roles', 'icon' => 'FaShieldAlt', 'permission' => 'authorization.roles.all'],
                     ['name' => 'Permisos', 'url' => '/permissions', 'icon' => 'FaUserLock', 'permission' => 'authorization.permissions.all'],
+                    ['name' => 'Tipos de Notificaciones', 'url' => '/notification_types', 'icon' => 'FaBell', 'permission' => 'notification_types.all'],
                 ],
             ],
             [
@@ -67,10 +68,10 @@ class ModulesAndSubmodulesSeeder extends Seeder
                 ],
             ],
             [
-                'module' => ['name' => 'Gestión', 'icon' => 'FaCogs'],
+                'module' => ['name' => 'Gestión', 'icon' => 'FaTasks'],
                 'submodules' => [
-                    ['name' => 'G. de Colecciones', 'url' => '/management/collections', 'icon' => 'FaFolder', 'permission' => 'navegation.modules.store'],
                     ['name' => 'Productos', 'url' => '/products', 'icon' => 'FaBoxes', 'permission' => 'products.all'],
+                    ['name' => 'G. de Colecciones', 'url' => '/management/collections', 'icon' => 'FaFolder', 'permission' => 'navegation.modules.store'],
                     ['name' => 'G. de Producción', 'url' => '/management/production', 'icon' => 'FaCubes', 'permission' => 'technical_sheets.production_orders.all'],
                     ['name' => 'C. de Producción', 'url' => '/production_schedule', 'icon' => 'FaCalendarAlt', 'permission' => 'technical_sheets.production_orders.find'],
                 ],

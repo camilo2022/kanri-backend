@@ -48,6 +48,12 @@ class MovementCancelRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            $movement = MovementDetail::with('movement')->find($this->input('movement_detail_id'))?->movement;
+
+            if ($movement && ! $this->user()->processes()->whereKey($movement->model_id)->exists()) {
+                $validator->errors()->add('movement_detail_id', 'No tienes asignado el proceso de este movimiento.');
+            }
+
             // Cancelar no crea ni mueve unidades: el traslado ya se validó al guardarse, solo debe seguir pendiente
             $movement_detail = MovementDetail::find($this->input('movement_detail_id'));
 
