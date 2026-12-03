@@ -29,6 +29,8 @@ use App\Http\Controllers\ManagementCollectionController;
 use App\Http\Controllers\ManagementProductionController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\MovementController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\NotificationTypeController;
 use App\Http\Controllers\OperationController;
 use App\Http\Controllers\PensionFundController;
 use App\Http\Controllers\PermissionController;
@@ -84,6 +86,7 @@ use App\Models\Group;
 use App\Models\HealthEntity;
 use App\Models\Module;
 use App\Models\Movement;
+use App\Models\NotificationType;
 use App\Models\Operation;
 use App\Models\PensionFund;
 use App\Models\Permission;
@@ -359,6 +362,23 @@ Route::prefix('/navegation')->group(function () {
             });
             Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Submodule::class)->middleware(['auth:sanctum']);
         });
+    });
+});
+
+Route::prefix('/notification_types')->group(function () {
+    Route::controller(NotificationTypeController::class)->group(function () {
+        Route::get('/all', 'all')->middleware(['auth:sanctum']);
+        Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+    });
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', NotificationType::class)->middleware(['auth:sanctum']);
+});
+
+Route::prefix('/notifications')->group(function () {
+    Route::controller(NotificationController::class)->group(function () {
+        Route::get('/all', 'all')->middleware(['auth:sanctum']);
+        Route::put('/update_all', 'update_all')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
     });
 });
 

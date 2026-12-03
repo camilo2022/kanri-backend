@@ -16,6 +16,7 @@ use App\Http\Resources\Report\DataCollection;
 use App\Http\Resources\Report\ReportCollection;
 use App\Http\Resources\Report\ReportResource;
 use App\Models\Report;
+use App\Services\InventoryReportService;
 use App\Services\ProductivityReportService;
 use App\Services\TraceabilityReportService;
 use App\Traits\ApiMessage;
@@ -321,6 +322,7 @@ class ReportController extends Controller
         $service = match ($report->settings->source) {
             'traceability' => app(TraceabilityReportService::class),
             'productivity' => app(ProductivityReportService::class),
+            'inventory' => app(InventoryReportService::class),
         };
 
         $configured_fields = collect($report->settings->fields ?? [])

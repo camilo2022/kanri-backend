@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Movement;
 
+use App\Models\Movement;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -40,6 +41,17 @@ class MovementFindRequest extends FormRequest
         return [
             'id' => 'Identificador del movimiento',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            $movement = Movement::find($this->route('id'));
+
+            if ($movement && ! $this->user()->processes()->whereKey($movement->model_id)->exists()) {
+                $validator->errors()->add('id', 'No tienes asignado el proceso de este movimiento.');
+            }
+        });
     }
 
     protected function prepareForValidation()

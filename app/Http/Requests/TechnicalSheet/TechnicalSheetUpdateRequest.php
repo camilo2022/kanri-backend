@@ -57,19 +57,19 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'status' => ['sometimes', 'required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
             'code' => ['sometimes', 'required', 'string', 'max:11', 'unique:technical_sheets,code,'.$this->input('id').',id'],
             'product_id' => ['sometimes', 'required', 'exists:products,id', 'unique:technical_sheets,product_id,'.$this->route('id').',id'],
-            'collection_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID],
-            'garment_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID],
-            'subgroup_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID],
-            'wash_tone_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID],
-            'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
-            'waistband_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID],
+            'collection_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
+            'garment_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
+            'subgroup_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
+            'wash_tone_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
+            'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
+            'waistband_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
             'measure_of_waistband' => ['sometimes', 'required', 'numeric', 'min:1'],
-            'boot_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID],
-            'yoke_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID],
-            'back_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID],
+            'boot_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
+            'yoke_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
+            'back_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
             'pattern_maker_id' => ['sometimes', 'required', 'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['sometimes', 'required', 'boolean'],
-            'number_of_buttons' => ['sometimes', 'required', 'numeric', 'min:1'],
+            'number_of_buttons' => ['sometimes', 'required', 'integer', 'min:1'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'description' => ['nullable', 'string', 'max:1000'],
             'photo_d' => ['sometimes', 'required', 'array'],
@@ -78,6 +78,9 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'photo_t.file' => ['sometimes', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'technical_sheet_details' => ['sometimes', 'required', 'array'],
             'technical_sheet_details.*' => ['sometimes', 'array'],
+            'technical_sheet_details.*.model_type' => ['required'],
+            'technical_sheet_details.*.model_id' => ['required'],
+            'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
             'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet_details.*.settings' => ['sometimes', 'array'],
             'technical_sheet_details.*.settings.dinamic' => ['sometimes', 'array'],
@@ -93,7 +96,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'date.before_or_equal' => 'No puede ser posterior a '.now()->format('Y-d-m').'.',
+            'date.before_or_equal' => 'No puede ser posterior a '.now()->format('Y-m-d').'.',
             'photo.max' => 'Se permite máximo :max KB.',
         ];
     }
@@ -186,13 +189,13 @@ class TechnicalSheetUpdateRequest extends FormRequest
             if ($this->has('technical_sheet_details') && $this->is('api/technical_sheets/update/*')) {
                 foreach (app(ProductivityDetailService::class)->sheetRemovals((int) $this->route('id'), $this->input('technical_sheet_details', [])) as $model) {
                     if ($statuses->get($model::class.':'.$model->id) === TechnicalSheetDetail::APPROVED) {
-                        $validator->errors()->add('technical_sheet_details', "No se puede quitar {$model->name} de la ficha: está Aprobado.");
+                        $validator->errors()->add("technical_sheet_details.{$model->id}", "No se puede quitar {$model->name} de la ficha: está Aprobado.");
 
                         continue;
                     }
 
                     if ($error = app(ProductivityDetailService::class)->sheetRemovalError($model, (int) $this->route('id'))) {
-                        $validator->errors()->add('technical_sheet_details', $error);
+                        $validator->errors()->add("technical_sheet_details.{$model->id}", $error);
 
                         continue;
                     }
@@ -211,11 +214,17 @@ class TechnicalSheetUpdateRequest extends FormRequest
                 }
 
                 $model = $type::with($type === Subprocess::class ? 'process' : 'subprocess')->find($detail['model_id'] ?? null);
+
+                // Lo automático (fuera de la ficha por configuración) siempre se asocia, aunque el proceso ya esté Aprobado
+                if (! ($model?->settings->in_technical_sheet ?? false)) {
+                    continue;
+                }
+
                 $parent = collect($type === Subprocess::class ? $model?->process : $model?->subprocess)
                     ->first(fn ($parent) => $statuses->get($parent::class.':'.$parent->id) === TechnicalSheetDetail::APPROVED);
 
                 if ($parent) {
-                    $validator->errors()->add("technical_sheet_details.$id", "No se puede agregar {$model->name}: {$parent->name} está Aprobado.");
+                    $validator->errors()->add("technical_sheet_details.{$model->id}", "No se puede agregar {$model->name}: {$parent->name} está Aprobado.");
                 }
             }
 
@@ -273,7 +282,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
                     ->isNotEmpty();
 
                 if (! $has_supplies) {
-                    $validator->errors()->add("supply.$supply_type->id", 'Debe seleccionar una supplye');
+                    $validator->errors()->add("supply.$supply_type->id", "Debe seleccionar un insumo de tipo {$supply_type->name}.");
                 }
             }
 
@@ -282,9 +291,13 @@ class TechnicalSheetUpdateRequest extends FormRequest
             foreach ($this->input('supplies', []) as $key => $supply_id) {
                 $supply = Supply::with('supply_type')->find($supply_id);
 
-                if (in_array($supply?->supply_type->first()?->id, $supply_type_ids)) {
-                    $validator->errors()->add("supplies.$key", 'La supplye pertenece a un tipo de insumo ya registrado.');
+                $supply_type_id = $supply?->supply_type->first()?->id;
+
+                if ($supply_type_id && in_array($supply_type_id, $supply_type_ids)) {
+                    $validator->errors()->add("supplies.$key", 'Solo se permite un insumo por tipo de insumo.');
                 }
+
+                $supply_type_ids[] = $supply_type_id;
             }
 
             foreach ($this->input('technical_sheet_details', []) as $detail) {
@@ -439,7 +452,6 @@ class TechnicalSheetUpdateRequest extends FormRequest
                     }
 
                     $rules = [];
-                    $uniqueFields = [];
 
                     foreach ($body as $column) {
 
@@ -462,8 +474,6 @@ class TechnicalSheetUpdateRequest extends FormRequest
                                 $rule = $this->resolveRule($rule);
 
                                 if (is_string($rule) && str_starts_with($rule, 'unique')) {
-                                    $uniqueFields[] = $field;
-
                                     continue;
                                 }
 
@@ -500,32 +510,6 @@ class TechnicalSheetUpdateRequest extends FormRequest
                                 $validator->errors()->add(
                                     "technical_sheet_details.$id.settings.static.values.$field",
                                     $message
-                                );
-                            }
-                        }
-                    }
-
-                    foreach ($uniqueFields as $field) {
-                        if (! array_key_exists($field, $row)) {
-                            continue;
-                        }
-
-                        $duplicates = collect($values)
-                            ->pluck($field)
-                            ->filter(fn ($value) => $value !== null)
-                            ->duplicates();
-
-                        if ($duplicates->contains($row[$field])) {
-                            if (isset($row['id'])) {
-                                $id_row = $row['id'];
-                                $validator->errors()->add(
-                                    "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                    'El valor ya existe dentro de esta tabla.'
-                                );
-                            } else {
-                                $validator->errors()->add(
-                                    "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                    'El valor ya existe dentro de esta tabla.'
                                 );
                             }
                         }

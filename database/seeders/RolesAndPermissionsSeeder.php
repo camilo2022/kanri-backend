@@ -579,6 +579,7 @@ class RolesAndPermissionsSeeder extends Seeder
                     ['name' => 'reports.view.process_table_static', 'title' => 'Visualizar reportes de procesos en su tabla estatica', 'description' => 'Permite visualizar reporte de los procesos en su tabla estatica'],
                     ['name' => 'reports.view.traceability', 'title' => 'Visualizar reporte de trazabilidad', 'description' => 'Permite visualizar el reporte de trazabilidad'],
                     ['name' => 'reports.view.productivity', 'title' => 'Visualizar reporte de productividad', 'description' => 'Permite visualizar el reporte de productividad'],
+                    ['name' => 'reports.view.inventory', 'title' => 'Visualizar reporte de inventario', 'description' => 'Permite visualizar el reporte de inventario por proceso'],
                 ],
             ],
             [
@@ -637,6 +638,15 @@ class RolesAndPermissionsSeeder extends Seeder
                     ['name' => 'rules.delete', 'title' => 'Eliminar reglas', 'description' => 'Permite eliminar reglas'],
                     ['name' => 'rules.restore', 'title' => 'Restaurar reglas', 'description' => 'Permite restaurar reglas'],
                     ['name' => 'rules.setting', 'title' => 'Configurar reglas', 'description' => 'Permite configurar reglas'],
+                ],
+            ],
+            [
+                'role' => ['name' => 'notification_types', 'title' => 'Tipos de notificación', 'description' => 'Configuración de los tipos de notificación.'],
+                'permissions' => [
+                    ['name' => 'notification_types.all', 'title' => 'Listar tipos de notificación', 'description' => 'Permite listar tipos de notificación.'],
+                    ['name' => 'notification_types.audit', 'title' => 'Ver historial de cambios de tipos de notificación', 'description' => 'Permite ver el historial de cambios de tipos de notificación.'],
+                    ['name' => 'notification_types.find', 'title' => 'Consultar tipo de notificación', 'description' => 'Permite consultar un tipo de notificación.'],
+                    ['name' => 'notification_types.update', 'title' => 'Actualizar tipo de notificación', 'description' => 'Permite configurar el icono, el color, los permisos y el proceso de un tipo de notificación.'],
                 ],
             ],
         ];

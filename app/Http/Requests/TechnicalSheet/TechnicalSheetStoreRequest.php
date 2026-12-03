@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\Subgroup;
 use App\Models\Supply;
 use App\Models\SupplyType;
+use App\Models\TechnicalSheetDetail;
 use App\Models\Typology;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
@@ -62,7 +63,7 @@ class TechnicalSheetStoreRequest extends FormRequest
             'back_type_id' => ['required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
             'pattern_maker_id' => ['required',  'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['required', 'boolean'],
-            'number_of_buttons' => ['required', 'numeric', 'min:1'],
+            'number_of_buttons' => ['required', 'integer', 'min:1'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'description' => ['nullable', 'string', 'max:1000'],
             'photo_d' => ['required', 'array'],
@@ -71,6 +72,9 @@ class TechnicalSheetStoreRequest extends FormRequest
             'photo_t.file' => ['required', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'technical_sheet_details' => ['nullable', 'array'],
             'technical_sheet_details.*' => ['nullable', 'array'],
+            'technical_sheet_details.*.model_type' => ['required'],
+            'technical_sheet_details.*.model_id' => ['required'],
+            'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
             'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet_details.*.settings' => ['nullable', 'array'],
             'technical_sheet_details.*.settings.dinamic' => ['nullable', 'array'],
@@ -86,7 +90,7 @@ class TechnicalSheetStoreRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'date.before_or_equal' => 'No puede ser posterior a '.now()->format('Y-d-m').'.',
+            'date.before_or_equal' => 'No puede ser posterior a '.now()->format('Y-m-d').'.',
             'photo.max' => 'Se permite máximo :max KB.',
         ];
     }
@@ -209,7 +213,7 @@ class TechnicalSheetStoreRequest extends FormRequest
                     ->isNotEmpty();
 
                 if (! $has_supplies) {
-                    $validator->errors()->add("supply.$supply_type->id", 'Debe seleccionar una supplye');
+                    $validator->errors()->add("supply.$supply_type->id", "Debe seleccionar un insumo de tipo {$supply_type->name}.");
                 }
             }
 
@@ -218,9 +222,13 @@ class TechnicalSheetStoreRequest extends FormRequest
             foreach ($this->input('supplies', []) as $key => $supply_id) {
                 $supply = Supply::with('supply_type')->find($supply_id);
 
-                if (in_array($supply?->supply_type->first()?->id, $supply_type_ids)) {
-                    $validator->errors()->add("supplies.$key", 'La supplye pertenece a un tipo de insumo ya registrado.');
+                $supply_type_id = $supply?->supply_type->first()?->id;
+
+                if ($supply_type_id && in_array($supply_type_id, $supply_type_ids)) {
+                    $validator->errors()->add("supplies.$key", 'Solo se permite un insumo por tipo de insumo.');
                 }
+
+                $supply_type_ids[] = $supply_type_id;
             }
 
             foreach ($this->input('technical_sheet_details', []) as $detail) {
@@ -373,7 +381,6 @@ class TechnicalSheetStoreRequest extends FormRequest
                     }
 
                     $rules = [];
-                    $uniqueFields = [];
 
                     foreach ($body as $column) {
 
@@ -389,8 +396,6 @@ class TechnicalSheetStoreRequest extends FormRequest
                             foreach ($cell['rules'] ?? [] as $rule) {
                                 $rule = $this->resolveRule($rule);
                                 if (is_string($rule) && str_starts_with($rule, 'unique')) {
-                                    $uniqueFields[] = $field;
-
                                     continue;
                                 }
                                 $fieldRules[] = $rule;
@@ -425,33 +430,6 @@ class TechnicalSheetStoreRequest extends FormRequest
                                 $validator->errors()->add(
                                     "technical_sheet_details.$id.settings.static.values.$field",
                                     $message
-                                );
-                            }
-                        }
-                    }
-
-                    foreach ($uniqueFields as $field) {
-
-                        if (! array_key_exists($field, $row)) {
-                            continue;
-                        }
-
-                        $duplicates = collect($values)
-                            ->pluck($field)
-                            ->filter(fn ($value) => $value !== null)
-                            ->duplicates();
-
-                        if ($duplicates->contains($row[$field])) {
-                            if (isset($row['id'])) {
-                                $id_row = $row['id'];
-                                $validator->errors()->add(
-                                    "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                    'El valor ya existe dentro de esta tabla.'
-                                );
-                            } else {
-                                $validator->errors()->add(
-                                    "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                    'El valor ya existe dentro de esta tabla.'
                                 );
                             }
                         }

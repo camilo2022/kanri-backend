@@ -42,7 +42,7 @@ use Illuminate\Support\Str;
  *     @OA\Property(property="wash_tone_id", type="integer", example=1504),
  *     @OA\Property(property="color_id", type="integer", example=1605),
  *     @OA\Property(property="waistband_type_id", type="integer", example=1706),
- *     @OA\Property(property="measure_of_waistband", type="integer", example=34),
+ *     @OA\Property(property="measure_of_waistband", type="number", format="float", description="Medida de la pretina, admite hasta 2 decimales.", example=34.5),
  *     @OA\Property(property="boot_type_id", type="integer", example=1807),
  *     @OA\Property(property="yoke_type_id", type="integer", example=1908),
  *     @OA\Property(property="back_type_id", type="integer", example=2009),
@@ -162,7 +162,7 @@ use Illuminate\Support\Str;
  * @OA\Schema(
  *     schema="TechnicalSheetUpdateRequest",
  *     type="object",
- *     description="Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan, los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
+ *     description="Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan (cada uno exige `model_type`, `model_id` y `status`; si no se envía `settings` se conservan los guardados y si se envía, aunque vacío, se reemplazan), los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado", "Cancelado"}, example="En revision")
  * )
  */
@@ -298,7 +298,7 @@ class TechnicalSheetController extends Controller
             $technical_sheet->wash_tone_id = $request->integer('wash_tone_id');
             $technical_sheet->color_id = $request->integer('color_id');
             $technical_sheet->waistband_type_id = $request->integer('waistband_type_id');
-            $technical_sheet->measure_of_waistband = $request->integer('measure_of_waistband');
+            $technical_sheet->measure_of_waistband = $request->float('measure_of_waistband');
             $technical_sheet->boot_type_id = $request->integer('boot_type_id');
             $technical_sheet->yoke_type_id = $request->integer('yoke_type_id');
             $technical_sheet->back_type_id = $request->integer('back_type_id');
@@ -406,10 +406,14 @@ class TechnicalSheetController extends Controller
                 }
             }
 
-            foreach (['product_id', 'collection_id', 'garment_type_id', 'subgroup_id', 'wash_tone_id', 'color_id', 'waistband_type_id', 'measure_of_waistband', 'boot_type_id', 'yoke_type_id', 'back_type_id', 'physical_sample', 'number_of_buttons', 'pattern_maker_id'] as $field) {
+            foreach (['product_id', 'collection_id', 'garment_type_id', 'subgroup_id', 'wash_tone_id', 'color_id', 'waistband_type_id', 'boot_type_id', 'yoke_type_id', 'back_type_id', 'physical_sample', 'number_of_buttons', 'pattern_maker_id'] as $field) {
                 if ($request->has($field)) {
                     $technical_sheet->{$field} = $request->integer($field);
                 }
+            }
+
+            if ($request->has('measure_of_waistband')) {
+                $technical_sheet->measure_of_waistband = $request->float('measure_of_waistband');
             }
 
             $technical_sheet->save();
@@ -499,16 +503,20 @@ class TechnicalSheetController extends Controller
                 continue;
             }
 
+            // Si no llega settings se conservan los guardados; si llega (aunque vacío) se reemplazan
+            $values = ['status' => $technical_sheet_detail['status']];
+
+            if (array_key_exists('settings', $technical_sheet_detail) || ! $stored) {
+                $values['settings'] = $technical_sheet_detail['settings'] ?? (object) [];
+            }
+
             $detail = TechnicalSheetDetail::updateOrCreate(
                 [
                     'technical_sheet_id' => $technical_sheet_id,
                     'model_type' => $technical_sheet_detail['model_type'],
                     'model_id' => $technical_sheet_detail['model_id'],
                 ],
-                [
-                    'status' => $technical_sheet_detail['status'],
-                    'settings' => $technical_sheet_detail['settings'] ?? (object) [],
-                ]
+                $values
             );
 
             if (isset($technical_sheet_detail['typology'])) {

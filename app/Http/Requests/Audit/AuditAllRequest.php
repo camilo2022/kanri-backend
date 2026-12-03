@@ -23,6 +23,7 @@ use App\Models\Group;
 use App\Models\HealthEntity;
 use App\Models\Module;
 use App\Models\Movement;
+use App\Models\NotificationType;
 use App\Models\Operation;
 use App\Models\PensionFund;
 use App\Models\Permission;
@@ -79,6 +80,7 @@ class AuditAllRequest extends FormRequest
         Movement::class => 'movements.audit',
         Module::class => 'navegation.modules.audit',
         Submodule::class => 'navegation.modules.submodules.audit',
+        NotificationType::class => 'notification_types.audit',
         Area::class => 'organizational_structure.areas.audit',
         Position::class => 'organizational_structure.areas.positions.audit',
         PensionFund::class => 'pension_funds.audit',

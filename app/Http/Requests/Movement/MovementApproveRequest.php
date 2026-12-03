@@ -95,6 +95,12 @@ class MovementApproveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            $movement_origin = Movement::find($this->input('movement_origin_id'));
+
+            if ($movement_origin && ! $this->user()->processes()->whereKey($movement_origin->model_id)->exists()) {
+                $validator->errors()->add('movement_origin_id', 'No tienes asignado el proceso de este movimiento.');
+            }
+
 
             $origin_id = $this->input('origin.process.model_id');
             $destination_id = $this->input('destination.process.model_id');

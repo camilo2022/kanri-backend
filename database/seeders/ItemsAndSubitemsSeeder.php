@@ -20,7 +20,9 @@ use App\Models\Gender;
 use App\Models\Group;
 use App\Models\HealthEntity;
 use App\Models\Item;
+use App\Models\NotificationType;
 use App\Models\Operation;
+use App\Models\Permission;
 use App\Models\PensionFund;
 use App\Models\PersonType;
 use App\Models\Piece;
@@ -1448,5 +1450,401 @@ class ItemsAndSubitemsSeeder extends Seeder
             'weights' => ['group' => 2, 'category' => 3, 'trademark' => 1, 'subcategory' => 4],
         ];
         $item->save();
+
+        // Tipos de notificación: lista fija; se configura icono, color, destinatarios, título y mensaje. Los registros
+        // destinatarios se guardan como relaciones en model_has_subitems; settings.recipients solo lleva el modelo y by_process
+        $item = new Item;
+        $item->id = NotificationType::ITEM_ID;
+        $item->name = 'Tipos de Notificación';
+        $item->description = 'Configuración de las notificaciones del sistema: icono, color, destinatarios por modelo, título y mensaje con variables, formatos y condiciones';
+        $item->save();
+
+        foreach ($this->notificationTypeDefinitions() as $definition) {
+            $notification_type = new NotificationType;
+            $notification_type->name = $definition['name'];
+            $notification_type->description = $definition['description'];
+            $notification_type->settings = $definition['settings'];
+            $notification_type->save();
+
+            foreach ($definition['relations'] as $model => $ids) {
+                $notification_type->related($model)->sync($ids);
+            }
+        }
+    }
+
+    /**
+     * Los 16 tipos de notificación con su configuración completa: destinatarios, icono, color, variables (pestañas →
+     * grupos → campos, con la ruta `path` de cada nivel como en T-HÜMAN), y el título y mensaje. Los textos
+     * salen de Notificaciones_Kanri.md. Cada definición devuelve `settings` (con `recipients` = modelo y by_process,
+     * sin ids) y `relations` (clase del modelo → ids de los permisos por nombre) para sincronizarlas en model_has_subitems.
+     */
+    public function notificationTypeDefinitions(): array
+    {
+        $sheet_tabs = ['technical_sheet', 'product'];
+        $order_tabs = ['production_order', 'technical_sheet', 'product'];
+        $movement_tabs = ['movement', 'production_order', 'technical_sheet', 'product', 'process', 'person'];
+
+        $definitions = [
+            [
+                'key' => NotificationType::TECHNICAL_SHEET_CREATED,
+                'name' => 'FICHA TÉCNICA CREADA',
+                'description' => 'SE CREA UNA FICHA TÉCNICA, INCLUIDAS LAS QUE NACEN DE UNA TRANSFORMACIÓN',
+                'icon' => 'FaFileMedical', 'color' => '#0D9488',
+                'recipients' => [['permissions' => ['technical_sheets.find', 'products.all'], 'by_process' => false]],
+                'tabs' => [...$sheet_tabs, 'person'], 'notice' => ['notice_origin'],
+                'title' => 'Ficha técnica creada',
+                'message' => 'Nueva ficha técnica {technical_sheet_code}, creada por {user}.',
+            ],
+            [
+                'key' => NotificationType::TECHNICAL_SHEET_APPROVED,
+                'name' => 'FICHA TÉCNICA APROBADA',
+                'description' => 'UNA FICHA TÉCNICA PASA A APROBADO',
+                'icon' => 'FaClipboardCheck', 'color' => '#16A34A',
+                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
+                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
+                'title' => 'Ficha técnica aprobada',
+                'message' => 'La ficha técnica {technical_sheet_code} fue aprobada. Cambio de {user}.',
+            ],
+            [
+                'key' => NotificationType::TECHNICAL_SHEET_CANCELLED,
+                'name' => 'FICHA TÉCNICA CANCELADA',
+                'description' => 'UNA FICHA TÉCNICA PASA A CANCELADO',
+                'icon' => 'FaBan', 'color' => '#F97316',
+                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
+                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
+                'title' => 'Ficha técnica cancelada',
+                'message' => 'La ficha técnica {technical_sheet_code} fue cancelada. Cambio de {user}.',
+            ],
+            [
+                'key' => NotificationType::TECHNICAL_SHEET_IN_REVIEW,
+                'name' => 'FICHA TÉCNICA EN REVISIÓN',
+                'description' => 'UNA FICHA TÉCNICA PASA A EN REVISIÓN',
+                'icon' => 'FaSearch', 'color' => '#3B82F6',
+                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
+                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
+                'title' => 'Ficha técnica en revisión',
+                'message' => 'La ficha técnica {technical_sheet_code} pasó a En revisión. Cambio de {user}.',
+            ],
+            [
+                'key' => NotificationType::TECHNICAL_SHEET_PENDING,
+                'name' => 'FICHA TÉCNICA PENDIENTE',
+                'description' => 'UNA FICHA TÉCNICA PASA A PENDIENTE',
+                'icon' => 'FaHourglassHalf', 'color' => '#64748B',
+                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
+                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
+                'title' => 'Ficha técnica pendiente',
+                'message' => 'La ficha técnica {technical_sheet_code} pasó a Pendiente. Cambio de {user}.',
+            ],
+            [
+                'key' => NotificationType::TECHNICAL_SHEET_PROCESSES_UPDATED,
+                'name' => 'PROCESOS DE FICHA ACTUALIZADOS',
+                'description' => 'SE ACTUALIZAN LOS PROCESOS DE UNA FICHA TÉCNICA',
+                'icon' => 'FaListUl', 'color' => '#3B82F6',
+                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
+                'tabs' => $sheet_tabs, 'notice' => ['notice_processes'],
+                'title' => 'Procesos de ficha actualizados',
+                'message' => 'Se actualizaron los procesos de la ficha {technical_sheet_code}: {notice_processes}.',
+            ],
+            [
+                'key' => NotificationType::PRODUCTION_ORDER_CREATED,
+                'name' => 'ORDEN DE PRODUCCIÓN CREADA',
+                'description' => 'SE CREA UNA NUEVA ORDEN DE PRODUCCIÓN',
+                'icon' => 'FaPlusSquare', 'color' => '#0D9488',
+                'recipients' => [['permissions' => ['technical_sheets.production_orders.all', 'technical_sheets.find'], 'by_process' => false]],
+                'tabs' => [...$order_tabs, 'person'], 'notice' => [],
+                'title' => 'Orden de producción creada',
+                'message' => 'Nueva orden de producción {production_order_consecutive}, referencia {reference}, creada por {user}.',
+            ],
+            [
+                'key' => NotificationType::PRODUCTION_ORDER_SCHEDULED,
+                'name' => 'ORDEN DE PRODUCCIÓN PROGRAMADA',
+                'description' => 'SE PONE O SE CAMBIA LA FECHA DE UN PROCESO DE UNA ORDEN',
+                'icon' => 'FaCalendarAlt', 'color' => '#7C5CD6',
+                'recipients' => [['permissions' => ['productivity.all'], 'by_process' => true]],
+                'tabs' => [...$order_tabs, 'process'], 'notice' => ['notice_date'],
+                'title' => 'Orden de producción programada',
+                'message' => 'La orden {reference} se programó en {process_name} para el {notice_date}.',
+            ],
+            [
+                'key' => NotificationType::PRODUCTION_ORDER_APPROVED,
+                'name' => 'ORDEN DE PRODUCCIÓN APROBADA',
+                'description' => 'SE APRUEBA UNA REFERENCIA O UNA ORDEN Y YA SE PUEDE PROGRAMAR',
+                'icon' => 'FaCheckCircle', 'color' => '#16A34A',
+                'recipients' => [['permissions' => ['technical_sheets.production_orders.all'], 'by_process' => false]],
+                'tabs' => $order_tabs, 'notice' => [],
+                'title' => 'Orden de producción aprobada',
+                'message' => 'La orden {reference} fue aprobada. Ya se puede programar.',
+            ],
+            [
+                'key' => NotificationType::PRODUCTIVITY_REFERENCE_FINISHED,
+                'name' => 'REFERENCIA FINALIZADA',
+                'description' => 'UN PUESTO FINALIZA EL TRABAJO EN CURSO DE UNA REFERENCIA',
+                'icon' => 'FaFlagCheckered', 'color' => '#16A34A',
+                'recipients' => [['permissions' => ['productivity.all'], 'by_process' => true]],
+                'tabs' => [...$order_tabs, 'process'], 'notice' => ['notice_next'],
+                'title' => 'Referencia finalizada',
+                'message' => 'Terminó la referencia {reference} en {process_name}.',
+            ],
+            [
+                'key' => NotificationType::MOVEMENT_SENT_ORIGIN,
+                'name' => 'UNIDADES ENVIADAS',
+                'description' => 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DE ORIGEN',
+                'icon' => 'FaPaperPlane', 'color' => '#3B82F6',
+                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
+                'tabs' => $movement_tabs, 'notice' => [],
+                'title' => 'Unidades enviadas',
+                'message' => '{user} pasó {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.',
+            ],
+            [
+                'key' => NotificationType::MOVEMENT_SENT_DESTINATION,
+                'name' => 'UNIDADES RECIBIDAS',
+                'description' => 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DESTINO',
+                'icon' => 'FaBoxOpen', 'color' => '#16A34A',
+                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
+                'tabs' => $movement_tabs, 'notice' => [],
+                'title' => 'Unidades recibidas',
+                'message' => '{movement_units} unidades de {reference} llegaron a {movement_destination_process}. Falta aprobarlas.',
+            ],
+            [
+                'key' => NotificationType::MOVEMENT_CANCELLED,
+                'name' => 'ENVÍO CANCELADO',
+                'description' => 'QUIEN HIZO UN ENVÍO LO CANCELA',
+                'icon' => 'FaTimesCircle', 'color' => '#F97316',
+                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
+                'tabs' => $movement_tabs, 'notice' => [],
+                'title' => 'Envío cancelado',
+                'message' => '{user} canceló el envío de {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.',
+            ],
+            [
+                'key' => NotificationType::MOVEMENT_APPROVED,
+                'name' => 'ENVÍO APROBADO',
+                'description' => 'EL PROCESO DESTINO APRUEBA LAS UNIDADES RECIBIDAS',
+                'icon' => 'FaThumbsUp', 'color' => '#16A34A',
+                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
+                'tabs' => $movement_tabs, 'notice' => [],
+                'title' => 'Envío aprobado',
+                'message' => '{movement_destination_process} aprobó {movement_units} unidades de {reference}. Aprobó {user}.',
+            ],
+            [
+                'key' => NotificationType::MOVEMENT_DECLINED,
+                'name' => 'ENVÍO RECHAZADO',
+                'description' => 'EL PROCESO DESTINO RECHAZA LAS UNIDADES RECIBIDAS',
+                'icon' => 'FaThumbsDown', 'color' => '#DC2626',
+                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
+                'tabs' => $movement_tabs, 'notice' => [],
+                'title' => 'Envío rechazado',
+                'message' => '{movement_destination_process} rechazó {movement_units} unidades de {reference}. Rechazó {user}.',
+            ],
+            [
+                'key' => NotificationType::REFERENCE_WITHOUT_MOVEMENT,
+                'name' => 'REFERENCIA SIN MOVIMIENTO',
+                'description' => 'UNA REFERENCIA LLEVA 7 DÍAS O MÁS SIN MOVERSE EN UN PROCESO; SE REPITE CADA DÍA',
+                'icon' => 'FaClock', 'color' => '#F97316',
+                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
+                'tabs' => [...$order_tabs, 'process'], 'notice' => ['notice_days'],
+                'title' => 'Referencia sin movimiento',
+                'message' => '{reference} lleva {notice_days} días sin moverse en {process_name}.',
+                'days' => 7,
+            ],
+        ];
+
+        $catalog = $this->notificationVariableCatalog();
+        $labels = collect($catalog)->flatMap(fn ($tab) => collect($tab['groups'])->flatMap(fn ($group) => collect($group['fields'])->mapWithKeys(fn ($field) => [$field['key'] => $field['label']])))->all();
+
+        return array_map(function ($definition) use ($catalog, $labels) {
+            $variables = array_map(fn ($tab) => $catalog[$tab], $definition['tabs']);
+
+            if ($definition['notice']) {
+                $variables[] = [
+                    'label' => 'Notificación',
+                    'path' => 'notice',
+                    'groups' => [['title' => 'Datos de la notificación', 'path' => '', 'fields' => array_map(fn ($key) => $catalog['notice']['groups'][0]['fields'][$key], $definition['notice'])]],
+                ];
+            }
+
+            $recipients = array_map(fn ($recipient) => [
+                'model_type' => Permission::class,
+                'by_process' => $recipient['by_process'],
+            ], $definition['recipients']);
+
+            $permission_names = array_merge(...array_column($definition['recipients'], 'permissions'));
+            $relations = [
+                Permission::class => Permission::whereIn('name', $permission_names)->pluck('id')->map(fn ($id) => (int) $id)->all(),
+            ];
+
+            $settings = [
+                'key' => $definition['key'],
+                'icon' => $definition['icon'],
+                'color' => $definition['color'],
+                'recipients' => $recipients,
+                'variables' => array_values($variables),
+                'title' => $definition['title'],
+                'message' => $this->notificationHtml($definition['message'], $labels),
+            ];
+
+            if (isset($definition['days'])) {
+                $settings['days'] = $definition['days'];
+            }
+
+            return [
+                'key' => $definition['key'],
+                'name' => $definition['name'],
+                'description' => $definition['description'],
+                'settings' => $settings,
+                'relations' => $relations,
+            ];
+        }, $definitions);
+    }
+
+    private function notificationHtml(string $template, array $labels): string
+    {
+        $template = str_replace('{user}', '{user_names} {user_last_names}', $template);
+
+        $html = preg_replace_callback('/\{([a-z_]+)\}/', function ($match) use ($labels) {
+            return '<span data-variable="'.$match[1].'" class="var-chip">'.$labels[$match[1]].'</span>';
+        }, $template);
+
+        return '<p>'.$html.'</p>';
+    }
+
+    private function notificationVariableCatalog(): array
+    {
+        $field = fn (string $label, string $path, string $key, string $type = 'text') => array_filter(
+            ['label' => $label, 'field' => $path, 'key' => $key, 'type' => $type === 'text' ? null : $type],
+            fn ($value) => $value !== null,
+        );
+
+        $element = fn (string $label, string $path, string $key) => $field($label, $path, $key, 'entity');
+
+        return [
+            'technical_sheet' => [
+                'label' => 'Ficha técnica',
+                'path' => 'technical_sheet',
+                'groups' => [
+                    ['title' => 'Identificación', 'path' => '', 'fields' => [
+                        $field('Código', 'code', 'technical_sheet_code'),
+                        $field('Consecutivo', 'consecutive', 'technical_sheet_consecutive'),
+                        $field('Fecha', 'date', 'technical_sheet_date', 'date'),
+                        $field('Estado', 'status', 'technical_sheet_status'),
+                        $field('Fecha de creación', 'created_at', 'technical_sheet_created_at', 'datetime'),
+                    ]],
+                    ['title' => 'Características', 'path' => '', 'fields' => [
+                        $field('Descripción', 'description', 'technical_sheet_description'),
+                        $field('Observación', 'observation', 'technical_sheet_observation'),
+                        $field('N.º de botones', 'number_of_buttons', 'technical_sheet_number_of_buttons', 'number'),
+                        $field('Medida de pretina', 'measure_of_waistband', 'technical_sheet_measure_of_waistband', 'number'),
+                    ]],
+                    ['title' => 'Clasificación', 'path' => '', 'fields' => [
+                        $element('Colección', 'collection', 'technical_sheet_collection'),
+                        $element('Subgrupo', 'subgroup', 'technical_sheet_subgroup'),
+                        $element('Tipo de prenda', 'garment_type', 'technical_sheet_garment_type'),
+                        $element('Tono de lavado', 'wash_tone', 'technical_sheet_wash_tone'),
+                        $element('Color', 'color', 'technical_sheet_color'),
+                    ]],
+                    ['title' => 'Diseño', 'path' => '', 'fields' => [
+                        $element('Tipo de pretina', 'waistband_type', 'technical_sheet_waistband_type'),
+                        $element('Tipo de bota', 'boot_type', 'technical_sheet_boot_type'),
+                        $element('Tipo de cotilla', 'yoke_type', 'technical_sheet_yoke_type'),
+                        $element('Tipo de trasero', 'back_type', 'technical_sheet_back_type'),
+                    ]],
+                ],
+            ],
+            'product' => [
+                'label' => 'Producto',
+                'path' => 'technical_sheet.product',
+                'groups' => [
+                    ['title' => 'Identificación', 'path' => '', 'fields' => [
+                        $field('Código', 'code', 'product_code'),
+                        $field('Fecha de creación', 'created_at', 'product_created_at', 'datetime'),
+                    ]],
+                    ['title' => 'Clasificación', 'path' => '', 'fields' => [
+                        $element('Marca', 'trademark', 'product_trademark'),
+                        $element('Grupo', 'trademark.group.0', 'product_group'),
+                        $element('Subcategoría', 'subcategory', 'product_subcategory'),
+                        $element('Categoría', 'subcategory.category.0', 'product_category'),
+                    ]],
+                ],
+            ],
+            'production_order' => [
+                'label' => 'Orden de producción',
+                'path' => '',
+                'groups' => [
+                    ['title' => 'Referencia', 'path' => '', 'fields' => [
+                        $field('Referencia', 'reference', 'reference'),
+                    ]],
+                    ['title' => 'Identificación', 'path' => 'production_order', 'fields' => [
+                        $field('Consecutivo', 'consecutive', 'production_order_consecutive'),
+                        $field('Lote', 'cut', 'production_order_cut'),
+                        $field('Estado', 'status', 'production_order_status'),
+                        $field('Fecha de creación', 'created_at', 'production_order_created_at', 'datetime'),
+                    ]],
+                    ['title' => 'Producción', 'path' => 'production_order', 'fields' => [
+                        $field('Lugar de producción', 'production_place', 'production_order_place'),
+                        $field('Eficiencia', 'efficiency', 'production_order_efficiency', 'number'),
+                        $field('Ancho', 'width', 'production_order_width', 'number'),
+                        $field('Observación', 'observation', 'production_order_observation'),
+                    ]],
+                    ['title' => 'Proveedor', 'path' => 'production_order', 'fields' => [
+                        $element('Proveedor', 'supplier', 'production_order_supplier'),
+                    ]],
+                ],
+            ],
+            'process' => [
+                'label' => 'Proceso',
+                'path' => '',
+                'groups' => [
+                    ['title' => 'Flujo', 'path' => '', 'fields' => [
+                        $field('Proceso', 'process.name', 'process_name'),
+                        $field('Subproceso', 'subprocess.name', 'subprocess_name'),
+                        $field('Operación', 'operation.name', 'operation_name'),
+                    ]],
+                ],
+            ],
+            'person' => [
+                'label' => 'Persona',
+                'path' => 'user',
+                'groups' => [
+                    ['title' => 'Datos del usuario', 'path' => '', 'fields' => [
+                        $field('Usuario', 'username', 'user_username'),
+                    ]],
+                    ['title' => 'Datos del empleado', 'path' => 'employee', 'fields' => [
+                        $element('Cargo', 'position', 'user_position'),
+                        $element('Área', 'position.area.0', 'user_area'),
+                        $element('Puesto de trabajo', 'workstation', 'user_workstation'),
+                    ]],
+                    ['title' => 'Datos personales', 'path' => 'employee.person', 'fields' => [
+                        $field('Nombres', 'names', 'user_names'),
+                        $field('Apellidos', 'last_names', 'user_last_names'),
+                        $field('Correo', 'email', 'user_email'),
+                    ]],
+                ],
+            ],
+            'movement' => [
+                'label' => 'Movimiento',
+                'path' => 'movement',
+                'groups' => [
+                    ['title' => 'Envío', 'path' => '', 'fields' => [
+                        $field('Unidades', 'units', 'movement_units', 'number'),
+                        $field('Proceso de origen', 'origin_process', 'movement_origin_process'),
+                        $field('Proceso destino', 'destination_process', 'movement_destination_process'),
+                        $field('Estado', 'status', 'movement_status'),
+                        $field('Observación', 'observation', 'movement_observation'),
+                    ]],
+                ],
+            ],
+            'notice' => [
+                'label' => 'Notificación',
+                'path' => 'notice',
+                'groups' => [
+                    ['title' => 'Datos de la notificación', 'path' => '', 'fields' => [
+                        'notice_origin' => $field('Ficha de origen', 'origin', 'notice_origin'),
+                        'notice_processes' => $field('Procesos actualizados', 'processes', 'notice_processes'),
+                        'notice_date' => $field('Fecha programada', 'date', 'notice_date', 'date'),
+                        'notice_next' => $field('Siguiente referencia', 'next', 'notice_next'),
+                        'notice_days' => $field('Días sin moverse', 'days', 'notice_days', 'number'),
+                    ]],
+                ],
+            ],
+        ];
     }
 }

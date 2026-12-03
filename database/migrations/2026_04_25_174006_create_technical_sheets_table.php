@@ -39,7 +39,7 @@ return new class extends Migration
             $table->foreignIdFor(WashTone::class)->comment('Tono de lavado')->constrained()->cascadeOnUpdate();
             $table->foreignIdFor(Color::class)->nullable()->comment('Color')->constrained()->cascadeOnUpdate();
             $table->foreignIdFor(WaistbandType::class)->nullable()->comment('Tipo de pretina')->constrained()->cascadeOnUpdate();
-            $table->unsignedBigInteger('measure_of_waistband')->default(0)->comment('Medida de la pretina');
+            $table->decimal('measure_of_waistband', 5, 2)->default(0)->comment('Medida de la pretina');
             $table->foreignIdFor(BootType::class)->comment('Tipo de bota')->constrained()->cascadeOnUpdate();
             $table->foreignIdFor(YokeType::class)->nullable()->comment('Tipo de cotilla')->constrained()->cascadeOnUpdate();
             $table->foreignIdFor(BackType::class)->nullable()->comment('Tipo de trasero')->constrained()->cascadeOnUpdate();

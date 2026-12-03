@@ -81,6 +81,7 @@ class TechnicalSheet extends Model implements Auditable
     protected $casts = [
         'date' => 'date',
         'physical_sample' => 'boolean',
+        'measure_of_waistband' => 'float',
     ];
 
     protected static function booted()

@@ -311,7 +311,7 @@ class TransformationController extends Controller
             $technical_sheet->wash_tone_id = $request->integer('technical_sheet.wash_tone_id');
             $technical_sheet->color_id = $request->integer('technical_sheet.color_id');
             $technical_sheet->waistband_type_id = $request->integer('technical_sheet.waistband_type_id');
-            $technical_sheet->measure_of_waistband = $request->integer('technical_sheet.measure_of_waistband');
+            $technical_sheet->measure_of_waistband = $request->float('technical_sheet.measure_of_waistband');
             $technical_sheet->boot_type_id = $request->integer('technical_sheet.boot_type_id');
             $technical_sheet->yoke_type_id = $request->integer('technical_sheet.yoke_type_id');
             $technical_sheet->back_type_id = $request->integer('technical_sheet.back_type_id');
@@ -477,10 +477,14 @@ class TransformationController extends Controller
                 }
             }
 
-            foreach (['product_id', 'collection_id', 'garment_type_id', 'subgroup_id', 'wash_tone_id', 'color_id', 'waistband_type_id', 'measure_of_waistband', 'boot_type_id', 'yoke_type_id', 'back_type_id', 'physical_sample', 'number_of_buttons', 'pattern_maker_id'] as $field) {
+            foreach (['product_id', 'collection_id', 'garment_type_id', 'subgroup_id', 'wash_tone_id', 'color_id', 'waistband_type_id', 'boot_type_id', 'yoke_type_id', 'back_type_id', 'physical_sample', 'number_of_buttons', 'pattern_maker_id'] as $field) {
                 if ($request->has($field)) {
                     $technical_sheet->{$field} = $request->integer($field);
                 }
+            }
+
+            if ($request->has('measure_of_waistband')) {
+                $technical_sheet->measure_of_waistband = $request->float('measure_of_waistband');
             }
 
             $technical_sheet->save();

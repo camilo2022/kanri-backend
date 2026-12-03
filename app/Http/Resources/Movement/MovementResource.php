@@ -29,6 +29,7 @@ class MovementResource extends JsonResource
             ],
             'statuses' => MovementDetail::statuses(),
             'holding_processes' => Process::holding()->get(),
+            'free_processes' => $this->model?->isHolding() ? Process::where('settings->in_production_order', true)->whereHas('before_processes')->get()->reject->isHolding()->values() : [],
             'sizes' => $this->visibleSizes(),
         ];
     }
