@@ -59,7 +59,7 @@ class MovementSaveRequest extends FormRequest
             'quantities' => ['required', 'array', 'min:1'],
             'quantities.*.id' => ['nullable'],
             'quantities.*.size_id' => ['required', 'distinct', 'exists:subitems,id,item_id,'.Size::ITEM_ID],
-            'quantities.*.quantity' => ['required', 'numeric'],
+            'quantities.*.quantity' => ['required', 'integer', 'min:0'],
             'redistributions' => ['nullable', 'array'],
             'redistributions.*.output_size_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Size::ITEM_ID],
             'redistributions.*.input_size_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Size::ITEM_ID],
@@ -226,26 +226,11 @@ class MovementSaveRequest extends FormRequest
             $with_holding = $origin_id && $destination_id && is_numeric($origin_id) && is_numeric($destination_id)
                 && Process::holding()->whereKey([(int) $origin_id, (int) $destination_id])->exists();
 
-            // Desde o hacia el resguardo se manda lo que el proceso tiene en inventario (ingresos aprobados − salidas aprobadas y
-            // pendientes), por talla, y siempre del mismo lote
             if ($with_holding && ! $this->filled('movement_detail_id')) {
-                $origin = Movement::with(['movement_details_input' => ['movement_detail_quantities'], 'movement_details_output' => ['movement_detail_quantities']])->find($this->input('movement_origin_id'));
+                $origin_lot = Movement::find($this->input('movement_origin_id'));
 
-                if ($origin && (int) $origin->production_order_detail_id !== (int) $this->input('destination.production_order_detail_id')) {
+                if ($origin_lot && (int) $origin_lot->production_order_detail_id !== (int) $this->input('destination.production_order_detail_id')) {
                     $validator->errors()->add('destination.production_order_detail_id', 'Desde o hacia el proceso de resguardo solo se trasladan unidades del mismo lote.');
-                }
-
-                if ($origin) {
-                    $received = $origin->movement_details_input->where('status', MovementDetail::APPROVED)->flatMap->movement_detail_quantities->groupBy('size_id')->map->sum('quantity');
-                    $sent = $origin->movement_details_output->whereIn('status', [MovementDetail::APPROVED, MovementDetail::PENDING])->flatMap->movement_detail_quantities->groupBy('size_id')->map->sum('quantity');
-
-                    foreach ($this->input('quantities', []) as $index => $quantity) {
-                        $available = (int) ($received[$quantity['size_id'] ?? 0] ?? 0) - (int) ($sent[$quantity['size_id'] ?? 0] ?? 0);
-
-                        if ((int) ($quantity['quantity'] ?? 0) > $available) {
-                            $validator->errors()->add("quantities.{$index}.quantity", "No hay suficientes unidades en el proceso. Disponible: {$available}.");
-                        }
-                    }
                 }
             }
 
@@ -271,75 +256,56 @@ class MovementSaveRequest extends FormRequest
                 }
             }
 
-            if (! empty($redistributions)) {
-
+            // Un traslado nuevo o editado (sin estado) no puede sacar de una talla más de lo que el proceso tiene en inventario:
+            // ingresos aprobados − salidas aprobadas y pendientes (sin contar el traslado que se edita), igual que la curva de la pantalla.
+            // Lo que sale de una talla es lo trasladado − lo que recibe por redistribución + lo que dona
+            if (! $this->filled('status') && is_array($this->input('quantities'))) {
                 $movement = Movement::with([
-                    'movement_details_input' => [
-                        'movement_detail_quantities',
-                    ],
-                    'movement_details_output' => [
-                        'movement_detail_quantities',
-                        'movement_detail_redistributions',
-                    ],
+                    'movement_details_input' => ['movement_detail_quantities'],
+                    'movement_details_output' => ['movement_detail_quantities', 'movement_detail_redistributions'],
                 ])->find($this->input('movement_origin_id'));
 
                 if ($movement) {
-
-                    $details_inputs = $movement->movement_details_input
-                        ->where('status', MovementDetail::APPROVED);
+                    $received_by_size = $movement->movement_details_input
+                        ->where('status', MovementDetail::APPROVED)
+                        ->flatMap->movement_detail_quantities
+                        ->groupBy('size_id')
+                        ->map->sum('quantity');
 
                     $details_outputs = $movement->movement_details_output
-                        ->whereIn('status', [
-                            MovementDetail::PENDING,
-                            MovementDetail::APPROVED,
-                        ]);
+                        ->whereIn('status', [MovementDetail::PENDING, MovementDetail::APPROVED])
+                        ->where('id', '!=', (int) $this->input('movement_detail_id'));
 
-                    $original_by_size_inputs = $details_inputs
-                        ->flatMap(function ($movement_detail) {
-                            return $movement_detail->movement_detail_quantities;
-                        })
-                        ->groupBy('size_id')
-                        ->map(function ($items) {
-                            return $items->sum('quantity');
-                        });
+                    $sent_by_size = $details_outputs->flatMap->movement_detail_quantities->groupBy('size_id')->map->sum('quantity');
+                    $redistributions_received = $details_outputs->flatMap->movement_detail_redistributions->groupBy('input_size_id')->map->sum('quantity');
+                    $redistributions_donated = $details_outputs->flatMap->movement_detail_redistributions->groupBy('output_size_id')->map->sum('quantity');
 
-                    $received_by_size = $details_outputs
-                        ->flatMap(function ($movement_detail) {
-                            return $movement_detail->movement_detail_redistributions;
-                        })
-                        ->groupBy('input_size_id')
-                        ->map(function ($items) {
-                            return $items->sum('quantity');
-                        });
+                    $requested_by_size = collect($this->input('quantities'))->groupBy('size_id')->map->sum('quantity');
+                    $receiving_now = collect($redistributions)->groupBy('input_size_id')->map->sum('quantity');
+                    $donating_now = collect($redistributions)->groupBy('output_size_id')->map->sum('quantity');
 
-                    $donated_by_size = $details_outputs
-                        ->flatMap(function ($movement_detail) {
-                            return $movement_detail->movement_detail_redistributions;
-                        })
-                        ->groupBy('output_size_id')
-                        ->map(function ($items) {
-                            return $items->sum('quantity');
-                        });
+                    $size_ids = $requested_by_size->keys()->merge($receiving_now->keys())->merge($donating_now->keys())->unique();
 
-                    $donating_now = collect($redistributions)
-                        ->groupBy('output_size_id')
-                        ->map(function ($items) {
-                            return $items->sum('quantity');
-                        });
+                    foreach ($size_ids as $size_id) {
+                        $available = (int) $received_by_size->get($size_id, 0)
+                            - (int) $sent_by_size->get($size_id, 0)
+                            + (int) $redistributions_received->get($size_id, 0)
+                            - (int) $redistributions_donated->get($size_id, 0);
 
-                    foreach ($donating_now as $size_id => $quantity_to_donate) {
-                        $original = $original_by_size_inputs->get($size_id, 0);
-                        $received = $received_by_size->get($size_id, 0);
-                        $donated = $donated_by_size->get($size_id, 0);
+                        $leaving = (int) $requested_by_size->get($size_id, 0)
+                            - (int) $receiving_now->get($size_id, 0)
+                            + (int) $donating_now->get($size_id, 0);
 
-                        $available = $original + $received - $donated;
-
-                        if ($quantity_to_donate > $available) {
-                            $validator->errors()->add(
-                                'redistributions',
-                                "La talla {$size_id} no tiene suficientes unidades disponibles para donar. Disponible: {$available}. Solicitado: {$quantity_to_donate}."
-                            );
+                        if ($leaving <= 0 || $leaving <= $available) {
+                            continue;
                         }
+
+                        $index = collect($this->input('quantities'))->search(fn ($quantity) => (int) ($quantity['size_id'] ?? 0) === (int) $size_id);
+
+                        $validator->errors()->add(
+                            $index === false ? 'redistributions' : "quantities.{$index}.quantity",
+                            'No hay suficientes unidades en el proceso. Disponible: '.max(0, $available).'.'
+                        );
                     }
                 }
             }
