@@ -23,7 +23,7 @@ class ModulesAndSubmodulesSeeder extends Seeder
                     ['name' => 'Empleados', 'url' => '/employees', 'icon' => 'FaHospitalUser', 'permission' => 'employees.all'],
                     ['name' => 'Roles', 'url' => '/roles', 'icon' => 'FaShieldAlt', 'permission' => 'authorization.roles.all'],
                     ['name' => 'Permisos', 'url' => '/permissions', 'icon' => 'FaUserLock', 'permission' => 'authorization.permissions.all'],
-                    ['name' => 'Tipos de Notificaciones', 'url' => '/notification_types', 'icon' => 'FaBell', 'permission' => 'notification_types.all'],
+                    ['name' => 'Eventos', 'url' => '/notification_types', 'icon' => 'FaBell', 'permission' => 'notification_types.all'],
                 ],
             ],
             [

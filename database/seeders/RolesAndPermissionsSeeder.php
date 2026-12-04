@@ -647,6 +647,7 @@ class RolesAndPermissionsSeeder extends Seeder
                     ['name' => 'notification_types.audit', 'title' => 'Ver historial de cambios de tipos de notificación', 'description' => 'Permite ver el historial de cambios de tipos de notificación.'],
                     ['name' => 'notification_types.find', 'title' => 'Consultar tipo de notificación', 'description' => 'Permite consultar un tipo de notificación.'],
                     ['name' => 'notification_types.update', 'title' => 'Actualizar tipo de notificación', 'description' => 'Permite configurar el icono, el color, los permisos y el proceso de un tipo de notificación.'],
+                    ['name' => 'notification_types.store', 'title' => 'Crear alerta de notificación', 'description' => 'Permite crear alertas de notificación dentro de un evento.'],
                 ],
             ],
         ];

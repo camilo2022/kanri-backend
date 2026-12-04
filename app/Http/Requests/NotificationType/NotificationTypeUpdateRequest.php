@@ -41,8 +41,7 @@ class NotificationTypeUpdateRequest extends FormRequest
             'settings' => ['required', 'array'],
             'settings.icon' => ['required', 'string', 'regex:/^[A-Z][A-Za-z0-9]{1,39}$/'],
             'settings.color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-            'settings.days' => ['nullable', 'integer', 'min:1', 'max:365'],
-            'settings.title' => ['required', 'string', 'max:120'],
+            'settings.title' => ['required', 'string', 'max:120', 'regex:/^\p{Lu}[^\p{Lu}]*$/u'],
             'settings.message' => ['required', 'string', 'max:5000'],
             'settings.recipients' => ['required', 'array', 'min:1'],
             'settings.recipients.*.model_type' => ['required', 'string', 'distinct', 'in:'.implode(',', array_column($this->getModelTypesFromNotifications(), 'model'))],
@@ -75,11 +74,13 @@ class NotificationTypeUpdateRequest extends FormRequest
             }
 
             $types = [];
+            $allowed = [];
 
-            foreach ($notification_type->settings->variables ?? [] as $tab) {
+            foreach ($notification_type->resolvedVariables() as $tab) {
                 foreach ($tab->groups ?? [] as $group) {
                     foreach ($group->fields ?? [] as $field) {
                         $types[$field->key] = $field->type ?? 'text';
+                        $allowed[$field->key] = $field->formats ?? null;
                     }
                 }
             }
@@ -96,7 +97,7 @@ class NotificationTypeUpdateRequest extends FormRequest
                     break;
                 }
 
-                if (preg_match('/data-format="([^"]*)"/', $tag, $format) && ! in_array($format[1], $formats[$types[$key]] ?? [], true)) {
+                if (preg_match('/data-format="([^"]*)"/', $tag, $format) && ! in_array($format[1], $allowed[$key] ?? $formats[$types[$key]] ?? [], true)) {
                     $validator->errors()->add('settings.message', 'El mensaje usa un formato que no corresponde al tipo de dato de una variable.');
 
                     break;
@@ -107,12 +108,18 @@ class NotificationTypeUpdateRequest extends FormRequest
                 $validator->errors()->add('settings.message', 'Escriba el mensaje.');
             }
 
-            if ($notification_type->settings->key === NotificationType::REFERENCE_WITHOUT_MOVEMENT && ! $this->filled('settings.days')) {
-                $validator->errors()->add('settings.days', 'Indique los días sin movimiento.');
-            }
+            // Cada alerta es única: el título y el mensaje no se repiten en otra alerta
+            $normalize = fn ($text) => mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $text)));
+            $message = app(NotificationService::class)->clean($html);
 
-            if ($notification_type->settings->key !== NotificationType::REFERENCE_WITHOUT_MOVEMENT && $this->filled('settings.days')) {
-                $validator->errors()->add('settings.days', 'No aplica para este tipo de notificación.');
+            foreach (NotificationType::where('id', '!=', $notification_type->id)->get() as $alert) {
+                if ($normalize($alert->settings->title ?? '') === $normalize($this->input('settings.title'))) {
+                    $validator->errors()->add('settings.title', 'Ya existe una alerta con este título.');
+                }
+
+                if ($normalize(html_entity_decode(strip_tags($alert->settings->message ?? ''))) === $normalize(html_entity_decode(strip_tags($message)))) {
+                    $validator->errors()->add('settings.message', 'Ya existe una alerta con este mensaje.');
+                }
             }
         });
     }
@@ -122,6 +129,7 @@ class NotificationTypeUpdateRequest extends FormRequest
         return [
             'settings.icon.regex' => 'El icono no es válido.',
             'settings.color.regex' => 'Debe ser un color en formato #RRGGBB.',
+            'settings.title.regex' => 'El título debe empezar con mayúscula y el resto ir en minúsculas.',
             'settings.recipients.min' => 'Agregue al menos un destinatario.',
             'settings.recipients.*.model_type.distinct' => 'Este modelo ya está en otra fila de destinatarios.',
             'settings.recipients.*.model_ids.min' => 'Seleccione al menos un registro.',
@@ -135,7 +143,6 @@ class NotificationTypeUpdateRequest extends FormRequest
             'settings' => 'Configuración',
             'settings.icon' => 'Icono',
             'settings.color' => 'Color',
-            'settings.days' => 'Días',
             'settings.title' => 'Título',
             'settings.message' => 'Mensaje',
             'settings.recipients' => 'Destinatarios',

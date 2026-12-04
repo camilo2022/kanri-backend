@@ -145,7 +145,8 @@ Route::prefix('/authorization')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         });
         Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Permission::class)->middleware(['auth:sanctum']);
     });
@@ -155,7 +156,8 @@ Route::prefix('/authorization')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         });
         Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Role::class)->middleware(['auth:sanctum']);
     });
@@ -165,6 +167,7 @@ Route::prefix('/banks')->group(function () {
     Route::controller(BankController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
@@ -191,7 +194,8 @@ Route::prefix('/categorization')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -202,7 +206,8 @@ Route::prefix('/categorization')->group(function () {
                 Route::get('/all/{category_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
@@ -217,7 +222,8 @@ Route::prefix('/classification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -229,7 +235,8 @@ Route::prefix('/classification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -241,6 +248,7 @@ Route::prefix('/collections')->group(function () {
     Route::controller(CollectionController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
@@ -255,6 +263,7 @@ Route::prefix('/colors')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -266,6 +275,7 @@ Route::prefix('/compensation_funds')->group(function () {
     Route::controller(CompensationFundController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
@@ -279,6 +289,7 @@ Route::prefix('/employees')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -291,6 +302,7 @@ Route::prefix('/genders')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -302,6 +314,7 @@ Route::prefix('/health_entities')->group(function () {
     Route::controller(HealthEntityController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
@@ -345,7 +358,8 @@ Route::prefix('/navegation')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -356,7 +370,8 @@ Route::prefix('/navegation')->group(function () {
                 Route::get('/all/{module_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
@@ -369,6 +384,7 @@ Route::prefix('/notification_types')->group(function () {
     Route::controller(NotificationTypeController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
     });
     Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', NotificationType::class)->middleware(['auth:sanctum']);
@@ -378,6 +394,7 @@ Route::prefix('/notifications')->group(function () {
     Route::controller(NotificationController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::put('/update_all', 'update_all')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
     });
 });
@@ -388,7 +405,8 @@ Route::prefix('/organizational_structure')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -399,7 +417,8 @@ Route::prefix('/organizational_structure')->group(function () {
                 Route::get('/all/{area_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
                 Route::prefix('/authorization')->group(function () {
@@ -417,6 +436,7 @@ Route::prefix('/pension_funds')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -428,6 +448,7 @@ Route::prefix('/people')->group(function () {
     Route::controller(PersonController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
@@ -453,6 +474,7 @@ Route::prefix('/pieces')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -464,6 +486,7 @@ Route::prefix('/productivity')->group(function () {
     Route::controller(ProductivityController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
@@ -479,7 +502,8 @@ Route::prefix('/productivity')->group(function () {
             Route::get('/options/{productivity_id}', 'options')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
             Route::post('/schedule/{productivity_id}', 'schedule_store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::get('/reprocess/{id}', 'reprocess_all')->middleware(['auth:sanctum']);
             Route::post('/reprocess/{id}', 'reprocess_store')->middleware(['auth:sanctum']);
@@ -504,6 +528,7 @@ Route::prefix('/products')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
     });
     Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Product::class)->middleware(['auth:sanctum']);
@@ -523,6 +548,7 @@ Route::prefix('/risk_managers')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -534,6 +560,7 @@ Route::prefix('/rules')->group(function () {
     Route::controller(RuleController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
@@ -548,6 +575,7 @@ Route::prefix('/sizes')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
@@ -560,6 +588,7 @@ Route::prefix('/technical_sheets')->group(function () {
     Route::controller(TechnicalSheetController::class)->group(function () {
         Route::get('/find', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::get('/pdf/{uuid}/{name?}', 'pdf')->middleware(['signed'])->name('technical_sheets.pdf');
         Route::get('/process_pdf/{uuid}/{name?}', 'process_pdf')->middleware(['signed'])->name('technical_sheets.process_pdf');
@@ -571,7 +600,8 @@ Route::prefix('/technical_sheets')->group(function () {
             Route::get('/all/{technical_sheet_id?}', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::get('/pdf/{uuid}/{name?}', 'pdf')->middleware(['signed'])->name('production_orders.technical_sheets.pdf');
         });
         Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', ProductionOrder::class)->middleware(['auth:sanctum']);
@@ -581,7 +611,8 @@ Route::prefix('/technical_sheets')->group(function () {
         Route::controller(TransformationController::class)->group(function () {
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         });
     });
 });
@@ -590,6 +621,7 @@ Route::prefix('/trademarks')->group(function () {
     Route::controller(TrademarkController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
@@ -609,7 +641,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -621,7 +654,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -633,7 +667,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -645,7 +680,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -657,7 +693,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -668,7 +705,8 @@ Route::prefix('/typification')->group(function () {
                 Route::get('/all/{file_type_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
@@ -681,7 +719,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -693,7 +732,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -704,7 +744,8 @@ Route::prefix('/typification')->group(function () {
                 Route::get('/all/{person_type_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
                 Route::put('/settings/{id}', 'settings')->middleware(['auth:sanctum']);
@@ -718,7 +759,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -729,7 +771,8 @@ Route::prefix('/typification')->group(function () {
                 Route::get('/all/{stop_type_id?}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
@@ -742,7 +785,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -753,7 +797,8 @@ Route::prefix('/typification')->group(function () {
                 Route::get('/all/{supplier_type_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             });
@@ -766,7 +811,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -778,7 +824,8 @@ Route::prefix('/typification')->group(function () {
                 Route::get('/all/{supply_type_id}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
                 Route::get('/export/{supply_type_id}', 'export')->middleware(['auth:sanctum']);
@@ -793,7 +840,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -805,7 +853,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -817,7 +866,8 @@ Route::prefix('/typification')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         });
@@ -830,6 +880,7 @@ Route::prefix('/users')->group(function () {
     Route::controller(UserController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
@@ -850,6 +901,7 @@ Route::prefix('/wash_tones')->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
@@ -863,7 +915,8 @@ Route::prefix('/workflow')->group(function () {
             Route::get('/all', 'all')->middleware(['auth:sanctum']);
             Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
             Route::post('/store', 'store')->middleware(['auth:sanctum']);
-            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
             Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
             Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
             Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
@@ -876,7 +929,8 @@ Route::prefix('/workflow')->group(function () {
                 Route::get('/all/{process_id?}', 'all')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                 Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                 Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
                 Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
@@ -889,7 +943,8 @@ Route::prefix('/workflow')->group(function () {
                     Route::get('/all/{subprocess_id}', 'all')->middleware(['auth:sanctum']);
                     Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                     Route::post('/store', 'store')->middleware(['auth:sanctum']);
-                    Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                    Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
                     Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
                     Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
                     Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);

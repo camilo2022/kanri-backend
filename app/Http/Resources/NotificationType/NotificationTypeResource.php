@@ -31,7 +31,7 @@ class NotificationTypeResource extends JsonResource
                 'item_id' => $this->item_id,
                 'name' => $this->name,
                 'description' => $this->description,
-                'settings' => $this->settings,
+                'settings' => (object) array_merge((array) $this->settings, ['variables' => $this->resolvedVariables()]),
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
