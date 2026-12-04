@@ -15,7 +15,10 @@ class SendNotification implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public int $notification_id) {}
+    public function __construct(public int $notification_id)
+    {
+        $this->onQueue(Notification::QUEUE);
+    }
 
     public function handle(): void
     {

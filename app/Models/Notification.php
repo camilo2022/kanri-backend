@@ -12,6 +12,12 @@ class Notification extends Model
     public const SENT = 'Enviada';
     public const FAILED = 'Fallida';
 
+    /**
+     * Cola propia de las notificaciones: los jobs y los eventos de Reverb van aquí y no a `default`. El worker (Supervisor)
+     * la lee con `queue:work --queue=notification,default`.
+     */
+    public const QUEUE = 'notification';
+
     protected $table = 'notifications';
 
     protected $fillable = [

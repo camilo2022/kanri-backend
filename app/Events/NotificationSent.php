@@ -12,6 +12,8 @@ class NotificationSent implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets;
 
+    public string $broadcastQueue = Notification::QUEUE;
+
     public function __construct(public Notification $notification) {}
 
     public function broadcastOn(): array

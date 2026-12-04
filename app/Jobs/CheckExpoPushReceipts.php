@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Notification;
 use App\Services\ExpoPushService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -17,7 +18,10 @@ class CheckExpoPushReceipts implements ShouldQueue
     /**
      * @param  array<string, int>  $tickets  id del ticket de Expo → id de la sesión que recibió el push
      */
-    public function __construct(public array $tickets) {}
+    public function __construct(public array $tickets)
+    {
+        $this->onQueue(Notification::QUEUE);
+    }
 
     public function handle(ExpoPushService $expo_push_service): void
     {
