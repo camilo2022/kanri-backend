@@ -2,13 +2,18 @@
 
 namespace App\Http\Resources\NotificationType;
 
+use App\Models\NotificationEvent;
 use App\Models\NotificationType;
 use App\Support\AuditResolver;
+use App\Services\NotificationService;
+use App\Traits\ModelTypes;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class NotificationTypeCollection extends ResourceCollection
 {
+    use ModelTypes;
+
     public function toArray($request)
     {
         $audited = AuditResolver::auditedIds(NotificationType::class, $this->collection->pluck('id')->all());
@@ -28,6 +33,23 @@ class NotificationTypeCollection extends ResourceCollection
                     'item' => $notification_type->item,
                 ];
             }),
+            'events' => NotificationEvent::get()->map(fn ($event) => [
+                'id' => $event->id,
+                'name' => $event->name,
+                'settings' => [
+                    'key' => $event->settings->key,
+                    'label' => $event->settings->label,
+                    'variables' => $event->settings->variables,
+                    'triggers' => collect($event->settings->triggers)->map(fn ($trigger) => [
+                        'key' => $trigger->key,
+                        'label' => $trigger->label,
+                        'fields' => $trigger->fields,
+                        'variables' => $trigger->variables,
+                    ])->all(),
+                ],
+            ]),
+            'model_types' => $this->getModelTypesFromNotifications(),
+            'formats' => NotificationService::formats(),
             'meta' => [
                 'pagination' => $this->paginationMeta(),
             ],

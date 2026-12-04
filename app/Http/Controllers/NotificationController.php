@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\NotificationRead;
 use App\Http\Requests\Notification\NotificationAllRequest;
 use App\Http\Requests\Notification\NotificationUpdateAllRequest;
 use App\Http\Requests\Notification\NotificationUpdateRequest;
@@ -150,6 +151,8 @@ class NotificationController extends Controller
             if (! $notification->read_at) {
                 $notification->read_at = now();
                 $notification->save();
+
+                NotificationRead::dispatch($notification->user_id, [$notification->id]);
             }
 
             return $this->successResponse(
@@ -204,6 +207,8 @@ class NotificationController extends Controller
                 ->where('status', Notification::SENT)
                 ->whereNull('read_at')
                 ->update(['read_at' => now()]);
+
+            NotificationRead::dispatch($request->user()->id, [], true);
 
             $notification = Notification::with(['notification_type'])
                 ->where('user_id', $request->user()->id)

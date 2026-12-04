@@ -20,6 +20,7 @@ use App\Models\Gender;
 use App\Models\Group;
 use App\Models\HealthEntity;
 use App\Models\Item;
+use App\Models\NotificationEvent;
 use App\Models\NotificationType;
 use App\Models\Operation;
 use App\Models\Permission;
@@ -28,6 +29,8 @@ use App\Models\PersonType;
 use App\Models\Piece;
 use App\Models\Position;
 use App\Models\Process;
+use App\Models\ProductionOrder;
+use App\Models\ProductionOrderDetail;
 use App\Models\Report;
 use App\Models\RiskManager;
 use App\Models\Rule;
@@ -41,6 +44,8 @@ use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Models\Supply;
 use App\Models\SupplyType;
+use App\Models\TechnicalSheet;
+use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\WaistbandType;
@@ -1451,15 +1456,31 @@ class ItemsAndSubitemsSeeder extends Seeder
         ];
         $item->save();
 
-        // Tipos de notificación: lista fija; se configura icono, color, destinatarios, título y mensaje. Los registros
-        // destinatarios se guardan como relaciones en model_has_subitems; settings.recipients solo lleva el modelo y by_process
+        // Alertas de notificación (NotificationType): las crea el usuario sobre un evento y un disparador. Los destinatarios
+        // se guardan como relaciones en model_has_subitems; settings.recipients solo lleva el modelo y by_process
         $item = new Item;
         $item->id = NotificationType::ITEM_ID;
-        $item->name = 'Tipos de Notificación';
-        $item->description = 'Configuración de las notificaciones del sistema: icono, color, destinatarios por modelo, título y mensaje con variables, formatos y condiciones';
+        $item->name = 'Alertas de Notificación';
+        $item->description = 'Alertas de un evento: disparador, condiciones, icono, color, destinatarios por modelo, título y mensaje con variables y formatos';
         $item->save();
 
-        foreach ($this->notificationTypeDefinitions() as $definition) {
+        // Eventos de notificación: la entidad que genera alertas (ficha técnica). Su settings declara las variables que
+        // comparten todas sus alertas y los disparadores (creación, cambio de estado…) con los campos que sirven de condición
+        $item = new Item;
+        $item->id = NotificationEvent::ITEM_ID;
+        $item->name = 'Eventos de Notificación';
+        $item->description = 'Entidades que generan alertas (ficha técnica, orden de producción, movimientos): sus disparadores, los campos que sirven de condición y las variables de los mensajes';
+        $item->save();
+
+        foreach ($this->notificationEventDefinitions() as $definition) {
+            $notification_event = new NotificationEvent;
+            $notification_event->name = $definition['name'];
+            $notification_event->description = $definition['description'];
+            $notification_event->settings = $definition['settings'];
+            $notification_event->save();
+        }
+
+        foreach ($this->notificationAlertDefinitions() as $definition) {
             $notification_type = new NotificationType;
             $notification_type->name = $definition['name'];
             $notification_type->description = $definition['description'];
@@ -1473,227 +1494,212 @@ class ItemsAndSubitemsSeeder extends Seeder
     }
 
     /**
-     * Los 16 tipos de notificación con su configuración completa: destinatarios, icono, color, variables (pestañas →
-     * grupos → campos, con la ruta `path` de cada nivel como en T-HÜMAN), y el título y mensaje. Los textos
-     * salen de Notificaciones_Kanri.md. Cada definición devuelve `settings` (con `recipients` = modelo y by_process,
-     * sin ids) y `relations` (clase del modelo → ids de los permisos por nombre) para sincronizarlas en model_has_subitems.
+     * Eventos de notificación. Cada uno trae `variables` (pestañas → grupos → campos, como en los tipos) comunes a todas sus
+     * alertas, y `triggers`: qué modelo y método del observer lo dispara (`observer`), qué campos deben haber cambiado
+     * (`watch`), cómo se llega a la raíz del evento (`to_root`), los `fields` que una alerta puede usar como condición
+     * (con sus opciones: `value` es lo que se guarda en la base y `label` lo que se muestra) y las `variables` propias del disparador.
      */
-    public function notificationTypeDefinitions(): array
+    public function notificationEventDefinitions(): array
     {
-        $sheet_tabs = ['technical_sheet', 'product'];
-        $order_tabs = ['production_order', 'technical_sheet', 'product'];
-        $movement_tabs = ['movement', 'production_order', 'technical_sheet', 'product', 'process', 'person'];
+        $catalog = $this->notificationVariableCatalog();
 
-        $definitions = [
-            [
-                'key' => NotificationType::TECHNICAL_SHEET_CREATED,
-                'name' => 'FICHA TÉCNICA CREADA',
-                'description' => 'SE CREA UNA FICHA TÉCNICA, INCLUIDAS LAS QUE NACEN DE UNA TRANSFORMACIÓN',
-                'icon' => 'FaFileMedical', 'color' => '#0D9488',
-                'recipients' => [['permissions' => ['technical_sheets.find', 'products.all'], 'by_process' => false]],
-                'tabs' => [...$sheet_tabs, 'person'], 'notice' => ['notice_origin'],
-                'title' => 'Ficha técnica creada',
-                'message' => 'Nueva ficha técnica {technical_sheet_code}, creada por {user}.',
+        $option = fn (string $value, string $label) => ['value' => $value, 'label' => $label];
+
+        $sheet_statuses = [
+            $option(TechnicalSheet::PENDING, 'Pendiente'),
+            $option(TechnicalSheet::REVIEW, 'En revisión'),
+            $option(TechnicalSheet::APPROVED, 'Aprobada'),
+            $option(TechnicalSheet::CANCELLED, 'Cancelada'),
+        ];
+
+        $detail_statuses = [
+            $option(TechnicalSheetDetail::PENDING, 'Pendiente'),
+            $option(TechnicalSheetDetail::REVIEW, 'En revisión'),
+            $option(TechnicalSheetDetail::APPROVED, 'Aprobado'),
+        ];
+
+        $order_statuses = [
+            $option(ProductionOrder::PENDING, 'Pendiente'),
+            $option(ProductionOrder::APPROVED, 'Aprobada'),
+            $option(ProductionOrder::CANCELLED, 'Cancelada'),
+        ];
+
+        $process = $catalog['process'];
+        $process['groups'][0]['fields'] = [$process['groups'][0]['fields'][0]];
+
+        $change = [
+            'label' => 'Cambio',
+            'path' => 'change',
+            'groups' => [['title' => 'Estado', 'path' => '', 'fields' => [
+                ['label' => 'Estado anterior', 'field' => 'old', 'key' => 'change_old'],
+                ['label' => 'Estado nuevo', 'field' => 'new', 'key' => 'change_new'],
+            ]]],
+        ];
+
+        return [[
+            'name' => 'FICHA TÉCNICA',
+            'description' => 'ALERTAS DE LA FICHA TÉCNICA: CREACIÓN, CAMBIO DE ESTADO Y CAMBIO DE ESTADO DE SUS PROCESOS',
+            'settings' => [
+                'key' => NotificationEvent::TECHNICAL_SHEET,
+                'label' => 'Ficha técnica',
+                'model' => TechnicalSheet::class,
+                'variables' => [$catalog['technical_sheet'], $catalog['product'], $catalog['person']],
+                'triggers' => [
+                    [
+                        'key' => 'created',
+                        'label' => 'Creación de la ficha técnica',
+                        'model' => TechnicalSheet::class,
+                        'observer' => 'created',
+                        'to_root' => '',
+                        'fields' => [
+                            ['key' => 'origin', 'label' => 'Origen', 'type' => 'enum', 'options' => [
+                                $option('product', 'Producto'),
+                                $option('transformation', 'Transformación'),
+                            ]],
+                        ],
+                        'variables' => [[
+                            'label' => 'Ficha de origen',
+                            'path' => 'origin',
+                            'groups' => [['title' => 'Transformación', 'path' => '', 'fields' => [
+                                ['label' => 'Código de la ficha de origen', 'field' => 'code', 'key' => 'origin_code'],
+                            ]]],
+                        ]],
+                    ],
+                    [
+                        'key' => 'status_change',
+                        'label' => 'Cambio de estado de la ficha técnica',
+                        'model' => TechnicalSheet::class,
+                        'observer' => 'updated',
+                        'watch' => ['status'],
+                        'to_root' => '',
+                        'fields' => [
+                            ['key' => 'status', 'label' => 'Estado nuevo', 'type' => 'enum', 'options' => $sheet_statuses],
+                        ],
+                        'variables' => [$change],
+                    ],
+                    [
+                        'key' => 'detail_status_change',
+                        'label' => 'Cambio de estado de un proceso de la ficha',
+                        'model' => TechnicalSheetDetail::class,
+                        'observer' => 'updated',
+                        'watch' => ['status'],
+                        'to_root' => 'technical_sheet',
+                        'fields' => [
+                            ['key' => 'status', 'label' => 'Estado nuevo', 'type' => 'enum', 'options' => $detail_statuses],
+                        ],
+                        'variables' => [$process, $change],
+                        'process_context' => ['process' => 'process.id'],
+                    ],
+                ],
             ],
-            [
-                'key' => NotificationType::TECHNICAL_SHEET_APPROVED,
-                'name' => 'FICHA TÉCNICA APROBADA',
-                'description' => 'UNA FICHA TÉCNICA PASA A APROBADO',
-                'icon' => 'FaClipboardCheck', 'color' => '#16A34A',
-                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
-                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
-                'title' => 'Ficha técnica aprobada',
-                'message' => 'La ficha técnica {technical_sheet_code} fue aprobada. Cambio de {user}.',
+        ], [
+            'name' => 'ORDEN DE PRODUCCIÓN',
+            'description' => 'ALERTAS DE LA ORDEN DE PRODUCCIÓN: CREACIÓN, CAMBIO DE ESTADO Y PROGRAMACIÓN EN UN PROCESO',
+            'settings' => [
+                'key' => NotificationEvent::PRODUCTION_ORDER,
+                'label' => 'Orden de producción',
+                'model' => ProductionOrder::class,
+                'variables' => [$catalog['production_order'], $catalog['technical_sheet'], $catalog['product'], $catalog['person']],
+                'triggers' => [
+                    [
+                        'key' => 'created',
+                        'label' => 'Creación de la orden de producción',
+                        'model' => ProductionOrder::class,
+                        'observer' => 'created',
+                        'to_root' => '',
+                        'fields' => [],
+                        'variables' => [],
+                    ],
+                    [
+                        'key' => 'status_change',
+                        'label' => 'Cambio de estado de la orden de producción',
+                        'model' => ProductionOrder::class,
+                        'observer' => 'updated',
+                        'watch' => ['status'],
+                        'to_root' => '',
+                        'fields' => [
+                            ['key' => 'status', 'label' => 'Estado nuevo', 'type' => 'enum', 'options' => $order_statuses],
+                        ],
+                        'variables' => [$change],
+                    ],
+                    [
+                        'key' => 'scheduled',
+                        'label' => 'Programación de la orden de producción en un proceso',
+                        'model' => ProductionOrderDetail::class,
+                        'observer' => ['created', 'updated'],
+                        'watch' => ['settings'],
+                        'to_root' => 'production_order',
+                        'fields' => [],
+                        'variables' => [$process, [
+                            'label' => 'Programación',
+                            'path' => 'scheduled',
+                            'groups' => [['title' => 'Fecha', 'path' => '', 'fields' => [
+                                ['label' => 'Fecha programada', 'field' => 'date', 'key' => 'scheduled_date', 'type' => 'date'],
+                            ]]],
+                        ]],
+                        'process_context' => ['process' => 'process.id'],
+                    ],
+                ],
             ],
-            [
-                'key' => NotificationType::TECHNICAL_SHEET_CANCELLED,
-                'name' => 'FICHA TÉCNICA CANCELADA',
-                'description' => 'UNA FICHA TÉCNICA PASA A CANCELADO',
-                'icon' => 'FaBan', 'color' => '#F97316',
-                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
-                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
-                'title' => 'Ficha técnica cancelada',
-                'message' => 'La ficha técnica {technical_sheet_code} fue cancelada. Cambio de {user}.',
+        ]];
+    }
+
+    /**
+     * Alertas de la ficha técnica: cada una es un `NotificationType` con su evento, disparador, condiciones (todas deben
+     * cumplirse; vacías = siempre), icono, color, mensaje y destinatarios. Las variables salen del evento y del disparador.
+     */
+    public function notificationAlertDefinitions(): array
+    {
+        $labels = [];
+        foreach ($this->notificationEventDefinitions() as $definition) {
+            $event = $definition['settings'];
+
+            foreach ([$event['variables'], ...array_column($event['triggers'], 'variables')] as $tabs) {
+                foreach ($tabs as $tab) {
+                    foreach ($tab['groups'] as $group) {
+                        foreach ($group['fields'] as $field) {
+                            $labels[$field['key']] = $field['label'];
+                        }
+                    }
+                }
+            }
+        }
+
+        $alert_for = fn (string $event_key) => fn (string $name, string $description, string $trigger, array $conditions, string $icon, string $color, string $title, string $message, array $permissions, bool $by_process = false) => [
+            'name' => $name,
+            'description' => $description,
+            'settings' => [
+                'event' => $event_key,
+                'trigger' => $trigger,
+                'conditions' => $conditions,
+                'icon' => $icon,
+                'color' => $color,
+                'title' => $title,
+                'message' => $this->notificationHtml($message, $labels),
+                'recipients' => [['model_type' => Permission::class, 'by_process' => $by_process]],
+                'exclude_actor' => false,
+                'active' => true,
             ],
-            [
-                'key' => NotificationType::TECHNICAL_SHEET_IN_REVIEW,
-                'name' => 'FICHA TÉCNICA EN REVISIÓN',
-                'description' => 'UNA FICHA TÉCNICA PASA A EN REVISIÓN',
-                'icon' => 'FaSearch', 'color' => '#3B82F6',
-                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
-                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
-                'title' => 'Ficha técnica en revisión',
-                'message' => 'La ficha técnica {technical_sheet_code} pasó a En revisión. Cambio de {user}.',
-            ],
-            [
-                'key' => NotificationType::TECHNICAL_SHEET_PENDING,
-                'name' => 'FICHA TÉCNICA PENDIENTE',
-                'description' => 'UNA FICHA TÉCNICA PASA A PENDIENTE',
-                'icon' => 'FaHourglassHalf', 'color' => '#64748B',
-                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
-                'tabs' => [...$sheet_tabs, 'person'], 'notice' => [],
-                'title' => 'Ficha técnica pendiente',
-                'message' => 'La ficha técnica {technical_sheet_code} pasó a Pendiente. Cambio de {user}.',
-            ],
-            [
-                'key' => NotificationType::TECHNICAL_SHEET_PROCESSES_UPDATED,
-                'name' => 'PROCESOS DE FICHA ACTUALIZADOS',
-                'description' => 'SE ACTUALIZAN LOS PROCESOS DE UNA FICHA TÉCNICA',
-                'icon' => 'FaListUl', 'color' => '#3B82F6',
-                'recipients' => [['permissions' => ['technical_sheets.find'], 'by_process' => false]],
-                'tabs' => $sheet_tabs, 'notice' => ['notice_processes'],
-                'title' => 'Procesos de ficha actualizados',
-                'message' => 'Se actualizaron los procesos de la ficha {technical_sheet_code}: {notice_processes}.',
-            ],
-            [
-                'key' => NotificationType::PRODUCTION_ORDER_CREATED,
-                'name' => 'ORDEN DE PRODUCCIÓN CREADA',
-                'description' => 'SE CREA UNA NUEVA ORDEN DE PRODUCCIÓN',
-                'icon' => 'FaPlusSquare', 'color' => '#0D9488',
-                'recipients' => [['permissions' => ['technical_sheets.production_orders.all', 'technical_sheets.find'], 'by_process' => false]],
-                'tabs' => [...$order_tabs, 'person'], 'notice' => [],
-                'title' => 'Orden de producción creada',
-                'message' => 'Nueva orden de producción {production_order_consecutive}, referencia {reference}, creada por {user}.',
-            ],
-            [
-                'key' => NotificationType::PRODUCTION_ORDER_SCHEDULED,
-                'name' => 'ORDEN DE PRODUCCIÓN PROGRAMADA',
-                'description' => 'SE PONE O SE CAMBIA LA FECHA DE UN PROCESO DE UNA ORDEN',
-                'icon' => 'FaCalendarAlt', 'color' => '#7C5CD6',
-                'recipients' => [['permissions' => ['productivity.all'], 'by_process' => true]],
-                'tabs' => [...$order_tabs, 'process'], 'notice' => ['notice_date'],
-                'title' => 'Orden de producción programada',
-                'message' => 'La orden {reference} se programó en {process_name} para el {notice_date}.',
-            ],
-            [
-                'key' => NotificationType::PRODUCTION_ORDER_APPROVED,
-                'name' => 'ORDEN DE PRODUCCIÓN APROBADA',
-                'description' => 'SE APRUEBA UNA REFERENCIA O UNA ORDEN Y YA SE PUEDE PROGRAMAR',
-                'icon' => 'FaCheckCircle', 'color' => '#16A34A',
-                'recipients' => [['permissions' => ['technical_sheets.production_orders.all'], 'by_process' => false]],
-                'tabs' => $order_tabs, 'notice' => [],
-                'title' => 'Orden de producción aprobada',
-                'message' => 'La orden {reference} fue aprobada. Ya se puede programar.',
-            ],
-            [
-                'key' => NotificationType::PRODUCTIVITY_REFERENCE_FINISHED,
-                'name' => 'REFERENCIA FINALIZADA',
-                'description' => 'UN PUESTO FINALIZA EL TRABAJO EN CURSO DE UNA REFERENCIA',
-                'icon' => 'FaFlagCheckered', 'color' => '#16A34A',
-                'recipients' => [['permissions' => ['productivity.all'], 'by_process' => true]],
-                'tabs' => [...$order_tabs, 'process'], 'notice' => ['notice_next'],
-                'title' => 'Referencia finalizada',
-                'message' => 'Terminó la referencia {reference} en {process_name}.',
-            ],
-            [
-                'key' => NotificationType::MOVEMENT_SENT_ORIGIN,
-                'name' => 'UNIDADES ENVIADAS',
-                'description' => 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DE ORIGEN',
-                'icon' => 'FaPaperPlane', 'color' => '#3B82F6',
-                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
-                'tabs' => $movement_tabs, 'notice' => [],
-                'title' => 'Unidades enviadas',
-                'message' => '{user} pasó {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.',
-            ],
-            [
-                'key' => NotificationType::MOVEMENT_SENT_DESTINATION,
-                'name' => 'UNIDADES RECIBIDAS',
-                'description' => 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DESTINO',
-                'icon' => 'FaBoxOpen', 'color' => '#16A34A',
-                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
-                'tabs' => $movement_tabs, 'notice' => [],
-                'title' => 'Unidades recibidas',
-                'message' => '{movement_units} unidades de {reference} llegaron a {movement_destination_process}. Falta aprobarlas.',
-            ],
-            [
-                'key' => NotificationType::MOVEMENT_CANCELLED,
-                'name' => 'ENVÍO CANCELADO',
-                'description' => 'QUIEN HIZO UN ENVÍO LO CANCELA',
-                'icon' => 'FaTimesCircle', 'color' => '#F97316',
-                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
-                'tabs' => $movement_tabs, 'notice' => [],
-                'title' => 'Envío cancelado',
-                'message' => '{user} canceló el envío de {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.',
-            ],
-            [
-                'key' => NotificationType::MOVEMENT_APPROVED,
-                'name' => 'ENVÍO APROBADO',
-                'description' => 'EL PROCESO DESTINO APRUEBA LAS UNIDADES RECIBIDAS',
-                'icon' => 'FaThumbsUp', 'color' => '#16A34A',
-                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
-                'tabs' => $movement_tabs, 'notice' => [],
-                'title' => 'Envío aprobado',
-                'message' => '{movement_destination_process} aprobó {movement_units} unidades de {reference}. Aprobó {user}.',
-            ],
-            [
-                'key' => NotificationType::MOVEMENT_DECLINED,
-                'name' => 'ENVÍO RECHAZADO',
-                'description' => 'EL PROCESO DESTINO RECHAZA LAS UNIDADES RECIBIDAS',
-                'icon' => 'FaThumbsDown', 'color' => '#DC2626',
-                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
-                'tabs' => $movement_tabs, 'notice' => [],
-                'title' => 'Envío rechazado',
-                'message' => '{movement_destination_process} rechazó {movement_units} unidades de {reference}. Rechazó {user}.',
-            ],
-            [
-                'key' => NotificationType::REFERENCE_WITHOUT_MOVEMENT,
-                'name' => 'REFERENCIA SIN MOVIMIENTO',
-                'description' => 'UNA REFERENCIA LLEVA 7 DÍAS O MÁS SIN MOVERSE EN UN PROCESO; SE REPITE CADA DÍA',
-                'icon' => 'FaClock', 'color' => '#F97316',
-                'recipients' => [['permissions' => ['movements.all'], 'by_process' => true]],
-                'tabs' => [...$order_tabs, 'process'], 'notice' => ['notice_days'],
-                'title' => 'Referencia sin movimiento',
-                'message' => '{reference} lleva {notice_days} días sin moverse en {process_name}.',
-                'days' => 7,
+            'relations' => [
+                Permission::class => Permission::whereIn('name', $permissions)->pluck('id')->map(fn ($id) => (int) $id)->all(),
             ],
         ];
 
-        $catalog = $this->notificationVariableCatalog();
-        $labels = collect($catalog)->flatMap(fn ($tab) => collect($tab['groups'])->flatMap(fn ($group) => collect($group['fields'])->mapWithKeys(fn ($field) => [$field['key'] => $field['label']])))->all();
+        $alert = $alert_for(NotificationEvent::TECHNICAL_SHEET);
+        $order_alert = $alert_for(NotificationEvent::PRODUCTION_ORDER);
 
-        return array_map(function ($definition) use ($catalog, $labels) {
-            $variables = array_map(fn ($tab) => $catalog[$tab], $definition['tabs']);
+        $equals = fn (string $field, string $value) => [['field' => $field, 'operator' => '=', 'value' => $value]];
 
-            if ($definition['notice']) {
-                $variables[] = [
-                    'label' => 'Notificación',
-                    'path' => 'notice',
-                    'groups' => [['title' => 'Datos de la notificación', 'path' => '', 'fields' => array_map(fn ($key) => $catalog['notice']['groups'][0]['fields'][$key], $definition['notice'])]],
-                ];
-            }
-
-            $recipients = array_map(fn ($recipient) => [
-                'model_type' => Permission::class,
-                'by_process' => $recipient['by_process'],
-            ], $definition['recipients']);
-
-            $permission_names = array_merge(...array_column($definition['recipients'], 'permissions'));
-            $relations = [
-                Permission::class => Permission::whereIn('name', $permission_names)->pluck('id')->map(fn ($id) => (int) $id)->all(),
-            ];
-
-            $settings = [
-                'key' => $definition['key'],
-                'icon' => $definition['icon'],
-                'color' => $definition['color'],
-                'recipients' => $recipients,
-                'variables' => array_values($variables),
-                'title' => $definition['title'],
-                'message' => $this->notificationHtml($definition['message'], $labels),
-            ];
-
-            if (isset($definition['days'])) {
-                $settings['days'] = $definition['days'];
-            }
-
-            return [
-                'key' => $definition['key'],
-                'name' => $definition['name'],
-                'description' => $definition['description'],
-                'settings' => $settings,
-                'relations' => $relations,
-            ];
-        }, $definitions);
+        return [
+            $alert('FICHA TÉCNICA CREADA', 'SE CREA UNA FICHA TÉCNICA A PARTIR DE UN PRODUCTO', 'created', $equals('origin', 'product'), 'FaFileMedical', '#0D9488', 'Ficha técnica creada', 'Nueva ficha técnica {technical_sheet_code}, creada por {user}.', ['technical_sheets.find', 'products.all']),
+            $alert('FICHA TÉCNICA CREADA POR TRANSFORMACIÓN', 'SE CREA UNA FICHA TÉCNICA A PARTIR DE LA TRANSFORMACIÓN DE OTRA', 'created', $equals('origin', 'transformation'), 'FaRandom', '#0D9488', 'Ficha técnica creada por transformación', 'Nueva ficha técnica {technical_sheet_code}, creada por {user} al transformar la ficha {origin_code}.', ['technical_sheets.find', 'products.all']),
+            $alert('FICHA TÉCNICA CANCELADA', 'UNA FICHA TÉCNICA PASA A CANCELADO', 'status_change', $equals('status', TechnicalSheet::CANCELLED), 'FaBan', '#F97316', 'Ficha técnica cancelada', 'La ficha técnica {technical_sheet_code} fue cancelada. Cambio de {user}.', ['technical_sheets.find']),
+            $alert('FICHA TÉCNICA EN REVISIÓN', 'UNA FICHA TÉCNICA PASA A EN REVISIÓN', 'status_change', $equals('status', TechnicalSheet::REVIEW), 'FaSearch', '#3B82F6', 'Ficha técnica en revisión', 'La ficha técnica {technical_sheet_code} pasó a En revisión. Cambio de {user}.', ['technical_sheets.find']),
+            $alert('PROCESO DE FICHA TÉCNICA CAMBIÓ DE ESTADO', 'UN PROCESO DE LA FICHA TÉCNICA CAMBIA DE ESTADO', 'detail_status_change', [], 'FaProjectDiagram', '#3B82F6', 'Proceso de ficha técnica actualizado', 'En la ficha técnica {technical_sheet_code}, el proceso {process_name} pasó de {change_old} a {change_new}. Cambio de {user}.', ['technical_sheets.find']),
+            $order_alert('ORDEN DE PRODUCCIÓN CREADA', 'SE CREA UNA NUEVA ORDEN DE PRODUCCIÓN', 'created', [], 'FaPlusSquare', '#0D9488', 'Orden de producción creada', 'Nueva orden de producción {production_order_consecutive}, referencia {reference}, creada por {user}.', ['technical_sheets.production_orders.all', 'technical_sheets.find']),
+            $order_alert('ORDEN DE PRODUCCIÓN PROGRAMADA', 'SE PONE O SE CAMBIA LA FECHA DE UN PROCESO DE UNA ORDEN DE PRODUCCIÓN', 'scheduled', [], 'FaCalendarAlt', '#7C5CD6', 'Orden de producción programada', 'La orden {reference} se programó en {process_name} para el {scheduled_date}.', ['productivity.all'], true),
+            $order_alert('ORDEN DE PRODUCCIÓN APROBADA', 'SE APRUEBA UNA ORDEN DE PRODUCCIÓN Y YA SE PUEDE PROGRAMAR', 'status_change', $equals('status', ProductionOrder::APPROVED), 'FaCheckCircle', '#16A34A', 'Orden de producción aprobada', 'La orden {reference} fue aprobada. Ya se puede programar.', ['technical_sheets.production_orders.all']),
+        ];
     }
 
     private function notificationHtml(string $template, array $labels): string
@@ -1714,7 +1720,7 @@ class ItemsAndSubitemsSeeder extends Seeder
             fn ($value) => $value !== null,
         );
 
-        $element = fn (string $label, string $path, string $key) => $field($label, $path, $key, 'entity');
+        $element = fn (string $label, string $path, string $key, bool $has_code = true) => $field($label, $path, $key, 'entity') + ($has_code ? [] : ['formats' => ['name', 'description', 'name_description']]);
 
         return [
             'technical_sheet' => [
@@ -1736,7 +1742,7 @@ class ItemsAndSubitemsSeeder extends Seeder
                     ]],
                     ['title' => 'Clasificación', 'path' => '', 'fields' => [
                         $element('Colección', 'collection', 'technical_sheet_collection'),
-                        $element('Subgrupo', 'subgroup', 'technical_sheet_subgroup'),
+                        $element('Subgrupo', 'subgroup', 'technical_sheet_subgroup', false),
                         $element('Tipo de prenda', 'garment_type', 'technical_sheet_garment_type'),
                         $element('Tono de lavado', 'wash_tone', 'technical_sheet_wash_tone'),
                         $element('Color', 'color', 'technical_sheet_color'),
@@ -1759,9 +1765,9 @@ class ItemsAndSubitemsSeeder extends Seeder
                     ]],
                     ['title' => 'Clasificación', 'path' => '', 'fields' => [
                         $element('Marca', 'trademark', 'product_trademark'),
-                        $element('Grupo', 'trademark.group.0', 'product_group'),
-                        $element('Subcategoría', 'subcategory', 'product_subcategory'),
-                        $element('Categoría', 'subcategory.category.0', 'product_category'),
+                        $element('Grupo', 'trademark.group.0', 'product_group', false),
+                        $element('Subcategoría', 'subcategory', 'product_subcategory', false),
+                        $element('Categoría', 'subcategory.category.0', 'product_category', false),
                     ]],
                 ],
             ],
@@ -1808,9 +1814,9 @@ class ItemsAndSubitemsSeeder extends Seeder
                         $field('Usuario', 'username', 'user_username'),
                     ]],
                     ['title' => 'Datos del empleado', 'path' => 'employee', 'fields' => [
-                        $element('Cargo', 'position', 'user_position'),
-                        $element('Área', 'position.area.0', 'user_area'),
-                        $element('Puesto de trabajo', 'workstation', 'user_workstation'),
+                        $element('Cargo', 'position', 'user_position', false),
+                        $element('Área', 'position.area.0', 'user_area', false),
+                        $element('Puesto de trabajo', 'workstation', 'user_workstation', false),
                     ]],
                     ['title' => 'Datos personales', 'path' => 'employee.person', 'fields' => [
                         $field('Nombres', 'names', 'user_names'),

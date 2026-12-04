@@ -17,6 +17,7 @@ class RejectUnsafeInput
     private const EXCLUDED_KEYS = ['password', 'password_confirmation', 'current_password', 'regex'];
 
     private const HTML_ALLOWED = [
+        'api/notification_types/store' => '/^settings\.message$/',
         'api/notification_types/update/*' => '/^settings\.message$/',
     ];
 

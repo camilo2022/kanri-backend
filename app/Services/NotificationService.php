@@ -3,14 +3,12 @@
 namespace App\Services;
 
 use App\Jobs\SendNotification;
-use App\Models\Area;
-use App\Models\Employee;
 use App\Models\Notification;
 use App\Models\NotificationType;
+use App\Models\Operation;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\Process;
-use App\Models\Role;
+use App\Models\Subprocess;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -24,17 +22,6 @@ use Illuminate\Support\Collection;
 
 class NotificationService
 {
-    public const RECIPIENT_MODELS = [
-        Permission::class,
-        Role::class,
-        Area::class,
-        Position::class,
-        Employee::class,
-        Process::class,
-    ];
-
-    public const OPERATORS = ['filled', 'empty', 'equals', 'not_equals'];
-
     private const ALLOWED_TAGS = ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'span', 'h2', 'h3'];
 
     private const REMOVED_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'svg', 'math', 'form', 'input', 'button', 'textarea', 'select'];
@@ -95,46 +82,39 @@ class NotificationService
     ];
 
     /**
-     * Única puerta de entrada de las notificaciones: busca el tipo, resuelve quién la recibe, arma el mensaje con la
-     * plantilla del tipo, guarda una fila por destinatario y manda cada una a la cola.
+     * Única puerta de entrada de las notificaciones: resuelve quién recibe la alerta, arma el mensaje con su plantilla,
+     * guarda una fila por destinatario y manda cada una a la cola.
      *
-     * $context trae los registros del evento con los nombres que usan las variables del tipo (settings.variables):
-     * 'technical_sheet', 'production_order', 'process', 'subprocess', 'operation', 'user' (quien hace la acción),
-     * 'movement' y 'notice', cada uno como modelo o arreglo. Los ids de 'process', 'subprocess' y 'operation' sirven
-     * además para los destinatarios que exigen el proceso del evento.
-     * $options: 'model' (registro de origen), 'path' (pantalla a la que lleva) y 'once_per_day' (no repite el aviso a
-     * la misma persona por el mismo registro en el mismo día).
+     * $context trae los registros del evento con los nombres que usan las variables (las de la entidad y las del
+     * disparador): 'technical_sheet', 'process', 'subprocess', 'operation', 'change', 'origin' y 'user' (quien hizo la
+     * acción), como modelos o arreglos. Los ids de 'process', 'subprocess' y 'operation' sirven además para los
+     * destinatarios que exigen el proceso del evento. $root es el registro al que se refiere el aviso y $actor_id quien
+     * hizo la acción (no recibe el aviso si la alerta tiene `exclude_actor`).
      */
-    public function notificar(string $key, array $context, array $options = []): Collection
+    public function notify(NotificationType $notification_type, array $context, ?Model $root = null, ?int $actor_id = null): Collection
     {
-        $notification_type = NotificationType::key($key)->first();
-
-        if (! $notification_type || blank($notification_type->settings->title ?? null) || blank($notification_type->settings->message ?? null)) {
+        if (blank($notification_type->settings->title ?? null) || blank($notification_type->settings->message ?? null)) {
             return collect();
         }
 
-        $context = $this->completeContext($context);
         $message = $this->render($notification_type, $context);
-        $model = $options['model'] ?? null;
         $notifications = collect();
 
-        foreach ($this->recipients($notification_type, $context) as $user) {
-            if (($options['once_per_day'] ?? false) && $model && $this->alreadyNotifiedToday($notification_type, $user, $model)) {
-                continue;
-            }
+        $recipients = $this->recipients($notification_type, $context)
+            ->reject(fn ($user) => ($notification_type->settings->exclude_actor ?? false) && $user->id === $actor_id);
 
+        foreach ($recipients as $user) {
             $notification = new Notification;
             $notification->notification_type_id = $notification_type->id;
             $notification->user_id = $user->id;
             $notification->title = $notification_type->settings->title;
             $notification->message = $message;
-            $notification->path = $options['path'] ?? null;
-            $notification->model_type = $model ? $model::class : null;
-            $notification->model_id = $model?->getKey();
+            $notification->model_type = $root ? $root::class : null;
+            $notification->model_id = $root?->getKey();
             $notification->status = Notification::PENDING;
             $notification->save();
 
-            SendNotification::dispatch($notification->id);
+            SendNotification::dispatch($notification->id)->afterCommit();
 
             $notifications->push($notification);
         }
@@ -143,8 +123,8 @@ class NotificationService
     }
 
     /**
-     * Une a quienes resuelve cada destinatario de settings.recipients: un modelo (permiso, rol, área, cargo, empleado o
-     * proceso) con los registros elegidos. Un destinatario con `by_process` solo alcanza a quienes además tienen el
+     * Une a quienes resuelve cada destinatario de settings.recipients: un modelo (permiso, usuario, proceso, subproceso
+     * u operación, los de getModelTypesFromNotifications) con los registros elegidos, que viven en model_has_subitems. Un destinatario con `by_process` solo alcanza a quienes además tienen el
      * proceso, subproceso u operación del evento; los demás no tienen esa condición.
      */
     public function recipients(NotificationType $notification_type, array $context): Collection
@@ -152,7 +132,7 @@ class NotificationService
         $users = collect();
 
         foreach ($notification_type->settings->recipients ?? [] as $recipient) {
-            $ids = array_values((array) ($recipient->model_ids ?? []));
+            $ids = $notification_type->related($recipient->model_type)->pluck($this->recipientKey($recipient->model_type))->all();
 
             if ($ids === []) {
                 continue;
@@ -162,11 +142,10 @@ class NotificationService
 
             match ($recipient->model_type) {
                 Permission::class => $query->whereHas('permissions', fn ($permission) => $permission->whereIn('permissions.id', $ids)),
-                Role::class => $query->whereHas('roles', fn ($role) => $role->whereIn('roles.id', $ids)),
-                Employee::class => $query->whereIn('users.employee_id', $ids),
-                Position::class => $query->whereHas('employee', fn ($employee) => $employee->whereIn('position_id', $ids)),
-                Area::class => $query->whereHas('employee', fn ($employee) => $employee->whereHas('position', fn ($position) => $position->whereHas('area', fn ($area) => $area->whereIn('subitems.id', $ids)))),
+                User::class => $query->whereIn('users.id', $ids),
                 Process::class => $query->whereHas('processes', fn ($process) => $process->whereIn('subitems.id', $ids)),
+                Subprocess::class => $query->whereHas('subprocesses', fn ($subprocess) => $subprocess->whereIn('subitems.id', $ids)),
+                Operation::class => $query->whereHas('operations', fn ($operation) => $operation->whereIn('subitems.id', $ids)),
                 default => $query->whereRaw('1 = 0'),
             };
 
@@ -210,6 +189,11 @@ class NotificationService
         return $this->export($document, $root);
     }
 
+    private function recipientKey(string $model_type): string
+    {
+        return in_array($model_type, [Process::class, Subprocess::class, Operation::class], true) ? 'subitems.id' : (new $model_type)->getTable().'.id';
+    }
+
     private function filterByProcess($query, array $context): bool
     {
         $process_id = data_get($context, 'process.id');
@@ -235,17 +219,6 @@ class NotificationService
         return true;
     }
 
-    private function completeContext(array $context): array
-    {
-        $production_order = $context['production_order'] ?? null;
-
-        if ($production_order && ! isset($context['technical_sheet'])) {
-            $context['technical_sheet'] = $production_order->technical_sheet;
-        }
-
-        return $context;
-    }
-
     private function render(NotificationType $notification_type, array $context): string
     {
         [$document, $root] = $this->load($notification_type->settings->message);
@@ -266,7 +239,7 @@ class NotificationService
     {
         $fields = [];
 
-        foreach ($notification_type->settings->variables ?? [] as $tab) {
+        foreach ($notification_type->resolvedVariables() as $tab) {
             foreach ($tab->groups ?? [] as $group) {
                 foreach ($group->fields ?? [] as $field) {
                     $path = array_filter([$tab->path ?? '', $group->path ?? '', $field->field], fn ($segment) => $segment !== '');
@@ -427,15 +400,5 @@ class NotificationService
         }
 
         return implode('; ', $clean);
-    }
-
-    private function alreadyNotifiedToday(NotificationType $notification_type, User $user, Model $model): bool
-    {
-        return Notification::where('notification_type_id', $notification_type->id)
-            ->where('user_id', $user->id)
-            ->where('model_type', $model::class)
-            ->where('model_id', $model->getKey())
-            ->whereDate('created_at', today())
-            ->exists();
     }
 }

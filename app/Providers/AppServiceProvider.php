@@ -4,9 +4,15 @@ namespace App\Providers;
 
 use App\Mcp\ActorResolver;
 use App\Models\MovementDetail;
+use App\Models\ProductionOrder;
+use App\Models\ProductionOrderDetail;
 use App\Models\Report;
+use App\Models\TechnicalSheet;
+use App\Models\TechnicalSheetDetail;
 use App\Observers\MovementDetailObserver;
+use App\Observers\NotificationObserver;
 use App\Policies\ReportPolicy;
+use App\Services\NotificationRecorder;
 use App\Support\ApiValidator;
 use App\Support\ValidationMessages;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -26,6 +32,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         Passport::ignoreRoutes();
+
+        $this->app->singleton(NotificationRecorder::class);
     }
 
     public function boot(): void
@@ -40,6 +48,11 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::policy(Report::class, ReportPolicy::class);
         MovementDetail::observe(MovementDetailObserver::class);
+
+        // Un solo observer genérico para las notificaciones: cada modelo que genera eventos (ver NotificationEvent) se registra aquí
+        foreach ([TechnicalSheet::class, TechnicalSheetDetail::class, ProductionOrder::class, ProductionOrderDetail::class] as $model) {
+            $model::observe(NotificationObserver::class);
+        }
 
         // La llave de IA (token ai_token) solo la acepta el asistente (ActorResolver); la API normal la trata como inexistente.
         // Se reconoce también por su única habilidad, para que un token con el nombre anterior (ai_key) tampoco sirva
