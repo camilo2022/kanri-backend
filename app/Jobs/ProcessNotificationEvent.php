@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Models\Notification;
 use App\Models\NotificationEvent;
 use App\Models\NotificationType;
 use App\Services\NotificationService;
@@ -41,7 +42,10 @@ class ProcessNotificationEvent implements ShouldQueue
         'movement.without_movement' => MovementWithoutMovement::class,
     ];
 
-    public function __construct(public array $photo) {}
+    public function __construct(public array $photo)
+    {
+        $this->onQueue(Notification::QUEUE);
+    }
 
     /**
      * Un campo vigilado cambió si aparece en `changes`. Si se vigila un dato dentro de un JSON (`settings.date`), solo cuenta

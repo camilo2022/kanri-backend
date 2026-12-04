@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Models\Notification;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
@@ -10,6 +11,8 @@ use Illuminate\Foundation\Events\Dispatchable;
 class NotificationRead implements ShouldBroadcast
 {
     use Dispatchable, InteractsWithSockets;
+
+    public string $broadcastQueue = Notification::QUEUE;
 
     public function __construct(public int $user_id, public array $ids = [], public bool $all = false) {}
 
