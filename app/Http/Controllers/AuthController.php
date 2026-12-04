@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Auth\AuthPushTokenRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Mcp\ActorResolver;
 use App\Models\Module;
@@ -11,6 +12,7 @@ use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 use OpenApi\Annotations as OA;
 
 /**
@@ -232,6 +234,85 @@ class AuthController extends Controller
                     'navegation' => $navegation,
                 ],
                 'Usuario obtenido',
+                200
+            );
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Put(
+     *     path="/auth/push_token",
+     *     tags={"Auth"},
+     *     summary="Registrar el celular para las notificaciones push",
+     *     description="Guarda el token de Expo del celular en la sesión con la que se hace la petición (cada sesión es un celular o un navegador). Cerrar sesión borra el token con la sesión. Si el mismo token estaba en otra sesión, se le quita a esa otra para que el aviso no llegue a la persona equivocada. No pide permiso: cualquier usuario con sesión registra su propio celular.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\RequestBody(
+     *         required=true,
+     *
+     *         @OA\JsonContent(
+     *             required={"push_token", "platform"},
+     *
+     *             @OA\Property(property="push_token", type="string", example="ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]"),
+     *             @OA\Property(property="platform", type="string", enum={"android", "ios"}, example="android")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=200,
+     *         description="Celular registrado.",
+     *
+     *         @OA\JsonContent(
+     *
+     *             @OA\Property(property="data", type="object", @OA\Property(property="platform", type="string", example="android")),
+     *             @OA\Property(property="message", type="string", example="Celular registrado para las notificaciones."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=422,
+     *         description="Error de validación.",
+     *
+     *         @OA\JsonContent(
+     *             ref="#/components/schemas/ValidationErrorResponse",
+     *             example={
+     *                 "message": "Error de validación.",
+     *                 "attributes": {"push_token": "Token de notificaciones del celular"},
+     *                 "errors": {"push_token": {"El token de notificaciones no es válido."}}
+     *             }
+     *         )
+     *     ),
+     *
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function push_token(AuthPushTokenRequest $request)
+    {
+        try {
+            $access_token = $request->user()->currentAccessToken();
+
+            PersonalAccessToken::where('push_token', $request->input('push_token'))
+                ->where('id', '!=', $access_token->id)
+                ->update(['push_token' => null, 'push_platform' => null]);
+
+            $access_token->forceFill([
+                'push_token' => $request->input('push_token'),
+                'push_platform' => $request->input('platform'),
+            ])->save();
+
+            return $this->successResponse(
+                ['platform' => $request->input('platform')],
+                'Celular registrado para las notificaciones.',
                 200
             );
         } catch (\Throwable $e) {

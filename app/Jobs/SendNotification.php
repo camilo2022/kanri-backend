@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Events\NotificationSent;
 use App\Models\Notification;
+use App\Services\ExpoPushService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
@@ -29,6 +30,8 @@ class SendNotification implements ShouldQueue
         $notification->save();
 
         NotificationSent::dispatch($notification);
+
+        app(ExpoPushService::class)->send($notification);
     }
 
     public function failed(?Throwable $exception): void

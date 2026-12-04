@@ -50,7 +50,7 @@ class AppServiceProvider extends ServiceProvider
         MovementDetail::observe(MovementDetailObserver::class);
 
         // Un solo observer genérico para las notificaciones: cada modelo que genera eventos (ver NotificationEvent) se registra aquí
-        foreach ([TechnicalSheet::class, TechnicalSheetDetail::class, ProductionOrder::class, ProductionOrderDetail::class] as $model) {
+        foreach ([TechnicalSheet::class, TechnicalSheetDetail::class, ProductionOrder::class, ProductionOrderDetail::class, MovementDetail::class] as $model) {
             $model::observe(NotificationObserver::class);
         }
 

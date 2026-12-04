@@ -29,6 +29,8 @@ class NotificationRecorder
                 }
             }
 
+            // Al crear un registro, sus hijos (cantidades, detalles) se guardan justo después en la misma petición: se espera
+            // unos segundos para que el job los encuentre
             ProcessNotificationEvent::dispatch([
                 'model' => $model::class,
                 'id' => $model->getKey(),
@@ -36,7 +38,7 @@ class NotificationRecorder
                 'changes' => $changes,
                 'attributes' => $model->getAttributes(),
                 'actor_id' => auth()->id(),
-            ])->afterCommit();
+            ])->delay($observer === 'created' ? now()->addSeconds(3) : null)->afterCommit();
         } catch (\Throwable $e) {
             report($e);
         }

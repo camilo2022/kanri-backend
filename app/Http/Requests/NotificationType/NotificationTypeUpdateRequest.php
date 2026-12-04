@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\NotificationType;
 
+use App\Models\NotificationEvent;
 use App\Models\NotificationType;
 use App\Services\NotificationService;
 use App\Services\PermissionService;
@@ -43,6 +44,7 @@ class NotificationTypeUpdateRequest extends FormRequest
             'settings.color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'settings.title' => ['required', 'string', 'max:120', 'regex:/^\p{Lu}[^\p{Lu}]*$/u'],
             'settings.message' => ['required', 'string', 'max:5000'],
+            'settings.parameters' => ['nullable', 'array'],
             'settings.recipients' => ['required', 'array', 'min:1'],
             'settings.recipients.*.model_type' => ['required', 'string', 'distinct', 'in:'.implode(',', array_column($this->getModelTypesFromNotifications(), 'model'))],
             'settings.recipients.*.model_ids' => ['required', 'array', 'min:1'],
@@ -59,6 +61,25 @@ class NotificationTypeUpdateRequest extends FormRequest
             if (! $notification_type || $validator->errors()->isNotEmpty()) {
                 return;
             }
+
+            $trigger = collect(NotificationEvent::key((string) ($notification_type->settings->event ?? ''))->first()?->settings->triggers ?? [])->firstWhere('key', $notification_type->settings->trigger ?? null);
+            // Parámetros numéricos que declara el disparador (por ejemplo los días sin movimiento): son obligatorios
+            $parameters = [];
+
+            foreach ($trigger->parameters ?? [] as $parameter) {
+                $value = $this->input('settings.parameters.'.$parameter->key);
+                $minimum = $parameter->min ?? 1;
+
+                if (! is_numeric($value) || (int) $value != $value || (int) $value < $minimum) {
+                    $validator->errors()->add('settings.parameters.'.$parameter->key, 'Indique '.mb_strtolower($parameter->label)." (mínimo {$minimum}).");
+
+                    continue;
+                }
+
+                $parameters[$parameter->key] = (int) $value;
+            }
+
+            ksort($parameters);
 
             foreach ($this->input('settings.recipients', []) as $index => $recipient) {
                 $ids = array_values(array_unique($recipient['model_ids']));
@@ -146,6 +167,7 @@ class NotificationTypeUpdateRequest extends FormRequest
             'settings.title' => 'Título',
             'settings.message' => 'Mensaje',
             'settings.recipients' => 'Destinatarios',
+            'settings.parameters.days' => 'Días sin movimiento',
             'settings.recipients.*.model_type' => 'Modelo del destinatario',
             'settings.recipients.*.model_ids' => 'Registros del destinatario',
             'settings.recipients.*.model_ids.*' => 'Registro del destinatario',

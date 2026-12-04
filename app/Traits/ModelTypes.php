@@ -220,6 +220,14 @@ trait ModelTypes
                 'option' => 'title',
                 'group' => 'permissions',
             ],
+            'position' => [
+                'label' => 'ÁREAS',
+                'model' => Position::class,
+                'url' => '/organizational_structure/areas/all',
+                'value' => 'id',
+                'option' => 'name',
+                'group' => 'positions',
+            ],
             'user' => [
                 'label' => 'USUARIOS',
                 'model' => User::class,

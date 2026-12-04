@@ -45,6 +45,7 @@ class NotificationTypeCollection extends ResourceCollection
                         'label' => $trigger->label,
                         'fields' => $trigger->fields,
                         'variables' => $trigger->variables,
+                        'parameters' => $trigger->parameters ?? [],
                     ])->all(),
                 ],
             ]),
