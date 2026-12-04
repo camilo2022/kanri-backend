@@ -8,6 +8,7 @@ use App\Http\Requests\NotificationType\NotificationTypeStoreRequest;
 use App\Http\Requests\NotificationType\NotificationTypeUpdateRequest;
 use App\Http\Resources\NotificationType\NotificationTypeCollection;
 use App\Http\Resources\NotificationType\NotificationTypeResource;
+use App\Models\NotificationEvent;
 use App\Models\NotificationType;
 use App\Services\NotificationService;
 use App\Traits\ApiMessage;
@@ -303,6 +304,17 @@ class NotificationTypeController extends Controller
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
+    /**
+     * Parámetros numéricos que declara el disparador (días sin movimiento…), tomados del request ya validado.
+     */
+    private function parameters(string $event_key, string $trigger_key, $request): array
+    {
+        $trigger = collect(NotificationEvent::key($event_key)->first()?->settings->triggers ?? [])->firstWhere('key', $trigger_key);
+        $parameters = collect($trigger->parameters ?? [])->mapWithKeys(fn ($parameter) => [$parameter->key => $request->integer('settings.parameters.'.$parameter->key)])->all();
+
+        return $parameters ? ['parameters' => $parameters] : [];
+    }
+
     public function store(NotificationTypeStoreRequest $request)
     {
         try {
@@ -327,6 +339,7 @@ class NotificationTypeController extends Controller
                 ])->values()->all(),
                 'exclude_actor' => false,
                 'active' => true,
+                ...$this->parameters($request->input('settings.event'), $request->input('settings.trigger'), $request),
             ];
             $notification_type->save();
 
@@ -410,6 +423,12 @@ class NotificationTypeController extends Controller
                 'model_type' => $recipient['model_type'],
                 'by_process' => (bool) $recipient['by_process'],
             ])->values()->all();
+
+            $parameters = $this->parameters($settings['event'] ?? '', $settings['trigger'] ?? '', $request);
+
+            if ($parameters) {
+                $settings['parameters'] = $parameters['parameters'];
+            }
 
             $notification_type->settings = $settings;
             $notification_type->save();

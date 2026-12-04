@@ -18,6 +18,8 @@ class NotificationEvent extends Model implements Auditable
 
     public const PRODUCTION_ORDER = 'production_order';
 
+    public const MOVEMENT = 'movement';
+
     protected $table = 'subitems';
 
     protected $fillable = [

@@ -7,6 +7,7 @@ use App\Models\Notification;
 use App\Models\NotificationType;
 use App\Models\Operation;
 use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Process;
 use App\Models\Subprocess;
 use App\Models\User;
@@ -89,9 +90,9 @@ class NotificationService
      * disparador): 'technical_sheet', 'process', 'subprocess', 'operation', 'change', 'origin' y 'user' (quien hizo la
      * acción), como modelos o arreglos. Los ids de 'process', 'subprocess' y 'operation' sirven además para los
      * destinatarios que exigen el proceso del evento. $root es el registro al que se refiere el aviso y $actor_id quien
-     * hizo la acción (no recibe el aviso si la alerta tiene `exclude_actor`).
+     * hizo la acción (no recibe el aviso si la alerta tiene `exclude_actor`). Con `$once_per_day` no se repite el aviso a la misma persona por el mismo registro en el mismo día.
      */
-    public function notify(NotificationType $notification_type, array $context, ?Model $root = null, ?int $actor_id = null): Collection
+    public function notify(NotificationType $notification_type, array $context, ?Model $root = null, ?int $actor_id = null, bool $once_per_day = false): Collection
     {
         if (blank($notification_type->settings->title ?? null) || blank($notification_type->settings->message ?? null)) {
             return collect();
@@ -101,7 +102,13 @@ class NotificationService
         $notifications = collect();
 
         $recipients = $this->recipients($notification_type, $context)
-            ->reject(fn ($user) => ($notification_type->settings->exclude_actor ?? false) && $user->id === $actor_id);
+            ->reject(fn ($user) => ($notification_type->settings->exclude_actor ?? false) && $user->id === $actor_id)
+            ->reject(fn ($user) => $once_per_day && $root && Notification::where('notification_type_id', $notification_type->id)
+                ->where('user_id', $user->id)
+                ->where('model_type', $root::class)
+                ->where('model_id', $root->getKey())
+                ->whereDate('created_at', today())
+                ->exists());
 
         foreach ($recipients as $user) {
             $notification = new Notification;
@@ -143,6 +150,7 @@ class NotificationService
             match ($recipient->model_type) {
                 Permission::class => $query->whereHas('permissions', fn ($permission) => $permission->whereIn('permissions.id', $ids)),
                 User::class => $query->whereIn('users.id', $ids),
+                Position::class => $query->whereHas('employee', fn ($employee) => $employee->whereIn('position_id', $ids)),
                 Process::class => $query->whereHas('processes', fn ($process) => $process->whereIn('subitems.id', $ids)),
                 Subprocess::class => $query->whereHas('subprocesses', fn ($subprocess) => $subprocess->whereIn('subitems.id', $ids)),
                 Operation::class => $query->whereHas('operations', fn ($operation) => $operation->whereIn('subitems.id', $ids)),
@@ -196,17 +204,21 @@ class NotificationService
 
     private function filterByProcess($query, array $context): bool
     {
-        $process_id = data_get($context, 'process.id');
+        $process_ids = collect([data_get($context, 'process.id')])
+            ->merge(collect(data_get($context, 'processes', []))->pluck('id'))
+            ->filter()
+            ->unique()
+            ->values();
         $subprocess_id = data_get($context, 'subprocess.id');
         $operation_id = data_get($context, 'operation.id');
 
-        if (! $process_id && ! $subprocess_id && ! $operation_id) {
+        if ($process_ids->isEmpty() && ! $subprocess_id && ! $operation_id) {
             return false;
         }
 
-        $query->where(function ($users) use ($process_id, $subprocess_id, $operation_id) {
-            if ($process_id) {
-                $users->orWhereHas('processes', fn ($process) => $process->where('subitems.id', $process_id));
+        $query->where(function ($users) use ($process_ids, $subprocess_id, $operation_id) {
+            if ($process_ids->isNotEmpty()) {
+                $users->orWhereHas('processes', fn ($process) => $process->whereIn('subitems.id', $process_ids));
             }
             if ($subprocess_id) {
                 $users->orWhereHas('subprocesses', fn ($subprocess) => $subprocess->where('subitems.id', $subprocess_id));

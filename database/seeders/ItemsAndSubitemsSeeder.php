@@ -22,6 +22,8 @@ use App\Models\HealthEntity;
 use App\Models\Item;
 use App\Models\NotificationEvent;
 use App\Models\NotificationType;
+use App\Models\Movement;
+use App\Models\MovementDetail;
 use App\Models\Operation;
 use App\Models\Permission;
 use App\Models\PensionFund;
@@ -1524,6 +1526,12 @@ class ItemsAndSubitemsSeeder extends Seeder
             $option(ProductionOrder::CANCELLED, 'Cancelada'),
         ];
 
+        $movement_statuses = [
+            $option(MovementDetail::APPROVED, 'Aprobado'),
+            $option(MovementDetail::DECLINED, 'Rechazado'),
+            $option(MovementDetail::CANCELLED, 'Cancelado'),
+        ];
+
         $process = $catalog['process'];
         $process['groups'][0]['fields'] = [$process['groups'][0]['fields'][0]];
 
@@ -1541,7 +1549,7 @@ class ItemsAndSubitemsSeeder extends Seeder
             'description' => 'ALERTAS DE LA FICHA TÉCNICA: CREACIÓN, CAMBIO DE ESTADO Y CAMBIO DE ESTADO DE SUS PROCESOS',
             'settings' => [
                 'key' => NotificationEvent::TECHNICAL_SHEET,
-                'label' => 'Ficha técnica',
+                'label' => 'FICHA TÉCNICA',
                 'model' => TechnicalSheet::class,
                 'variables' => [$catalog['technical_sheet'], $catalog['product'], $catalog['person']],
                 'triggers' => [
@@ -1597,7 +1605,7 @@ class ItemsAndSubitemsSeeder extends Seeder
             'description' => 'ALERTAS DE LA ORDEN DE PRODUCCIÓN: CREACIÓN, CAMBIO DE ESTADO Y PROGRAMACIÓN EN UN PROCESO',
             'settings' => [
                 'key' => NotificationEvent::PRODUCTION_ORDER,
-                'label' => 'Orden de producción',
+                'label' => 'ORDEN DE PRODUCCIÓN',
                 'model' => ProductionOrder::class,
                 'variables' => [$catalog['production_order'], $catalog['technical_sheet'], $catalog['product'], $catalog['person']],
                 'triggers' => [
@@ -1627,7 +1635,7 @@ class ItemsAndSubitemsSeeder extends Seeder
                         'label' => 'Programación de la orden de producción en un proceso',
                         'model' => ProductionOrderDetail::class,
                         'observer' => ['created', 'updated'],
-                        'watch' => ['settings'],
+                        'watch' => ['settings.date'],
                         'to_root' => 'production_order',
                         'fields' => [],
                         'variables' => [$process, [
@@ -1635,6 +1643,70 @@ class ItemsAndSubitemsSeeder extends Seeder
                             'path' => 'scheduled',
                             'groups' => [['title' => 'Fecha', 'path' => '', 'fields' => [
                                 ['label' => 'Fecha programada', 'field' => 'date', 'key' => 'scheduled_date', 'type' => 'date'],
+                            ]]],
+                        ]],
+                        'process_context' => ['process' => 'process.id'],
+                    ],
+                ],
+            ],
+        ], [
+            'name' => 'MOVIMIENTO',
+            'description' => 'ALERTAS DE LOS MOVIMIENTOS: UNIDADES ENVIADAS Y RECIBIDAS ENTRE PROCESOS Y CAMBIO DE ESTADO DE UN ENVÍO',
+            'settings' => [
+                'key' => NotificationEvent::MOVEMENT,
+                'label' => 'MOVIMIENTO',
+                'model' => MovementDetail::class,
+                'variables' => [$catalog['production_order'], $catalog['technical_sheet'], $catalog['product'], $catalog['person']],
+                'triggers' => [
+                    [
+                        'key' => 'units_sent',
+                        'label' => 'Envío de unidades: aviso para el proceso de origen',
+                        'model' => MovementDetail::class,
+                        'observer' => 'created',
+                        'to_root' => 'movement',
+                        'fields' => [],
+                        'variables' => [$catalog['movement']],
+                        'process_context' => ['process' => 'process.id'],
+                    ],
+                    [
+                        'key' => 'units_received',
+                        'label' => 'Envío de unidades: aviso para el proceso destino',
+                        'model' => MovementDetail::class,
+                        'observer' => 'created',
+                        'to_root' => 'movement',
+                        'fields' => [],
+                        'variables' => [$catalog['movement']],
+                        'process_context' => ['process' => 'process.id'],
+                    ],
+                    [
+                        'key' => 'status_change',
+                        'label' => 'Cambio de estado de un envío',
+                        'model' => MovementDetail::class,
+                        'observer' => 'updated',
+                        'watch' => ['status'],
+                        'to_root' => 'movement',
+                        'fields' => [
+                            ['key' => 'status', 'label' => 'Estado nuevo', 'type' => 'enum', 'options' => $movement_statuses],
+                        ],
+                        'variables' => [$catalog['movement']],
+                        'process_context' => ['processes' => 'processes.*.id'],
+                    ],
+                    [
+                        'key' => 'without_movement',
+                        'label' => 'Referencia sin movimiento en un proceso',
+                        'model' => Movement::class,
+                        'observer' => 'schedule',
+                        'to_root' => '',
+                        'fields' => [],
+                        'parameters' => [
+                            ['key' => 'days', 'label' => 'Días sin movimiento', 'min' => 1, 'default' => 7],
+                        ],
+                        'once_per_day' => true,
+                        'variables' => [$process, [
+                            'label' => 'Quietud',
+                            'path' => 'idle',
+                            'groups' => [['title' => 'Tiempo sin moverse', 'path' => '', 'fields' => [
+                                ['label' => 'Días sin movimiento', 'field' => 'days', 'key' => 'idle_days', 'type' => 'number'],
                             ]]],
                         ]],
                         'process_context' => ['process' => 'process.id'],
@@ -1665,7 +1737,7 @@ class ItemsAndSubitemsSeeder extends Seeder
             }
         }
 
-        $alert_for = fn (string $event_key) => fn (string $name, string $description, string $trigger, array $conditions, string $icon, string $color, string $title, string $message, array $permissions, bool $by_process = false) => [
+        $alert_for = fn (string $event_key) => fn (string $name, string $description, string $trigger, array $conditions, string $icon, string $color, string $title, string $message, array $permissions, bool $by_process = false, array $parameters = []) => [
             'name' => $name,
             'description' => $description,
             'settings' => [
@@ -1679,6 +1751,7 @@ class ItemsAndSubitemsSeeder extends Seeder
                 'recipients' => [['model_type' => Permission::class, 'by_process' => $by_process]],
                 'exclude_actor' => false,
                 'active' => true,
+                ...($parameters ? ['parameters' => $parameters] : []),
             ],
             'relations' => [
                 Permission::class => Permission::whereIn('name', $permissions)->pluck('id')->map(fn ($id) => (int) $id)->all(),
@@ -1687,6 +1760,7 @@ class ItemsAndSubitemsSeeder extends Seeder
 
         $alert = $alert_for(NotificationEvent::TECHNICAL_SHEET);
         $order_alert = $alert_for(NotificationEvent::PRODUCTION_ORDER);
+        $movement_alert = $alert_for(NotificationEvent::MOVEMENT);
 
         $equals = fn (string $field, string $value) => [['field' => $field, 'operator' => '=', 'value' => $value]];
 
@@ -1699,6 +1773,12 @@ class ItemsAndSubitemsSeeder extends Seeder
             $order_alert('ORDEN DE PRODUCCIÓN CREADA', 'SE CREA UNA NUEVA ORDEN DE PRODUCCIÓN', 'created', [], 'FaPlusSquare', '#0D9488', 'Orden de producción creada', 'Nueva orden de producción {production_order_consecutive}, referencia {reference}, creada por {user}.', ['technical_sheets.production_orders.all', 'technical_sheets.find']),
             $order_alert('ORDEN DE PRODUCCIÓN PROGRAMADA', 'SE PONE O SE CAMBIA LA FECHA DE UN PROCESO DE UNA ORDEN DE PRODUCCIÓN', 'scheduled', [], 'FaCalendarAlt', '#7C5CD6', 'Orden de producción programada', 'La orden {reference} se programó en {process_name} para el {scheduled_date}.', ['productivity.all'], true),
             $order_alert('ORDEN DE PRODUCCIÓN APROBADA', 'SE APRUEBA UNA ORDEN DE PRODUCCIÓN Y YA SE PUEDE PROGRAMAR', 'status_change', $equals('status', ProductionOrder::APPROVED), 'FaCheckCircle', '#16A34A', 'Orden de producción aprobada', 'La orden {reference} fue aprobada. Ya se puede programar.', ['technical_sheets.production_orders.all']),
+            $movement_alert('UNIDADES ENVIADAS', 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DE ORIGEN', 'units_sent', [], 'FaPaperPlane', '#3B82F6', 'Unidades enviadas', '{user} pasó {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.', ['movements.all'], true),
+            $movement_alert('UNIDADES RECIBIDAS', 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DESTINO', 'units_received', [], 'FaBoxOpen', '#16A34A', 'Unidades recibidas', '{movement_units} unidades de {reference} llegaron a {movement_destination_process}. Falta aprobarlas.', ['movements.all'], true),
+            $movement_alert('ENVÍO APROBADO', 'EL PROCESO DESTINO APRUEBA LAS UNIDADES RECIBIDAS', 'status_change', $equals('status', MovementDetail::APPROVED), 'FaThumbsUp', '#16A34A', 'Envío aprobado', '{movement_destination_process} aprobó {movement_units} unidades de {reference}. Aprobó {user}.', ['movements.all'], true),
+            $movement_alert('ENVÍO RECHAZADO', 'EL PROCESO DESTINO RECHAZA LAS UNIDADES RECIBIDAS', 'status_change', $equals('status', MovementDetail::DECLINED), 'FaThumbsDown', '#DC2626', 'Envío rechazado', '{movement_destination_process} rechazó {movement_units} unidades de {reference}. Rechazó {user}.', ['movements.all'], true),
+            $movement_alert('ENVÍO CANCELADO', 'QUIEN HIZO UN ENVÍO LO CANCELA', 'status_change', $equals('status', MovementDetail::CANCELLED), 'FaTimesCircle', '#F97316', 'Envío cancelado', '{user} canceló el envío de {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.', ['movements.all'], true),
+            $movement_alert('REFERENCIA SIN MOVIMIENTO', 'UNA REFERENCIA LLEVA LOS DÍAS INDICADOS SIN MOVERSE EN UN PROCESO; SE REPITE CADA DÍA', 'without_movement', [], 'FaClock', '#F97316', 'Referencia sin movimiento', '{reference} lleva {idle_days} días sin moverse en {process_name}.', ['movements.all'], true, ['days' => 7]),
         ];
     }
 

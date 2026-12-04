@@ -17,6 +17,8 @@ return new class extends Migration
             $table->text('name');
             $table->string('token', 64)->unique();
             $table->text('abilities')->nullable();
+            $table->string('push_token', 255)->nullable()->index()->comment('Token de Expo del celular de esta sesión');
+            $table->string('push_platform', 10)->nullable()->comment('Plataforma del celular: android o ios');
             $table->timestamp('last_used_at')->nullable();
             $table->timestamp('expires_at')->nullable()->index();
             $table->timestamps();

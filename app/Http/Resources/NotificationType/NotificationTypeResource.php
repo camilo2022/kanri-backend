@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\NotificationType;
 
+use App\Models\NotificationEvent;
 use App\Models\User;
 use App\Services\NotificationService;
 use App\Traits\ModelTypes;
@@ -36,11 +37,19 @@ class NotificationTypeResource extends JsonResource
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'item' => $this->item,
+                'trigger' => $this->trigger(),
                 'recipients' => $recipients,
             ],
             'model_types' => $this->getModelTypesFromNotifications(),
             'formats' => NotificationService::formats(),
         ];
+    }
+
+    protected function trigger(): ?array
+    {
+        $trigger = collect(NotificationEvent::key((string) ($this->settings->event ?? ''))->first()?->settings->triggers ?? [])->firstWhere('key', $this->settings->trigger ?? null);
+
+        return $trigger ? ['key' => $trigger->key, 'label' => $trigger->label, 'parameters' => $trigger->parameters ?? []] : null;
     }
 
     protected function formatDate($date)

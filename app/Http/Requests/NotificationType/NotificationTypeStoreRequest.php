@@ -44,6 +44,7 @@ class NotificationTypeStoreRequest extends FormRequest
             'settings.event' => ['required', 'string'],
             'settings.trigger' => ['required', 'string'],
             'settings.conditions' => ['nullable', 'array'],
+            'settings.parameters' => ['nullable', 'array'],
             'settings.conditions.*.field' => ['required', 'string'],
             'settings.conditions.*.operator' => ['required', 'in:=,!='],
             'settings.conditions.*.value' => ['required', 'string'],
@@ -67,6 +68,7 @@ class NotificationTypeStoreRequest extends FormRequest
             'settings.event' => 'Evento',
             'settings.trigger' => 'Disparador',
             'settings.conditions' => 'Condiciones',
+            'settings.parameters.days' => 'Días sin movimiento',
             'settings.conditions.*.field' => 'Campo de la condición',
             'settings.conditions.*.operator' => 'Operador de la condición',
             'settings.conditions.*.value' => 'Valor de la condición',
@@ -137,6 +139,24 @@ class NotificationTypeStoreRequest extends FormRequest
 
             sort($conditions);
 
+            // Parámetros numéricos que declara el disparador (por ejemplo los días sin movimiento): son obligatorios
+            $parameters = [];
+
+            foreach ($trigger->parameters ?? [] as $parameter) {
+                $value = $this->input('settings.parameters.'.$parameter->key);
+                $minimum = $parameter->min ?? 1;
+
+                if (! is_numeric($value) || (int) $value != $value || (int) $value < $minimum) {
+                    $validator->errors()->add('settings.parameters.'.$parameter->key, 'Indique '.mb_strtolower($parameter->label)." (mínimo {$minimum}).");
+
+                    continue;
+                }
+
+                $parameters[$parameter->key] = (int) $value;
+            }
+
+            ksort($parameters);
+
             $model_types = array_column($this->getModelTypesFromNotifications(), 'model');
 
             foreach ($this->input('settings.recipients', []) as $index => $recipient) {
@@ -200,7 +220,7 @@ class NotificationTypeStoreRequest extends FormRequest
             foreach (NotificationType::get() as $alert) {
                 $alert_conditions = collect($alert->settings->conditions ?? [])->map(fn ($condition) => $condition->field.'='.$condition->value)->sort()->values()->all();
 
-                if (($alert->settings->event ?? null) === $event->settings->key && ($alert->settings->trigger ?? null) === $trigger->key && $alert_conditions === $conditions) {
+                if (($alert->settings->event ?? null) === $event->settings->key && ($alert->settings->trigger ?? null) === $trigger->key && $alert_conditions === $conditions && $this->parametersOf($alert) === $parameters) {
                     $validator->errors()->add('settings.trigger', 'Ya existe una alerta con este disparador y esta opción.');
 
                     if ($conditions !== []) {
@@ -217,6 +237,14 @@ class NotificationTypeStoreRequest extends FormRequest
                 }
             }
         });
+    }
+
+    private function parametersOf($alert): array
+    {
+        $parameters = array_map('intval', (array) ($alert->settings->parameters ?? []));
+        ksort($parameters);
+
+        return $parameters;
     }
 
     public function messages(): array
