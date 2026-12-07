@@ -16,6 +16,7 @@ use App\Models\ProductionOrderDetail;
 use App\Models\ProductionOrderDetailQuantities;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
+use App\Services\ConsecutiveService;
 use App\Services\FileService;
 use App\Services\ProductionOrderCurveService;
 use App\Traits\ApiMessage;
@@ -389,17 +390,14 @@ class TransformationController extends Controller
                 $product_stara->auditAttach('technical_sheets', $technical_sheet->id);
             }
 
-            $result = DB::select("CALL generate_production_order_consecutive()");
             $production_order = new ProductionOrder();
-            $consecutive = $result[0]->consecutive;
 
             $production_order->uuid = Str::uuid();
-            $production_order->consecutive = $consecutive;
             $production_order->technical_sheet_id = $technical_sheet->id;
             $production_order->cut = $request->input('production_order.cut');
             $production_order->status = $request->input('production_order.status');
 
-            $production_order->save();
+            app(ConsecutiveService::class)->save($production_order, 'generate_production_order_consecutive');
 
             $this->save_details_production_order($request->input('production_order.production_order_details', []), $production_order->id, $product->id, $product_stara?->id);
 

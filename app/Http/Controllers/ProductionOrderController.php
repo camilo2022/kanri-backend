@@ -17,12 +17,12 @@ use App\Models\ProductionOrderDetail;
 use App\Models\ProductionOrderDetailQuantities;
 use App\Models\Supply;
 use App\Services\ChromePdfService;
+use App\Services\ConsecutiveService;
 use App\Services\FileService;
 use App\Services\ProductionOrderCurveService;
 use App\Services\QrCodeService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use setasign\Fpdi\Fpdi;
@@ -146,7 +146,7 @@ use setasign\Fpdi\Fpdi;
  *     @OA\Property(property="observation", type="string", nullable=true, maxLength=1000, example="CORTAR CON TENDIDO DOBLE"),
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "Aprobado", "Cancelado"}, example="Pendiente"),
  *     @OA\Property(property="production_place", type="string", enum={"BLESS", "SATELITE"}, example="BLESS"),
- *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Debe existir como proveedor.", example=null),
+ *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Debe existir como proveedor. Con BLESS se ignora y la orden queda sin proveedor.", example=null),
  *     @OA\Property(property="settings", type="array", description="Tendidos del lote. `quantity` no puede repetirse entre elementos.", @OA\Items(type="object", required={"large", "quantity"}, @OA\Property(property="large", type="number", example=12.5), @OA\Property(property="quantity", type="integer", minimum=1, example=30))),
  *     @OA\Property(property="production_order_details", type="array", @OA\Items(ref="#/components/schemas/ProductionOrderFormDetail")),
  *     @OA\Property(property="reasigned_curve", type="boolean", description="`true`: reasigna curva de otras órdenes (requiere `reassigned_origins`). El nombre del campo se escribe así en el código.", example=false),
@@ -472,7 +472,9 @@ class ProductionOrderController extends Controller
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
 
-            $production_orders = $production_orders->paginate($request->integer('per_page', $production_orders->count()));
+            $total = $production_orders->count();
+
+            $production_orders = $production_orders->paginate($request->integer('per_page', $total), ['*'], 'page', null, $total);
 
             return $this->successResponse(
                 new ProductionOrderCollection($production_orders),
@@ -532,8 +534,6 @@ class ProductionOrderController extends Controller
                 [
                     'message' => $this->getMessage(class_basename($e)),
                     'error' => $e->getMessage(),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
                 ],
                 $this->getCode(class_basename($e))
             );
@@ -575,11 +575,8 @@ class ProductionOrderController extends Controller
     public function store(ProductionOrderStoreRequest $request)
     {
         try {
-            $result = DB::select('CALL generate_production_order_consecutive()');
             $production_order = new ProductionOrder;
-            $consecutive = $result[0]->consecutive;
 
-            $production_order->consecutive = $consecutive;
             $production_order->uuid = Str::uuid();
             $production_order->technical_sheet_id = $request->integer('technical_sheet_id');
             $production_order->efficiency = $request->input('efficiency');
@@ -591,11 +588,11 @@ class ProductionOrderController extends Controller
             $production_order->settings = $request->input('settings');
             $production_order->production_place = $request->input('production_place');
 
-            if ($request->input('supplier_id')) {
-                $production_order->supplier_id = $request->integer('supplier_id');
-            }
+            $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
+                ? $request->integer('supplier_id')
+                : null;
 
-            $production_order->save();
+            app(ConsecutiveService::class)->save($production_order, 'generate_production_order_consecutive');
 
             if ($request->filled('strokes_file.strokes_file_id')) {
 
@@ -640,13 +637,14 @@ class ProductionOrderController extends Controller
                 201
             );
         } catch (\Throwable $e) {
+            if (app(ProductionOrderCurveService::class)->isCutConflict($e)) {
+                return response()->json(['message' => 'Error de validación.', 'errors' => ['cut' => ['Ya existe un lote con ese corte para esta referencia.']]], 422);
+            }
+
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),
                     'error' => $e->getMessage(),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
-                    'trace' => $e->getTraceAsString(),
                 ],
                 $this->getCode(class_basename($e))
             );
@@ -706,9 +704,9 @@ class ProductionOrderController extends Controller
             $production_order->settings = $request->input('settings');
             $production_order->production_place = $request->input('production_place');
 
-            if ($request->input('supplier_id')) {
-                $production_order->supplier_id = $request->integer('supplier_id');
-            }
+            $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
+                ? $request->integer('supplier_id')
+                : null;
 
             $production_order->save();
 
@@ -743,6 +741,10 @@ class ProductionOrderController extends Controller
                 200
             );
         } catch (\Throwable $e) {
+            if (app(ProductionOrderCurveService::class)->isCutConflict($e)) {
+                return response()->json(['message' => 'Error de validación.', 'errors' => ['cut' => ['Ya existe un lote con ese corte para esta referencia.']]], 422);
+            }
+
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),
@@ -1095,8 +1097,6 @@ class ProductionOrderController extends Controller
                 [
                     'message' => $this->getMessage(class_basename($e)),
                     'error' => $e->getMessage(),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
                 ],
                 $this->getCode(class_basename($e))
             );

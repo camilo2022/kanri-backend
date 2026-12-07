@@ -72,9 +72,13 @@ class StopUpdateRequest extends FormRequest
 
     protected function passedValidation()
     {
-        // waiting_units la pone el sistema (parada de espera automática del registro de trabajo): editar no la quita
+        // waiting_units la pone el sistema (parada de espera automática del registro de trabajo): editar no la quita ni se asigna a otra
+        $settings = array_intersect_key((array) $this->input('settings'), ['range_time' => true]);
+
         if (data_get(Stop::find($this->route('id'))?->settings, 'waiting_units')) {
-            $this->merge(['settings' => array_merge($this->input('settings') ?? [], ['waiting_units' => true])]);
+            $settings['waiting_units'] = true;
         }
+
+        $this->merge(['settings' => $settings]);
     }
 }

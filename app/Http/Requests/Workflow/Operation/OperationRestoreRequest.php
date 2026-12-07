@@ -37,6 +37,21 @@ class OperationRestoreRequest extends FormRequest
         ];
     }
 
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->has('id')) {
+                return;
+            }
+
+            $subprocess = Operation::onlyTrashed()->find($this->route('id'))?->subprocess()->withTrashed()->first();
+
+            if ($subprocess?->trashed()) {
+                $validator->errors()->add('id', 'El subproceso de esta operación está desactivado. Restaura primero el subproceso.');
+            }
+        });
+    }
+
     public function attributes(): array
     {
         return [

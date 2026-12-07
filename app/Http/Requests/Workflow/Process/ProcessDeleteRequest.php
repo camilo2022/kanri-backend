@@ -4,6 +4,7 @@ namespace App\Http\Requests\Workflow\Process;
 
 use App\Models\Process;
 use App\Services\PermissionService;
+use App\Services\WorkflowDeactivationService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -34,6 +35,21 @@ class ProcessDeleteRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,deleted_at,NULL,item_id,' . Process::ITEM_ID],
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->has('id')) {
+                return;
+            }
+
+            $error = app(WorkflowDeactivationService::class)->blocker(Process::findOrFail($this->route('id')));
+
+            if ($error) {
+                $validator->errors()->add('id', $error);
+            }
+        });
     }
 
     public function attributes(): array

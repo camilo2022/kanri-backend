@@ -23,6 +23,51 @@ class ApiValidator extends Validator
         return $passes;
     }
 
+    /**
+     * `uppercase` de Laravel convierte el valor sin revisar su tipo y con una lista lanza TypeError (500). Si no es texto
+     * no opina: la regla `string` es la que responde 422.
+     */
+    public function validateUppercase($attribute, $value, $parameters)
+    {
+        return ! is_string($value) || (parent::validateUppercase($attribute, $value, $parameters) && $this->validateNoHtml($attribute, $value));
+    }
+
+    /**
+     * Los textos que se guardan se muestran en avisos de la pantalla que interpretan HTML: sin `<` ni `>` no hay etiquetas que
+     * inyectar. Si no es texto no opina: la regla `string` responde 422.
+     */
+    public function validateNoHtml($attribute, $value): bool
+    {
+        return ! is_string($value) || ! preg_match('/[<>]/', $value);
+    }
+
+    /**
+     * `uppercase` también rechaza `<` y `>`: en ese caso el mensaje es el del HTML, no el de las mayúsculas.
+     */
+    protected function getMessage($attribute, $rule)
+    {
+        if ($rule === 'Uppercase' && ! $this->validateNoHtml($attribute, data_get($this->data, $attribute))) {
+            return parent::getMessage($attribute, 'NoHtml');
+        }
+
+        return parent::getMessage($attribute, $rule);
+    }
+
+    /**
+     * `regex` de Laravel llama a preg_match sin protegerlo: una expresión inválida (por ejemplo la que una marca o una
+     * talla guardó mal) lanza ErrorException (500). Aquí una expresión que no compila simplemente no coincide.
+     */
+    public function validateRegex($attribute, $value, $parameters)
+    {
+        if (! is_string($value) && ! is_numeric($value)) {
+            return false;
+        }
+
+        $this->requireParameterCount(1, $parameters, 'regex');
+
+        return @preg_match($parameters[0], $value) === 1;
+    }
+
     private function failsOnlyOnMissingRouteRecord(): bool
     {
         $route = request()->route();

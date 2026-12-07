@@ -115,7 +115,7 @@ use Illuminate\Support\Facades\DB;
  *     @OA\Property(property="garment_type_id", type="integer", example=55),
  *     @OA\Property(property="wash_tone_id", type="integer", example=203),
  *     @OA\Property(property="boot_type_id", type="integer", example=47),
- *     @OA\Property(property="observation", type="string", maxLength=255, example="LAVADO MÁS CLARO QUE LA MUESTRA ANTERIOR"),
+ *     @OA\Property(property="observation", type="string", nullable=true, maxLength=1000, example="LAVADO MÁS CLARO QUE LA MUESTRA ANTERIOR"),
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado", "Cancelado"}, description="Estado general de la ficha (lo calcula el frontend a partir de los procesos).", example="En revision"),
  *     @OA\Property(
  *         property="product",
@@ -294,14 +294,15 @@ class ManagementCollectionController extends Controller
     public function save(TechnicalSheetSaveRequest $request)
     {
         try {
-            $product = Product::updateOrCreate(
-                ['id' => $request->integer('product.id')],
-                [
-                    'code' => $request->input('product.code'),
-                    'subcategory_id' => $request->integer('product.subcategory_id'),
-                    'trademark_id' => $request->integer('product.trademark_id'),
-                ]
-            );
+            $product_data = [
+                'code' => $request->input('product.code'),
+                'subcategory_id' => $request->integer('product.subcategory_id'),
+                'trademark_id' => $request->integer('product.trademark_id'),
+            ];
+
+            $product = $request->filled('product.id')
+                ? tap(Product::findOrFail($request->integer('product.id')))->update($product_data)
+                : Product::create($product_data);
 
             $technical_sheet = TechnicalSheet::find($request->integer('id'));
 

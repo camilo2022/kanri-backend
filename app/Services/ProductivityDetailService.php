@@ -19,7 +19,9 @@ use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection;
+use OwenIt\Auditing\Contracts\Auditor;
 use DomainException;
 
 /**
@@ -73,6 +75,8 @@ class ProductivityDetailService
     protected array $before_operations = [];
 
     protected array $excluded_places = [];
+
+    protected array $measurements = [];
 
     /**
      * Proceso al que pertenece el puesto.
@@ -1780,17 +1784,24 @@ class ProductivityDetailService
             throw new DomainException('El trabajo ya se finalizó.');
         }
 
+        $end = $this->officialEnd($current);
+
+        // Reserva el cierre con una sola sentencia: si dos envíos llegan a la vez, solo uno la gana y el otro no crea ingresos
+        if (! ProductivityDetail::whereKey($current->id)->whereNull('end')->update(['end' => $end])) {
+            throw new DomainException('El trabajo ya se finalizó.');
+        }
+
         // Total digitado al finalizar (sin +1): va al contador del paso como si se hubiera contado
         if ($total !== null) {
             $this->addProducedTotal($current, $process, $total);
         }
 
-        $end = $this->officialEnd($current);
-
         $summary = $this->summary($current->refresh(), $end, $quantities ? (int) collect($quantities)->sum('quantity') : null);
 
         // No se guardan resultados (minutos, eficiencia): el frontend los calcula con start, end, empleados, paradas y la
-        // regla; el resumen solo se devuelve a la estación para mostrarlo al finalizar
+        // regla; el resumen solo se devuelve a la estación para mostrarlo al finalizar. La reserva no deja auditoría: se
+        // vuelve a marcar el fin como cambio para que el historial lo registre
+        $current->forceFill(['end' => null])->syncOriginalAttribute('end');
         $current->end = $end;
         $current->save();
 
@@ -1844,6 +1855,17 @@ class ProductivityDetailService
      * Así un subproceso como ETIQUETADO se mide por unidades dentro de un CORTE por lotes.
      */
     public function measurementOf(Model $workstation): ?string
+    {
+        $key = $workstation::class.':'.$workstation->getKey();
+
+        if (! array_key_exists($key, $this->measurements)) {
+            $this->measurements[$key] = $this->resolveMeasurement($workstation);
+        }
+
+        return $this->measurements[$key];
+    }
+
+    protected function resolveMeasurement(Model $workstation): ?string
     {
         $own = $workstation->settings->productivity_measurement ?? null;
 
@@ -2377,8 +2399,7 @@ class ProductivityDetailService
      */
     protected function addProducedTotal(ProductivityDetail $detail, Process $process, int $units): void
     {
-        $settings = (array) $detail->refresh()->settings;
-        $produced = (array) ($settings['produced'] ?? []);
+        $old = (array) $detail->refresh()->settings;
 
         foreach ($this->counters($detail->production_order, $process, $detail->model)['details'] as $received) {
             if ($units < 1) {
@@ -2387,14 +2408,14 @@ class ProductivityDetailService
 
             $take = min($units, max(0, $received['received'] - $received['produced']));
             if ($take > 0) {
-                $produced[$received['movement_detail_id']] = (int) ($produced[$received['movement_detail_id']] ?? 0) + $take;
+                ProductivityDetail::whereKey($detail->id)->update([
+                    'settings->produced' => $this->incrementedProduced($received['movement_detail_id'], $take),
+                ]);
                 $units -= $take;
             }
         }
 
-        $settings['produced'] = $produced;
-        $detail->settings = $settings;
-        $detail->save();
+        $this->recordSettingsAudit($detail, $old);
     }
 
     /**
@@ -2848,23 +2869,80 @@ class ProductivityDetailService
         ];
     }
 
+    /**
+     * +1 / −1 en una sola sentencia: la base suma sobre lo que tiene en ese momento, así dos toques a la vez no se pisan.
+     */
     protected function addProduced(ProductivityDetail $detail, int $movement_detail_id, int $units): void
     {
-        $settings = (array) $detail->refresh()->settings;
-        $produced = (array) ($settings['produced'] ?? []);
-        $produced[$movement_detail_id] = max(0, (int) ($produced[$movement_detail_id] ?? 0) + $units);
-        $settings['produced'] = $produced;
+        $old = (array) $detail->refresh()->settings;
+        $units_at = "COALESCE(JSON_EXTRACT(settings, '$.units_at'), JSON_ARRAY())";
 
-        // Hora de cada +1 (el −1 quita la última), para el estado de la hora en curso
-        $units_at = (array) ($settings['units_at'] ?? []);
-        if ($units > 0) {
-            $units_at[] = now()->format('Y-m-d H:i:s');
-        } else {
-            array_pop($units_at);
-        }
-        $settings['units_at'] = $units_at;
-        $detail->settings = $settings;
-        $detail->save();
+        ProductivityDetail::whereKey($detail->id)->update([
+            'settings->produced' => $this->incrementedProduced($movement_detail_id, $units),
+            // Hora de cada +1 (el −1 quita la última), para el estado de la hora en curso
+            'settings->units_at' => new Expression($units > 0
+                ? "JSON_ARRAY_APPEND({$units_at}, '$', '".now()->format('Y-m-d H:i:s')."')"
+                : "IF(JSON_LENGTH({$units_at}) > 0, JSON_REMOVE({$units_at}, CONCAT('$[', JSON_LENGTH({$units_at}) - 1, ']')), JSON_ARRAY())"),
+        ]);
+
+        $this->recordSettingsAudit($detail, $old);
+    }
+
+    protected function incrementedProduced(int $movement_detail_id, int $units): Expression
+    {
+        return new Expression(
+            "JSON_SET(COALESCE(JSON_EXTRACT(settings, '$.produced'), JSON_OBJECT()), '$.\"{$movement_detail_id}\"', "
+            ."CAST(GREATEST(0, COALESCE(JSON_EXTRACT(settings, '$.produced.\"{$movement_detail_id}\"'), 0) + {$units}) AS SIGNED))"
+        );
+    }
+
+    /**
+     * Agrega un reproceso a settings.reprocesses sin reescribir el resto de la configuración del registro.
+     */
+    public function addReprocess(ProductivityDetail $detail, array $reprocess): void
+    {
+        $old = (array) $detail->refresh()->settings;
+        $literal = $detail->getConnection()->getPdo()->quote(json_encode($reprocess));
+
+        ProductivityDetail::whereKey($detail->id)->update([
+            'settings->reprocesses' => new Expression(
+                "JSON_ARRAY_APPEND(COALESCE(JSON_EXTRACT(settings, '$.reprocesses'), JSON_ARRAY()), '$', CAST({$literal} AS JSON))"
+            ),
+        ]);
+
+        $this->recordSettingsAudit($detail, $old);
+    }
+
+    /**
+     * Quita el reproceso de esa posición de settings.reprocesses sin reescribir el resto de la configuración.
+     */
+    public function removeReprocess(ProductivityDetail $detail, int $index): void
+    {
+        $old = (array) $detail->refresh()->settings;
+
+        ProductivityDetail::whereKey($detail->id)->update([
+            'settings->reprocesses' => new Expression(
+                "JSON_REMOVE(COALESCE(JSON_EXTRACT(settings, '$.reprocesses'), JSON_ARRAY()), '$[{$index}]')"
+            ),
+        ]);
+
+        $this->recordSettingsAudit($detail, $old);
+    }
+
+    /**
+     * Las escrituras atómicas no pasan por el modelo y no dejan auditoría: se registra aquí, con el mismo formato de siempre
+     * (settings antes y después), para que la línea de tiempo siga viendo cada +1, −1 y reproceso.
+     */
+    protected function recordSettingsAudit(ProductivityDetail $detail, array $old): void
+    {
+        $new = (array) $detail->refresh()->settings;
+
+        $detail->setRawAttributes(array_merge($detail->getAttributes(), ['settings' => json_encode($old)]), true);
+        $detail->settings = $new;
+
+        app(Auditor::class)->execute($detail->setAuditEvent('updated'));
+
+        $detail->syncOriginal();
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Http\Requests\Product\ProductUpdateRequest;
 use App\Http\Resources\Product\ProductCollection;
 use App\Http\Resources\Product\ProductResource;
 use App\Models\Product;
+use App\Models\TechnicalSheet;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Http\Request;
@@ -173,7 +174,13 @@ class ProductController extends Controller
     public function all(ProductAllRequest $request)
     {
         try {
-            $products = Product::with([
+            // Candidatos de reasignación (with_orders): solo lo que usan los modales (marca con grupo y tallas, lotes con sus detalles), sin la ficha completa
+            $products = Product::with($request->boolean('with_orders') ? [
+                'subcategory',
+                'trademark' => ['group', 'sizes'],
+                'technical_sheet' => ['production_orders' => ['production_order_details' => ['model', 'production_order_detail_quantities']]],
+                'technical_sheets',
+            ] : [
                 'subcategory' => ['category'],
                 'trademark' => ['group', 'sizes'],
                 'technical_sheet' => ['model', 'collection', 'subgroup', 'color', 'waistband_type', 'garment_type', 'wash_tone', 'boot_type', 'yoke_type', 'back_type', 'technical_sheet_details', 'photo_d', 'photo_t', 'supplies', 'production_orders' => ['fabric', 'color', 'production_order_details' => ['model', 'production_order_detail_quantities']]],
@@ -185,11 +192,24 @@ class ProductController extends Controller
                 ->when($request->boolean('with_trashed'), function ($query) {
                     return $query->withTrashed();
                 })
+                // Candidatos de la reasignación de curva: originales (no atados como producto STARA de otra ficha), de la subcategoría y el
+                // grupo de marca del producto, con ficha que no esté pendiente y con lotes
+                ->when($request->boolean('sheet_not_pending'), fn ($query) => $query->whereHas('technical_sheet', fn ($sheet) => $sheet->where('status', '!=', TechnicalSheet::PENDING)))
+                ->when($request->boolean('with_orders'), fn ($query) => $query->whereHas('technical_sheet.production_orders'))
+                // El producto indicado en include_product_id (el del lote que se reasigna) siempre es candidato, aunque no cumpla lo de arriba
+                ->when($request->boolean('original') || $request->filled('subcategory_id') || $request->filled('group_id'), fn ($query) => $query->where(function ($query) use ($request) {
+                    $query->where(function ($query) use ($request) {
+                        $query->when($request->boolean('original'), fn ($query) => $query->whereDoesntHave('technical_sheets'))
+                            ->when($request->filled('subcategory_id'), fn ($query) => $query->where('subcategory_id', $request->integer('subcategory_id')))
+                            ->when($request->filled('group_id'), fn ($query) => $query->whereHas('trademark', fn ($trademark) => $trademark->whereHas('group', fn ($group) => $group->whereKey($request->integer('group_id')))));
+                    })->when($request->filled('include_product_id'), fn ($query) => $query->orWhere('products.id', $request->integer('include_product_id')));
+                }))
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
 
-            $products = $products->paginate($request->integer('per_page', $products->count()));
+            // Sin per_page solo se devuelven todos los candidatos de reasignación (with_orders); el resto, 50 por página
+            $products = $products->paginate($request->filled('per_page') ? $request->integer('per_page') : ($request->boolean('with_orders') ? $products->count() : 50));
 
             return $this->successResponse(
                 new ProductCollection($products),

@@ -36,6 +36,15 @@ class StopDeleteRequest extends FormRequest
         ];
     }
 
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $validator->errors()->has('id') && data_get(Stop::find($this->route('id'))?->settings, 'waiting_units')) {
+                $validator->errors()->add('id', 'Esta parada la usa el sistema para la espera automática de unidades: no se puede eliminar.');
+            }
+        });
+    }
+
     public function attributes(): array
     {
         return [

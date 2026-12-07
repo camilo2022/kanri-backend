@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -34,7 +35,7 @@ class City extends Model
     {
         $search = trim((string) $search);
 
-        return $search === '' ? $query : $query->where('name', 'LIKE', '%'.$search.'%');
+        return $search === '' ? $query : $query->where('name', 'LIKE', '%'.Like::escape($search).'%');
     }
 
     public static function sortable_columns(): array

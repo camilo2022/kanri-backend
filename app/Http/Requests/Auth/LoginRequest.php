@@ -26,7 +26,7 @@ class LoginRequest extends FormRequest
     {
         return [
             'username' => ['required', 'string', 'max:100'],
-            'password' => ['required', 'string'],
+            'password' => ['required', 'string', 'max:72'],
         ];
     }
 

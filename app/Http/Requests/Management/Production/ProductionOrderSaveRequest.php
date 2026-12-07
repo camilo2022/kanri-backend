@@ -44,12 +44,13 @@ class ProductionOrderSaveRequest extends FormRequest
         return [
             'id' => ['nullable', 'exists:production_orders,id'],
             'technical_sheet_id' => ['required', 'exists:technical_sheets,id'],
-            'cut' => ['required', 'string', 'uppercase', 'max:2'],
+            'cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
             'status' => ['required', 'in:'.implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
             'production_place' => ['required', 'string', 'in:BLESS,SATELITE'],
             'supplier_id' => ['nullable', 'required_if:production_place,SATELITE', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID],
             'priority' => ['required', 'in:'.implode(',', ProductionOrder::priorities())],
             'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
+            'settings' => ['nullable', 'array'],
             'reasigned_curve' => ['boolean'],
             'reassigned_origins' => ['nullable', 'required_if:reasigned_curve,true', 'array', 'min:1'],
             'reassigned_origins.*.production_order_id' => ['required', 'integer', 'exists:production_orders,id'],
@@ -67,6 +68,7 @@ class ProductionOrderSaveRequest extends FormRequest
     {
         return [
             'date.before_or_equal' => 'No puede ser posterior a :date.',
+            'cut.regex' => 'Debe ser una sola letra de la A a la Z.',
         ];
     }
 
@@ -85,18 +87,26 @@ class ProductionOrderSaveRequest extends FormRequest
         ];
     }
 
-    private function getNextCut(string $cut): string
+    private function getNextCut(string $cut): ?string
     {
-        $cut = strtoupper(trim($cut));
+        $cut = mb_strtoupper(trim($cut), 'UTF-8');
 
-        return chr(ord($cut) + 1);
+        return preg_match('/^[A-Y]$/', $cut) ? chr(ord($cut) + 1) : null;
     }
 
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
             if ($this->boolean('reasigned_curve')) {
-                $started_orders = app(ProductionOrderCurveService::class)->startedOrderIds();
+                $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
+
+                $reassign_origins = $this->input('reassigned_origins');
+
+                foreach (app(ProductionOrderCurveService::class)->reassignmentErrors(is_array($reassign_origins) ? $reassign_origins : [], $this->id ? (int) $this->id : null) as $index => $messages) {
+                    foreach ($messages as $message) {
+                        $validator->errors()->add("reassigned_origins.$index.reassigned_details", $message);
+                    }
+                }
 
                 foreach ($this->input('reassigned_origins') ?? [] as $index => $origin) {
                     if (in_array((int) ($origin['production_order_id'] ?? 0), $started_orders, true)) {
@@ -108,36 +118,69 @@ class ProductionOrderSaveRequest extends FormRequest
                 }
             }
 
-            if ($this->id === null) {
-                $current_cut = strtoupper(trim($this->cut ?? ''));
+            // Cada detalle que llega con id debe ser de esta orden; una orden nueva no trae ninguno
+            $sent_ids = [];
 
-                if ($this->technical_sheet_id && $current_cut) {
-                    $last_production_order = ProductionOrder::where(
-                        'technical_sheet_id',
-                        $this->technical_sheet_id
-                    )
-                        ->when($this->id, function ($query) {
-                            $query->where('id', '!=', $this->id);
-                        })
-                        ->orderByDesc('id')
-                        ->first();
+            foreach ((array) $this->input('production_order_details', []) as $index => $item) {
+                if (is_array($item) && filled($item['id'] ?? null)) {
+                    $sent_ids[$index] = $item['id'];
+                }
+            }
+
+            if ($sent_ids) {
+                $own_ids = $this->id
+                    ? ProductionOrderDetail::where('production_order_id', (int) $this->id)->whereIn('id', array_filter($sent_ids, 'is_numeric'))->pluck('id')->map(fn ($id) => (int) $id)->all()
+                    : [];
+
+                foreach ($sent_ids as $index => $detail_id) {
+                    if (! is_numeric($detail_id) || ! in_array((int) $detail_id, $own_ids, true)) {
+                        $validator->errors()->add("production_order_details.$index.id", 'El detalle no pertenece a esta orden.');
+                    }
+                }
+            }
+
+            // Un lote ya empezado no cambia de estado ni de curva, ni recibe curva reasignada
+            $curve_service = app(ProductionOrderCurveService::class);
+            $started_order = $this->id ? ProductionOrder::find((int) $this->id) : null;
+
+            if ($started_order?->status === ProductionOrder::CANCELLED && $this->input('status') !== ProductionOrder::CANCELLED) {
+                $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
+            }
+
+            if ($started_order && $curve_service->isStarted($started_order->id)) {
+                $input_details = $this->input('production_order_details', []);
+
+                foreach ($curve_service->startedChanges($started_order, $this->input('status'), is_array($input_details) ? $input_details : [], $this->boolean('reasigned_curve'), $this->input('cut')) as $change) {
+                    $validator->errors()->add(match ($change['field']) {
+                        'status' => 'status',
+                        'cut' => 'cut',
+                        'curve' => $change['destination'] ? 'curve.'.$change['destination'] : 'curve',
+                        default => 'reassigned_origins',
+                    }, $change['message']);
+                }
+            }
+
+            $current_cut = mb_strtoupper(trim($this->cut ?? ''), 'UTF-8');
+
+            if ($this->technical_sheet_id && $current_cut && ! $validator->errors()->has('cut')) {
+                // Los lotes borrados conservan su letra: cuentan igual que los demás
+                $same_sheet = ProductionOrder::withTrashed()->where('technical_sheet_id', $this->technical_sheet_id);
+
+                if ((clone $same_sheet)->where('cut', $current_cut)->when($this->id, fn ($query) => $query->where('id', '!=', $this->id))->exists()) {
+                    $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
+                } elseif ($this->id === null) {
+                    $last_production_order = $same_sheet->orderByDesc('id')->first();
 
                     if ($last_production_order) {
-                        $lastCut = strtoupper(trim($last_production_order->cut));
-                        $expectedCut = $this->getNextCut($lastCut);
-                        if ($current_cut !== $expectedCut) {
-                            $validator->errors()->add(
-                                'cut',
-                                'No es consecutivo.'
-                            );
+                        $expectedCut = $this->getNextCut($last_production_order->cut);
+
+                        if ($expectedCut === null) {
+                            $validator->errors()->add('cut', 'No se pueden crear más lotes: el último lote de esta referencia es el Z.');
+                        } elseif ($current_cut !== $expectedCut) {
+                            $validator->errors()->add('cut', 'No es consecutivo.');
                         }
-                    } else {
-                        if ($current_cut !== 'A') {
-                            $validator->errors()->add(
-                                'cut',
-                                'El primer corte de esta ficha técnica debe ser A.'
-                            );
-                        }
+                    } elseif ($current_cut !== 'A') {
+                        $validator->errors()->add('cut', 'El primer corte de esta ficha técnica debe ser A.');
                     }
                 }
             }
@@ -180,7 +223,7 @@ class ProductionOrderSaveRequest extends FormRequest
                     continue;
                 }
 
-                if (! isset($detail['model_id'])) {
+                if (! isset($detail['model_id']) || ! is_scalar($detail['model_id'])) {
                     $validator->errors()->add($cell, 'No hay identificador del detalle.');
 
                     continue;
@@ -188,9 +231,21 @@ class ProductionOrderSaveRequest extends FormRequest
 
                 if (! $model::whereKey($detail['model_id'])->exists()) {
                     $validator->errors()->add($cell, 'El modelo seleccionado no existe.');
+
+                    continue;
                 }
 
                 if ($model === Product::class) {
+                    $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($detail['sizes'] ?? null);
+
+                    foreach ($size_errors as $size_error) {
+                        $validator->errors()->add($cell, $size_error);
+                    }
+
+                    if ($size_errors) {
+                        continue;
+                    }
+
                     if (empty($destination)) {
                         $validator->errors()->add($cell, 'El destino es obligatorio para los productos.');
                     }
@@ -217,7 +272,15 @@ class ProductionOrderSaveRequest extends FormRequest
                 if ($model === Supply::class) {
                     if (! empty($detail['model_id'])) {
                         $supply = Supply::with('supply_type')->find($detail['model_id']);
-                        $settings = $supply->supply_type->first()->settings;
+                        $supply_type = $supply->supply_type->first();
+
+                        if (! $supply_type) {
+                            $validator->errors()->add('fabric_id', 'El insumo seleccionado no tiene tipo de insumo.');
+
+                            continue;
+                        }
+
+                        $settings = $supply_type->settings;
 
                         if (! empty($this->color_id)) {
                             $exists = $supply
@@ -233,7 +296,7 @@ class ProductionOrderSaveRequest extends FormRequest
                             }
                         }
 
-                        if (empty($settings->in_production_order) && $settings->paragraph !== 'fabric') {
+                        if (empty($settings->in_production_order) && ($settings->paragraph ?? null) !== 'fabric') {
                             $validator->errors()->add(
                                 'fabric_id',
                                 'El tipo de insumo no es apto para asociar una orden de producción'

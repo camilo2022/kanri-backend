@@ -65,6 +65,12 @@ class ProductivityDetailReferenceRequest extends FormRequest
             $production_order = ProductionOrder::where('uuid', $this->input('production_order'))->first();
             $process = $context['process'];
 
+            if ($production_order->status === ProductionOrder::CANCELLED) {
+                $validator->errors()->add('production_order', 'La orden de producción está cancelada.');
+
+                return;
+            }
+
             if ($error = $service->branchError($production_order, $process)) {
                 $validator->errors()->add('production_order', $error);
 

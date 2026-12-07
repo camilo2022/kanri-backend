@@ -35,6 +35,7 @@ class ProductivityDetailAllRequest extends FormRequest
     {
         return [
             'productivity_id' => ['required', 'exists:productivity,id,deleted_at,NULL'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
     }
 
@@ -42,6 +43,7 @@ class ProductivityDetailAllRequest extends FormRequest
     {
         return [
             'productivity_id' => 'Turno.',
+            'per_page' => 'Registros por página.',
         ];
     }
 

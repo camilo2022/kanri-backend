@@ -37,6 +37,21 @@ class SubprocessRestoreRequest extends FormRequest
         ];
     }
 
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->has('id')) {
+                return;
+            }
+
+            $process = Subprocess::onlyTrashed()->find($this->route('id'))?->process()->withTrashed()->first();
+
+            if ($process?->trashed()) {
+                $validator->errors()->add('id', 'El proceso de este subproceso está desactivado. Restaura primero el proceso.');
+            }
+        });
+    }
+
     public function attributes(): array
     {
         return [

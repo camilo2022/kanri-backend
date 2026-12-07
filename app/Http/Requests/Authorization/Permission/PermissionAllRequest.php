@@ -35,7 +35,7 @@ class PermissionAllRequest extends FormRequest
         return [
             'role_id' => ['nullable', 'numeric', 'exists:roles,id'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:100'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Permission::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc']
         ];

@@ -37,7 +37,7 @@ class EmployeeAllRequest extends FormRequest
             'position_id' => ['nullable', 'numeric', 'exists:subitems,id,item_id,'.Position::ITEM_ID],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:100'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Employee::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean'],

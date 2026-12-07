@@ -156,6 +156,7 @@ return [
     'ulid' => 'Debe ser un ULID válido.',
     'unique' => 'Ya está registrado.',
     'uploaded' => 'No se pudo subir el archivo.',
+    'no_html' => 'No se permiten los caracteres < y >.',
     'uppercase' => 'Debe estar en mayúsculas.',
     'url' => 'Debe ser una URL válida.',
     'uuid' => 'Debe ser un UUID válido.',

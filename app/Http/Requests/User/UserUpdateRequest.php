@@ -33,8 +33,8 @@ class UserUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:users,id'],
             'employee_id' => ['required', 'numeric', 'exists:employees,id,deleted_at,NULL', 'unique:users,employee_id,' . $this->route('id') . ',id'],
-            'password' => ['nullable', 'string', 'min:8', 'regex:~^(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\d)(?=.*[@$!%*#?&._-]).{8,}$~u', 'confirmed'],
-            'password_confirmation' => ['nullable', 'string', 'min:8', 'regex:~^(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\d)(?=.*[@$!%*#?&._-]).{8,}$~u',]
+            'password' => ['bail', 'nullable', 'string', 'min:10', 'max:72', 'regex:~^(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\d)(?=.*[@$!%*#?&._-]).{10,}$~u', 'confirmed'],
+            'password_confirmation' => ['bail', 'nullable', 'string', 'min:10', 'max:72', 'regex:~^(?=.*\p{Ll})(?=.*\p{Lu})(?=.*\d)(?=.*[@$!%*#?&._-]).{10,}$~u',]
         ];
     }
 

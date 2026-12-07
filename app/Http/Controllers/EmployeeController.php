@@ -457,7 +457,15 @@ class EmployeeController extends Controller
     public function delete(EmployeeDeleteRequest $request, $id)
     {
         try {
-            $employee = Employee::findOrFail($id);
+            $employee = Employee::with(['user'])->findOrFail($id);
+            $user = $employee->user;
+
+            // Corta el acceso primero; el usuario se conserva con borrado lógico
+            if ($user && ! $user->trashed()) {
+                $user->tokens()->delete();
+                $user->delete();
+            }
+
             $employee->delete();
 
             return $this->successResponse(

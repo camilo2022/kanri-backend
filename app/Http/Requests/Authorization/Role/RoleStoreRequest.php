@@ -33,7 +33,7 @@ class RoleStoreRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'unique:roles,name', 'max:80', 'regex:/^[a-z_]+$/'],
             'title' => ['required', 'string', 'unique:roles,title', 'max:100'],
-            'description' => ['required', 'string', 'unique:roles,description', 'max:255'],
+            'description' => ['required', 'string', 'no_html', 'unique:roles,description', 'max:255'],
         ];
     }
 

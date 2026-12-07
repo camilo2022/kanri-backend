@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Movement;
 
+use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -48,15 +49,19 @@ class MovementCancelRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $movement = MovementDetail::with('movement')->find($this->input('movement_detail_id'))?->movement;
+            $movement_detail = MovementDetail::with('model')->find($this->input('movement_detail_id'));
 
-            if ($movement && ! $this->user()->processes()->whereKey($movement->model_id)->exists()) {
-                $validator->errors()->add('movement_detail_id', 'No tienes asignado el proceso de este movimiento.');
+            if ($movement_detail && $movement_detail->model_type !== Movement::class) {
+                $validator->errors()->add(
+                    'movement_detail_id',
+                    'Un ingreso de productividad no se puede cancelar: el proceso que lo recibe lo rechaza.'
+                );
+            } elseif ($movement_detail && ! $this->user()->processes()->whereKey($movement_detail->model?->model_id)->exists()) {
+                // Cancelar lo hace el proceso que envía: el del movimiento de origen del traslado
+                $validator->errors()->add('movement_detail_id', 'No tienes asignado el proceso que envía este traslado.');
             }
 
             // Cancelar no crea ni mueve unidades: el traslado ya se validó al guardarse, solo debe seguir pendiente
-            $movement_detail = MovementDetail::find($this->input('movement_detail_id'));
-
             if ($movement_detail && $movement_detail->status !== MovementDetail::PENDING) {
                 $validator->errors()->add(
                     'movement_detail_id',

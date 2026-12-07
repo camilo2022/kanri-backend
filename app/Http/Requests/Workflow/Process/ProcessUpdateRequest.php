@@ -6,6 +6,7 @@ use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
 use App\Services\PermissionService;
+use App\Services\WorkflowDeactivationService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -48,7 +49,7 @@ class ProcessUpdateRequest extends FormRequest
             // Color con el que se reconoce en tablas y botones (#RRGGBB); no se repite entre procesos, subprocesos ni operaciones
             'settings.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'settings.paragraph' => ['sometimes'],
-            'settings.productivity_measurement' => ['required_if:settings.in_production_order,true'],
+            'settings.productivity_measurement' => ['nullable', 'required_if:settings.in_production_order,true', 'in:lots,units'],
             // Cualquier puesto del proceso trabaja la referencia (Confección: los módulos se reparten el lote); si no, solo
             // los subprocesos y operaciones que marca la ficha
             'settings.any_workstation' => ['nullable', 'boolean'],
@@ -109,6 +110,61 @@ class ProcessUpdateRequest extends FormRequest
 
             $settings = $this->input('settings');
 
+            $process = Process::findOrFail($this->route('id'));
+
+            if (app(WorkflowDeactivationService::class)->hasRecords($process)) {
+                $stored = json_decode(json_encode($process->settings), true) ?? [];
+                $flags = ['subprocesses', 'in_production_order', 'any_workstation', 'holding'];
+                $texts = ['subprocess_flow', 'paragraph', 'productivity_measurement'];
+                $labels = [
+                    'subprocesses' => 'los subprocesos',
+                    'in_production_order' => 'si aplica a la orden de producción',
+                    'any_workstation' => 'el trabajo en cualquier puesto',
+                    'holding' => 'el resguardo',
+                    'subprocess_flow' => 'el flujo de subprocesos',
+                    'paragraph' => 'el lugar de producción',
+                    'productivity_measurement' => 'la medición de productividad',
+                ];
+                $in_order = (bool) ($stored['in_production_order'] ?? false) || (bool) ($settings['in_production_order'] ?? false);
+                $has_subprocesses = (bool) ($settings['subprocesses'] ?? false);
+
+                foreach ([...$flags, ...$texts] as $key) {
+                    if (in_array($key, ['paragraph', 'productivity_measurement']) && ! $in_order) {
+                        continue;
+                    }
+
+                    if ($key === 'subprocess_flow' && ! $has_subprocesses) {
+                        continue;
+                    }
+
+                    $old = in_array($key, $flags) ? (bool) ($stored[$key] ?? false) : ($stored[$key] ?? null);
+                    $new = in_array($key, $flags) ? (bool) ($settings[$key] ?? false) : ($settings[$key] ?? null);
+
+                    // Completar un dato que nunca se definió sí se permite (la pantalla lo exige al guardar)
+                    $completing = $old === null && in_array($key, ['paragraph', 'productivity_measurement']);
+
+                    if ($old !== $new && ! $completing) {
+                        $validator->errors()->add("settings.$key", "No se puede cambiar {$labels[$key]}: el proceso ya tiene turnos, trabajos o fichas técnicas.");
+                    }
+                }
+
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+            }
+
+            $start_error = app(WorkflowDeactivationService::class)->startChange(
+                $process,
+                is_array($this->input('after_processes')) ? $this->input('after_processes') : [],
+                (bool) ($settings['in_production_order'] ?? false),
+            );
+
+            if ($start_error) {
+                $validator->errors()->add('after_processes', $start_error);
+
+                return;
+            }
+
             if (! ($settings['in_production_order'] ?? false) || ($settings['paragraph'] ?? null) !== 'production_place') {
                 return;
             }
@@ -126,6 +182,14 @@ class ProcessUpdateRequest extends FormRequest
                 );
             }
         });
+    }
+
+    protected function passedValidation(): void
+    {
+        $this->merge(['settings' => array_intersect_key($this->input('settings'), array_flip([
+            'subprocesses', 'subprocess_flow', 'in_technical_sheet', 'in_production_order', 'color', 'paragraph',
+            'productivity_measurement', 'any_workstation', 'reprocesses', 'holding',
+        ]))]);
     }
 
     protected function prepareForValidation()

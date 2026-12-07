@@ -58,8 +58,10 @@ class SupplyTypeSettingRequest extends FormRequest
     {
         $attributes = [];
 
-        foreach ($this->input('settings.form', []) as $i => $field) {
-            $n = $i + 1;
+        $form = $this->input('settings.form');
+
+        foreach (is_array($form) ? $form : [] as $i => $field) {
+            $n = (int) $i + 1;
             $attributes["settings.form.$i.field"] = "Campo n° $n: nombre";
             $attributes["settings.form.$i.label"] = "Campo n° $n: etiqueta";
             $attributes["settings.form.$i.type"] = "Campo n° $n: tipo de dato";

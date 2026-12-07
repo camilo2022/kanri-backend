@@ -20,6 +20,7 @@ use App\Models\Typology;
 use App\Models\WashTone;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetDetailSettingsService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -55,11 +56,11 @@ class TechnicalSheetSaveRequest extends FormRequest
             'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID],
             'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID],
             'boot_type_id' => ['required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID],
-            'observation' => ['sometimes', 'string', 'max:255'],
+            'observation' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
             'product' => ['required', 'array'],
             'product.id' => ['sometimes', 'exists:products,id'],
-            'product.code' => ['required', 'unique:products,code,'.$this->input('product.id').',id'],
+            'product.code' => ['required', 'string', 'max:20', 'unique:products,code,'.$this->input('product.id').',id'],
             'product.trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
             'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID],
             'technical_sheet_details' => ['required', 'array'],
@@ -90,17 +91,25 @@ class TechnicalSheetSaveRequest extends FormRequest
     {
         $attributes = [];
 
-        foreach ($this->input('technical_sheet_details', []) as $i => $v) {
-            $n = $i + 1;
-            $base = "technical_sheet_details.$v[model_id]";
+        $details = $this->input('technical_sheet_details');
+
+        foreach (is_array($details) ? $details : [] as $i => $v) {
+            if (! is_array($v) || ! isset($v['model_id']) || ! is_scalar($v['model_id'])) {
+                continue;
+            }
+
+            $n = (int) $i + 1;
+            $base = "technical_sheet_details.{$v['model_id']}";
             $attributes["$base.id"] = "Id (Detalle n° $n)";
             $attributes["$base.model_type"] = "Modelo (Detalle n° $n)";
             $attributes["$base.model_id"] = "Identificador del model (Detalle n° $n)";
             $attributes["$base.status"] = "Estado (Detalle n° $n)";
         }
 
-        foreach ($this->input('supplies', []) as $i => $v) {
-            $n = $i + 1;
+        $supplies = $this->input('supplies');
+
+        foreach (is_array($supplies) ? $supplies : [] as $i => $v) {
+            $n = (int) $i + 1;
             $base = "supplies.$i";
             $attributes["$base.id"] = "Id (Supplye n° $n)";
         }
@@ -129,8 +138,20 @@ class TechnicalSheetSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if (! is_array($this->input('technical_sheet_details', [])) || ! is_array($this->input('supplies', []))) {
+                return;
+            }
+
+            if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
+                return;
+            }
+
+            $details = collect($this->input('technical_sheet_details', []))
+                ->filter(fn ($detail) => is_array($detail) && is_scalar($detail['model_type'] ?? '') && is_scalar($detail['model_id'] ?? ''));
+            $supplies = array_filter((array) $this->input('supplies', []), 'is_scalar');
+
             // Lo que va en secuencia (operaciones o subprocesos) necesita en la ficha alguno de sus anteriores
-            $keys = collect($this->input('technical_sheet_details', []))
+            $keys = $details
                 ->map(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''))
                 ->merge($this->input('id') ? TechnicalSheetDetail::where('technical_sheet_id', $this->input('id'))->get()->map(fn ($detail) => $detail->model_type.':'.$detail->model_id) : [])
                 ->unique()
@@ -140,8 +161,36 @@ class TechnicalSheetSaveRequest extends FormRequest
                 $validator->errors()->add("technical_sheet_details.$id", $message);
             }
 
+            // El producto es el de la ficha: una ficha nueva crea el suyo y una existente no puede editar ni quitarle el producto a otra
+            $sheet = $this->filled('id') ? TechnicalSheet::find($this->input('id')) : null;
+
+            if (! $sheet && ! $validator->errors()->has('id') && $this->input('status') !== TechnicalSheet::PENDING) {
+                $validator->errors()->add('status', 'Una ficha técnica nueva siempre se crea en estado Pendiente.');
+            }
+
+            if (! $validator->errors()->hasAny(['id', 'product.id'])) {
+                if ($sheet && (int) $this->input('product.id') !== (int) $sheet->product_id) {
+                    $validator->errors()->add('product.id', 'El producto no corresponde a esta ficha.');
+                } elseif (! $sheet && $this->filled('product.id')) {
+                    $validator->errors()->add('product.id', 'Una ficha nueva no puede usar un producto existente.');
+                }
+            }
+
+            // Con órdenes de producción el producto no cambia de marca (cambiarían las tallas), de subcategoría ni de referencia
+            if ($sheet && ! $validator->errors()->has('product.id') && $sheet->production_orders()->exists()) {
+                $sheet_product = Product::find($sheet->product_id);
+
+                foreach (['trademark_id' => 'la marca', 'subcategory_id' => 'la subcategoría', 'code' => 'la referencia'] as $field => $label) {
+                    if ($sheet_product && (string) $sheet_product->{$field} !== (string) $this->input("product.$field")) {
+                        $validator->errors()->add("product.$field", "No se puede cambiar $label: el producto ya tiene órdenes de producción.");
+                    }
+                }
+            }
+
+
             $trademark = Trademark::find($this->input('product.trademark_id'));
             $code = $this->input('product.code');
+            $code = is_string($code) ? $code : '';
             $isValid = false;
             $messages = [];
 
@@ -183,7 +232,7 @@ class TechnicalSheetSaveRequest extends FormRequest
                     if (! empty($item->deleted_at)) {
                         continue;
                     }
-                    if (preg_match($item->regex, $code)) {
+                    if (@preg_match($item->regex, $code) === 1) {
                         $isValid = true;
                         break;
                     }
@@ -204,7 +253,7 @@ class TechnicalSheetSaveRequest extends FormRequest
             foreach ($supply_types as $supply_type) {
                 $has_supplies = $supply_type->supplies
                     ->pluck('id')
-                    ->intersect($this->input('supplies', []))
+                    ->intersect($supplies)
                     ->isNotEmpty();
 
                 if (! $has_supplies) {
@@ -214,7 +263,7 @@ class TechnicalSheetSaveRequest extends FormRequest
 
             $supply_type_ids = [];
 
-            foreach ($this->input('supplies', []) as $supply_id) {
+            foreach ($supplies as $supply_id) {
                 $supply_type_id = Supply::with('supply_type')->find($supply_id)?->supply_type->first()?->id;
 
                 if ($supply_type_id && in_array($supply_type_id, $supply_type_ids)) {
@@ -226,9 +275,9 @@ class TechnicalSheetSaveRequest extends FormRequest
 
             // Una ficha solo queda Aprobado si todos sus procesos están Aprobado (los que llegan y los que ya tenía)
             if ($this->input('status') === TechnicalSheet::APPROVED) {
-                $statuses = TechnicalSheetDetail::where('technical_sheet_id', $this->input('id'))->get()
+                $statuses = TechnicalSheetDetail::where('technical_sheet_id', $this->input('id'))->get()->toBase()
                     ->mapWithKeys(fn ($detail) => [$detail->model_type.':'.$detail->model_id => $detail->status])
-                    ->merge(collect($this->input('technical_sheet_details', []))
+                    ->merge($details
                         ->mapWithKeys(fn ($detail) => [($detail['model_type'] ?? '').':'.($detail['model_id'] ?? '') => $detail['status'] ?? null]));
 
                 if ($statuses->contains(fn ($status) => $status !== TechnicalSheetDetail::APPROVED)) {

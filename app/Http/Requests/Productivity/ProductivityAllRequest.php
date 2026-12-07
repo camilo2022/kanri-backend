@@ -43,7 +43,7 @@ class ProductivityAllRequest extends FormRequest
                 Operation::class => Operation::ITEM_ID,
                 default => 0,
             }],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             // Turnos de un día (tableros)
             'date' => ['nullable', 'date_format:Y-m-d'],
             // Rango de fechas del listado de turnos

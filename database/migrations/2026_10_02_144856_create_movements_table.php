@@ -21,6 +21,7 @@ return new class extends Migration
             $table->enum('status', ['Ingreso', 'Movimiento', 'Salida'])->default('Ingreso')->comment('Estado');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de actualización');
+            $table->unique(['production_order_detail_id', 'model_type', 'model_id']);
         });
     }
 

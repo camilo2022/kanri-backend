@@ -21,10 +21,10 @@ use App\Models\Process;
 use App\Models\Product;
 use App\Models\ProductionOrderDetail;
 use App\Models\ProductivityDetail;
+use App\Models\Trademark;
 use App\Services\MovementDetailService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
@@ -268,7 +268,7 @@ class MovementController extends Controller
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
 
-            $movements = $movements->paginate($request->integer('per_page', $movements->count()));
+            $movements = $movements->paginate($request->integer('per_page', 50));
 
             return $this->successResponse(
                 new MovementCollection($movements),
@@ -445,18 +445,7 @@ class MovementController extends Controller
                 }
 
             } else {
-                $origin_movement = Movement::where('production_order_detail_id', $request->input('origin.production_order_detail_id'))
-                    ->whereHasMorph(
-                        'model',
-                        [Process::class],
-                        function (Builder $query) use ($request) {
-                            $query->where(
-                                'id',
-                                $request->input('origin.process.model_id')
-                            );
-                        }
-                    )
-                    ->firstOrFail();
+                $origin_movement = Movement::findOrFail($request->integer('movement_origin_id'));
 
                 $destination_movement = Movement::firstOrCreate(
                     [
@@ -496,6 +485,8 @@ class MovementController extends Controller
             }
 
             app(MovementDetailService::class)->refreshOriginStatus($movement_detail);
+            // Las unidades de un traslado pendiente ya salieron del saldo: la curva guardada del lote se recalcula al guardarlo
+            app(MovementDetailService::class)->reconstruct($movement_detail);
 
             $movement_detail->load([
                 'movement' => ['model'],
@@ -860,7 +851,7 @@ class MovementController extends Controller
      *     path="/movements/reassignment_options",
      *     tags={"Movements"},
      *     summary="Opciones de reasignación: lotes a los que se pueden pasar unidades",
-     *     description="Alimenta el selector de REASIGNACIÓN del detalle de un movimiento: otra referencia (lote-destino) a la que pasar unidades. Devuelve detalles de órdenes de producción (sin paginar), con su orden y su producto (marca con tallas).",
+     *     description="Alimenta el selector de REASIGNACIÓN del detalle de un movimiento: otra referencia (lote-destino) a la que pasar unidades. Devuelve los detalles de órdenes de producción con destino (sin paginar), solo con lo que usa el selector: código del producto, letra del lote, destino y tallas de la marca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(
      *         name="production_order_detail_id",
@@ -889,13 +880,12 @@ class MovementController extends Controller
      *                     @OA\Items(
      *                         type="object",
      *                         @OA\Property(property="id", type="integer", example=40130),
-     *                         @OA\Property(property="production_order_id", type="integer", example=1315),
-     *                         @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}, example="MEDELLIN"),
-     *                         @OA\Property(property="model", type="object", description="Producto de la curva, con `trademark.sizes`."),
-     *                         @OA\Property(property="production_order", type="object", description="Orden de producción (lote) a la que pertenece."),
-     *                         @OA\Property(property="created_at", type="string", example="2026-10-22 11:00:00"),
-     *                         @OA\Property(property="updated_at", type="string", example="2026-10-22 11:00:00"),
-     *                         @OA\Property(property="deleted_at", nullable=true, example=null)
+     *                         @OA\Property(property="destination", type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}, example="MEDELLIN"),
+     *                         @OA\Property(property="model", type="object", description="Producto de la curva: solo `code` y `trademark.sizes` (cada talla con su `id`).",
+     *                             @OA\Property(property="code", type="string", example="ZA462046"),
+     *                             @OA\Property(property="trademark", type="object", @OA\Property(property="sizes", type="array", @OA\Items(type="object", @OA\Property(property="id", type="integer", example=291))))
+     *                         ),
+     *                         @OA\Property(property="production_order", type="object", description="Lote al que pertenece: solo su letra `cut`.", @OA\Property(property="cut", type="string", example="A"))
      *                     )
      *                 )
      *             ),
@@ -919,14 +909,27 @@ class MovementController extends Controller
     public function reassignment_options(MovementReassignmentOptionsRequest $request)
     {
         try {
-            $production_order_details = ProductionOrderDetail::with(['production_order', 'model' => fn (MorphTo $morph) => $morph->morphWith([Product::class => ['trademark' => ['sizes']]])])
+            // Solo lo que usa el selector de reasignación (código, lote, destino y tallas de la marca), sin armar modelos completos
+            $production_order_details = ProductionOrderDetail::query()
+                ->join('production_orders', 'production_orders.id', '=', 'production_order_details.production_order_id')
+                ->join('products', 'products.id', '=', 'production_order_details.model_id')
+                ->where('production_order_details.model_type', Product::class)
+                ->whereNotNull('production_order_details.destination')
+                ->whereNull('production_orders.deleted_at')
+                ->whereNull('products.deleted_at')
                 ->when($request->filled('production_order_detail_id'),
                     function ($query) use ($request) {
-                        return $query->where('id', '!=', $request->input('production_order_detail_id'));
+                        return $query->where('production_order_details.id', '!=', $request->input('production_order_detail_id'));
                     }
                 )
-                ->whereNotNull('destination')
-                ->get();
+                ->orderBy('production_order_details.id')
+                ->toBase()
+                ->get(['production_order_details.id', 'production_order_details.destination', 'production_orders.cut', 'products.code', 'products.trademark_id']);
+
+            $sizes = Trademark::with('sizes')->whereIn('id', $production_order_details->pluck('trademark_id')->unique())->get()
+                ->mapWithKeys(fn ($trademark) => [$trademark->id => $trademark->sizes->pluck('id')->all()]);
+
+            $production_order_details->each(fn ($production_order_detail) => $production_order_detail->sizes = $sizes->get($production_order_detail->trademark_id, []));
 
             return $this->successResponse(
                 new MovementReassignmentOptionsCollection($production_order_details),

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Workflow\Subprocess;
 
 use App\Models\Subprocess;
 use App\Services\PermissionService;
+use App\Services\WorkflowDeactivationService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -34,6 +35,21 @@ class SubprocessDeleteRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,deleted_at,NULL,item_id,' . Subprocess::ITEM_ID],
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->has('id')) {
+                return;
+            }
+
+            $error = app(WorkflowDeactivationService::class)->blocker(Subprocess::findOrFail($this->route('id')));
+
+            if ($error) {
+                $validator->errors()->add('id', $error);
+            }
+        });
     }
 
     public function attributes(): array

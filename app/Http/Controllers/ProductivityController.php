@@ -32,7 +32,7 @@ use Carbon\Carbon;
  *     @OA\Property(property="date", type="string", format="date", example="2026-10-21"),
  *     @OA\Property(property="start_time", type="string", example="07:00:00"),
  *     @OA\Property(property="end_time", type="string", example="17:00:00"),
- *     @OA\Property(property="settings", type="object", description="Meta por hora y descanso del turno (opcional).", @OA\Property(property="goal_hour", type="number", nullable=true, example=300), @OA\Property(property="break", type="object", description="Descanso del turno: no cuenta en la duración ni como tiempo trabajado.", @OA\Property(property="start", type="string", example="12:30"), @OA\Property(property="end", type="string", example="13:30"))),
+ *     @OA\Property(property="settings", type="object", description="Meta por hora. Los turnos migrados del SIVER traen también el descanso (`break`), que ya no se captura.", @OA\Property(property="goal_hour", type="number", nullable=true, example=300), @OA\Property(property="break", type="object", description="Solo en turnos migrados: no cuenta en la duración ni como tiempo trabajado.", @OA\Property(property="start", type="string", example="12:30"), @OA\Property(property="end", type="string", example="13:30"))),
  *     @OA\Property(property="duration_hours", type="integer", description="Horas entre el inicio y el fin.", example=10),
  *     @OA\Property(property="goal_day", type="number", nullable=true, description="Meta del día: `goal_hour` por `duration_hours` (la duración ya descuenta el descanso del turno). Nulo si no hay meta por hora.", example=3000),
  *     @OA\Property(property="status", type="string", enum={"Por iniciar", "En curso", "Terminado"}, description="Según la hora actual frente al horario del turno.", example="Por iniciar"),
@@ -83,8 +83,7 @@ use Carbon\Carbon;
  *     @OA\Property(
  *         property="settings",
  *         type="object",
- *         @OA\Property(property="goal_hour", type="number", minimum=1, description="Meta por hora. Obligatoria si el proceso se mide por lotes (`productivity_measurement = lots`).", example=300),
- *         @OA\Property(property="break", type="object", description="Descanso del turno (opcional): `start` y `end` en H:i, dentro del horario del turno. Se descuenta de la duración y del tiempo trabajado de los registros que lo cruzan.", @OA\Property(property="start", type="string", example="12:30"), @OA\Property(property="end", type="string", example="13:30"))
+ *         @OA\Property(property="goal_hour", type="number", minimum=1, description="Meta por hora. Obligatoria si el proceso se mide por lotes (`productivity_measurement = lots`).", example=300)
  *     )
  * )
  */
@@ -171,9 +170,7 @@ class ProductivityController extends Controller
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
 
-            $productivities = $productivities->paginate(
-                $request->integer('per_page', max($productivities->count(), 1))
-            );
+            $productivities = $productivities->paginate($request->integer('per_page', 50));
 
             return $this->successResponse(
                 new ProductivityCollection($productivities),

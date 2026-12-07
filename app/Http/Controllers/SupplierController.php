@@ -350,7 +350,7 @@ class SupplierController extends Controller
                 $person->gender_id = $person_data['gender_id'];
                 $person->birth_date = $person_data['birth_date'];
                 $person->blood_type_id = $person_data['blood_type_id'];
-                $person->email = $person_data['email'];
+                $person->email = $person_data['email'] ?? null;
                 $person->location_type = $person_data['location_type'];
                 $person->location_id = $person_data['location_id'];
                 $person->address = $person_data['address'];
@@ -477,7 +477,7 @@ class SupplierController extends Controller
                         'gender_id' => $person_data['gender_id'],
                         'birth_date' => $person_data['birth_date'],
                         'blood_type_id' => $person_data['blood_type_id'],
-                        'email' => $person_data['email'],
+                        'email' => $person_data['email'] ?? null,
                         'location_type' => $person_data['location_type'],
                         'location_id' => $person_data['location_id'],
                         'address' => $person_data['address'],
@@ -495,7 +495,7 @@ class SupplierController extends Controller
                         'gender_id' => $person_data['gender_id'],
                         'birth_date' => $person_data['birth_date'],
                         'blood_type_id' => $person_data['blood_type_id'],
-                        'email' => $person_data['email'],
+                        'email' => $person_data['email'] ?? null,
                         'location_type' => $person_data['location_type'],
                         'location_id' => $person_data['location_id'],
                         'address' => $person_data['address'],

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -59,7 +60,7 @@ class Country extends Model implements Auditable
         }
 
         return $query->where(function (Builder $q) use ($search) {
-            $q->where('name', 'LIKE', '%'.$search.'%')
+            $q->where('name', 'LIKE', '%'.Like::escape($search).'%')
                 ->orWhere('iso2', $search)
                 ->orWhere('iso3', $search)
                 ->orWhere('phone_code', ltrim($search, '+'));

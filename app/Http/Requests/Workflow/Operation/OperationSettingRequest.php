@@ -56,10 +56,15 @@ class OperationSettingRequest extends FormRequest
         $attributes = [];
 
         $schema = $this->input('settings.schema', []);
+        $static = $schema['static']['body'] ?? null;
 
-        if (!empty($schema['static']['body'])) {
+        if (!empty($static) && is_array($static)) {
 
-            foreach ($schema['static']['body'] as $rowIndex => $row) {
+            foreach ($static as $rowIndex => $row) {
+
+                if (!is_array($row)) {
+                    continue;
+                }
 
                 foreach ($row as $colIndex => $cell) {
 
@@ -67,8 +72,8 @@ class OperationSettingRequest extends FormRequest
                         continue;
                     }
 
-                    $rowNumber = $rowIndex + 1;
-                    $colNumber = $colIndex + 1;
+                    $rowNumber = (int) $rowIndex + 1;
+                    $colNumber = (int) $colIndex + 1;
 
                     $base = "settings.schema.static.body.$rowIndex.$colIndex";
 
@@ -83,12 +88,12 @@ class OperationSettingRequest extends FormRequest
                     $attributes["$base.colspan"] = "Columnas ocupadas ($position)";
                     $attributes["$base.rowspan"] = "Filas ocupadas ($position)";
 
-                    if (!empty($cell['rules'])) {
+                    if (!empty($cell['rules']) && is_array($cell['rules'])) {
 
                         foreach ($cell['rules'] as $rIndex => $rule) {
 
                             $attributes["$base.rules.$rIndex"] =
-                                "Regla #" . ($rIndex + 1) . " ($position)";
+                                "Regla #" . ((int) $rIndex + 1) . " ($position)";
                         }
                     }
                 }

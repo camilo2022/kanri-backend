@@ -659,6 +659,13 @@ class ReportController extends Controller
             if ($report->settings->source ?? null) {
                 $rows = $this->source_rows($report, $request);
 
+                if (count($rows['data']) > self::EXPORT_MAX_ROWS) {
+                    return response()->json([
+                        'message' => 'Error de validación.',
+                        'errors' => ['filters' => ['El reporte tiene demasiadas filas para descargarlo (más de '.number_format(self::EXPORT_MAX_ROWS, 0, ',', '.').' registros). Acota las fechas o los filtros.']],
+                    ], 422);
+                }
+
                 return Excel::download(new SourceReportExport($rows['data'], $rows['fields'], $rows['levels']), 'report.xlsx');
             }
 

@@ -22,6 +22,7 @@ use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetDetailSettingsService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -174,6 +175,19 @@ class TechnicalSheetUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // La edición es parcial, pero debe llegar al menos un campo de la ficha (el id lo pone la ruta)
+            $fields = collect($this->rules())->keys()->reject(fn ($field) => $field === 'id' || str_contains($field, '.'))->all();
+
+            if (! $this->hasAny($fields) && ! $this->hasFile('photo_d') && ! $this->hasFile('photo_t')) {
+                $validator->errors()->add('data', 'No se envió ningún dato para actualizar.');
+
+                return;
+            }
+
+            if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
+                return;
+            }
+
             // Estado de cada puesto en la ficha: el que llega y, si no llega, el guardado
             $stored = $this->route('id')
                 ? TechnicalSheetDetail::where('technical_sheet_id', $this->route('id'))->get()->mapWithKeys(fn ($detail) => [$detail->model_type.':'.$detail->model_id => $detail->status])

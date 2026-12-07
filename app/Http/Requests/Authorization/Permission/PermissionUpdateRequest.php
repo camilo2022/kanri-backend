@@ -36,7 +36,7 @@ class PermissionUpdateRequest extends FormRequest
             'id' => ['required', 'exists:permissions,id'],
             'name' => ['required', 'string', 'unique:permissions,name,'.$this->route('id').',id', 'max:80', 'regex:/^[a-z._]+$/'],
             'title' => ['required', 'string', 'unique:permissions,title,'.$this->route('id').',id', 'max:100'],
-            'description' => ['required', 'string', 'unique:permissions,description,'.$this->route('id').',id', 'max:255'],
+            'description' => ['required', 'string', 'no_html', 'unique:permissions,description,'.$this->route('id').',id', 'max:255'],
         ];
     }
 

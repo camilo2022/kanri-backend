@@ -44,7 +44,7 @@ class ProductionOrderUpdateRequest extends FormRequest
             'id' => ['required', 'exists:production_orders,id'],
             'technical_sheet_id' => ['required', 'exists:technical_sheets,id'],
             'efficiency' => ['required', 'numeric', 'min:1'],
-            'cut' => ['required', 'string', 'uppercase', 'max:2'],
+            'cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
             'fabric_id' => ['required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
             'width' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:999999.99'],
@@ -74,6 +74,7 @@ class ProductionOrderUpdateRequest extends FormRequest
     {
         return [
             'production_order_details.max' => 'El valor debe ser menor o igual a :min',
+            'cut.regex' => 'Debe ser una sola letra de la A a la Z.',
         ];
     }
 
@@ -104,7 +105,15 @@ class ProductionOrderUpdateRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             if ($this->boolean('reasigned_curve')) {
-                $started_orders = app(ProductionOrderCurveService::class)->startedOrderIds();
+                $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
+
+                $reassign_origins = $this->input('reassigned_origins');
+
+                foreach (app(ProductionOrderCurveService::class)->reassignmentErrors(is_array($reassign_origins) ? $reassign_origins : [], (int) $this->route('id')) as $index => $messages) {
+                    foreach ($messages as $message) {
+                        $validator->errors()->add("reassigned_origins.$index.reassigned_details", $message);
+                    }
+                }
 
                 foreach ($this->input('reassigned_origins') ?? [] as $index => $origin) {
                     if (in_array((int) ($origin['production_order_id'] ?? 0), $started_orders, true)) {
@@ -121,6 +130,27 @@ class ProductionOrderUpdateRequest extends FormRequest
                 return;
             }
 
+            // Un lote ya empezado no cambia de estado ni de curva, ni recibe curva reasignada
+            $curve_service = app(ProductionOrderCurveService::class);
+            $started_order = ProductionOrder::find((int) $this->route('id'));
+
+            if ($started_order?->status === ProductionOrder::CANCELLED && $this->input('status') !== ProductionOrder::CANCELLED) {
+                $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
+            }
+
+            if ($started_order && $curve_service->isStarted($started_order->id)) {
+                $input_details = $this->input('production_order_details', []);
+
+                foreach ($curve_service->startedChanges($started_order, $this->input('status'), is_array($input_details) ? $input_details : [], $this->boolean('reasigned_curve'), $this->input('cut')) as $change) {
+                    $validator->errors()->add(match ($change['field']) {
+                        'status' => 'status',
+                        'cut' => 'cut',
+                        'curve' => 'production_order_details.'.Product::class.'.'.$change['destination'].'.model_id',
+                        default => 'reassigned_origins',
+                    }, $change['message']);
+                }
+            }
+
             // Las filas de tela que llegan con id deben ser de esta orden (si no, se moverían de otra)
             $row_ids = collect($this->input('production_order_details', []))
                 ->flatMap(fn ($detail) => collect($detail['rows'] ?? [])->flatMap(fn ($row) => collect($row['sizes'] ?? [])->pluck('id')))
@@ -133,7 +163,7 @@ class ProductionOrderUpdateRequest extends FormRequest
 
             // En un lote que ya se empezó a trabajar no se quitan destinos, piezas ni rollos
             $removed = app(ProductionOrderCurveService::class)->removedDetails((int) $this->route('id'), $this->input('production_order_details', []));
-            if (in_array((int) $this->route('id'), app(ProductionOrderCurveService::class)->startedOrderIds(), true)) {
+            if (app(ProductionOrderCurveService::class)->isStarted((int) $this->route('id'))) {
                 foreach (ProductionOrderDetail::whereIn('id', $removed['zero_products'])->pluck('destination') as $destination) {
                     $validator->errors()->add('production_order_details.'.Product::class.".$destination.model_id", 'No se puede quitar este destino: el lote ya se empezó a trabajar.');
                 }
@@ -145,7 +175,7 @@ class ProductionOrderUpdateRequest extends FormRequest
                     $validator->errors()->add('rolls', 'No se pueden quitar rollos: el lote ya se empezó a trabajar.');
                 }
             }
-            $exists = ProductionOrder::where('technical_sheet_id', $this->input('technical_sheet_id'))
+            $exists = ProductionOrder::withTrashed()->where('technical_sheet_id', $this->input('technical_sheet_id'))
                 ->where('cut', $this->input('cut'))
                 ->when($this->route('id'), function ($query) {
                     $query->where('id', '<>', $this->route('id'));
@@ -246,6 +276,16 @@ class ProductionOrderUpdateRequest extends FormRequest
                 }
 
                 if ($model === Product::class) {
+                    $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($detail['sizes'] ?? null);
+
+                    foreach ($size_errors as $size_error) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $size_error);
+                    }
+
+                    if ($size_errors) {
+                        continue;
+                    }
+
                     if (empty($destination)) {
                         $validator->errors()->add(
                             "production_order_details.$model.destination",
@@ -292,6 +332,16 @@ class ProductionOrderUpdateRequest extends FormRequest
                                 if (empty($row['sizes']) || ! is_array($row['sizes'])) {
                                     $rows[] = $i;
 
+                                    continue;
+                                }
+
+                                $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($row['sizes'], false);
+
+                                foreach ($size_errors as $size_error) {
+                                    $validator->errors()->add("production_order_details.$index.rows.$i.sizes", $size_error);
+                                }
+
+                                if ($size_errors) {
                                     continue;
                                 }
                                 foreach ($row['sizes'] as $a => $size) {

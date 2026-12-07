@@ -174,7 +174,6 @@ class ProductivityDetailStoreRequest extends FormRequest
                 return;
             }
 
-            $rule = $time['rule'] ?? null;
             $start = Carbon::parse($shift->date->format('Y-m-d').' '.$this->input('start'));
 
             if ($start->lt($shift->startsAt()) || $start->gte($shift->endsAt())) {

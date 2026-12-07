@@ -38,7 +38,7 @@ class ProductUpdateRequest extends FormRequest
 
         return [
             'id' => ['required', 'exists:products,id'],
-            'code' => ['required', 'unique:products,code,' . $this->route('id') . ',id'],
+            'code' => ['required', 'string', 'no_html', 'max:20', 'unique:products,code,' . $this->route('id') . ',id'],
             'trademark_id' => ['required', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID],
             'subcategory_id' => ['required', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID]
         ];

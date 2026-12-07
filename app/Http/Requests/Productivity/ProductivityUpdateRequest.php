@@ -5,6 +5,8 @@ namespace App\Http\Requests\Productivity;
 use App\Models\Process;
 use App\Models\Productivity;
 use App\Services\PermissionService;
+use App\Services\ProductivityDetailService;
+use Carbon\Carbon;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -48,9 +50,6 @@ class ProductivityUpdateRequest extends FormRequest
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'settings' => ['required', 'array'],
             'settings.goal_hour' => ['nullable', 'numeric', 'min:1'],
-            'settings.break' => ['nullable', 'array'],
-            'settings.break.start' => ['nullable', 'required_with:settings.break.end', 'date_format:H:i'],
-            'settings.break.end' => ['nullable', 'required_with:settings.break.start', 'date_format:H:i', 'after:settings.break.start'],
         ];
     }
 
@@ -83,6 +82,10 @@ class ProductivityUpdateRequest extends FormRequest
                 $validator->errors()->add('date', 'No se pueden mover turnos a fechas anteriores a hoy.');
             }
 
+            if (! $validator->errors()->has('date') && ! $validator->errors()->has('end_time') && $this->date('date')->isToday() && $this->input('end_time') <= now()->format('H:i')) {
+                $validator->errors()->add('end_time', 'La hora de fin ya pasó: elige una hora posterior a la actual.');
+            }
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -98,8 +101,45 @@ class ProductivityUpdateRequest extends FormRequest
                 $validator->errors()->add('start_time', 'Ya existe un turno para este elemento que se cruza con este horario.');
             }
 
-            if ($this->filled('settings.break.start') && ($this->input('settings.break.start') < $this->input('start_time') || $this->input('settings.break.end') > $this->input('end_time'))) {
-                $validator->errors()->add('settings.break.start', 'El descanso debe estar dentro del horario del turno.');
+            // Las filas programadas se corren lo mismo que el inicio del turno: tienen que seguir dentro del turno y con su gente libre
+            $delta = (int) round($shift->startsAt()->diffInSeconds(Carbon::parse($this->date('date')->format('Y-m-d').' '.$this->input('start_time')), false));
+            $shift_end = Carbon::parse($this->date('date')->format('Y-m-d').' '.$this->input('end_time'));
+            $service = app(ProductivityDetailService::class);
+            $outside = 0;
+            $busy_message = null;
+
+            foreach ($shift->productivity_details()->scheduled()->with('employees')->get() as $row) {
+                if (! isset($row->settings->scheduled->start)) {
+                    continue;
+                }
+
+                $start = Carbon::parse($row->settings->scheduled->start)->addSeconds($delta);
+                $end = isset($row->settings->scheduled->end) ? Carbon::parse($row->settings->scheduled->end)->addSeconds($delta) : $start->copy()->addMinute();
+
+                if ($end->gt($shift_end)) {
+                    $outside++;
+
+                    continue;
+                }
+
+                $others = $service->overlappingRows($start, $end)
+                    ->reject(fn ($other) => $other->productivity_id === $shift->id && ! isset($other->settings->scanned_at));
+
+                foreach ($row->employees as $employee) {
+                    $other = $others->first(fn ($other) => $other->employees->contains('id', $employee->id));
+
+                    if ($other && ! $busy_message) {
+                        $busy_message = $service->busyMessage($other, $shift, $employee->id);
+                    }
+                }
+            }
+
+            if ($outside) {
+                $validator->errors()->add('end_time', 'Con ese horario '.($outside === 1 ? 'una fila programada queda' : "{$outside} filas programadas quedan").' fuera del turno: reprograma antes de cambiar las horas.');
+            }
+
+            if ($busy_message) {
+                $validator->errors()->add('start_time', $busy_message);
             }
 
             if (! $this->filled('settings.goal_hour') && (Process::find($this->input('model_id'))?->settings->productivity_measurement ?? null) === 'lots') {
@@ -118,9 +158,20 @@ class ProductivityUpdateRequest extends FormRequest
             'goal' => 'Meta por hora.',
             'start_time' => 'Hora de inicio.',
             'end_time' => 'Hora de fin.',
-            'settings.break.start' => 'Inicio del descanso.',
-            'settings.break.end' => 'Fin del descanso.',
         ];
+    }
+
+    protected function passedValidation(): void
+    {
+        $stored = json_decode(json_encode(Productivity::find($this->route('id'))?->settings), true) ?? [];
+        $settings = array_intersect_key((array) $this->input('settings'), ['goal_hour' => true]);
+
+        // El descanso ya no se captura, pero el de un turno migrado se conserva: sus tiempos dependen de él
+        if (isset($stored['break'])) {
+            $settings['break'] = $stored['break'];
+        }
+
+        $this->merge(['settings' => $settings]);
     }
 
     protected function prepareForValidation()

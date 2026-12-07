@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\Movement;
 
-use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class MovementReassignmentOptionsCollection extends ResourceCollection
@@ -13,20 +12,14 @@ class MovementReassignmentOptionsCollection extends ResourceCollection
             'production_order_details' => $this->collection->map(function ($production_order_detail) {
                 return [
                     'id' => $production_order_detail->id,
-                    'production_order_id' => $production_order_detail->production_order_id,
                     'destination' => $production_order_detail->destination,
-                    'model' => $production_order_detail->model ?? null,
-                    'production_order' => $production_order_detail->production_order,
-                    'created_at' => $this->formatDate($production_order_detail->created_at),
-                    'updated_at' => $this->formatDate($production_order_detail->updated_at),
-                    'deleted_at' => $this->formatDate($production_order_detail->deleted_at),
+                    'model' => [
+                        'code' => $production_order_detail->code,
+                        'trademark' => ['sizes' => collect($production_order_detail->sizes)->map(fn ($size_id) => ['id' => $size_id])->all()],
+                    ],
+                    'production_order' => ['cut' => $production_order_detail->cut],
                 ];
             }),
         ];
-    }
-
-    protected function formatDate($date)
-    {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
     }
 }

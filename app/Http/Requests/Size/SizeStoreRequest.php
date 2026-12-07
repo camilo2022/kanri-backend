@@ -35,15 +35,15 @@ class SizeStoreRequest extends FormRequest
     {
         // Nombre, descripción y código se normalizan: sin espacios de más y en mayúsculas
         if (is_string($this->input('name'))) {
-            $this->merge(['name' => strtoupper(trim($this->input('name')))]);
+            $this->merge(['name' => mb_strtoupper(trim($this->input('name')), 'UTF-8')]);
         }
         if (is_string($this->input('description'))) {
-            $this->merge(['description' => strtoupper(preg_replace('/\s+/', ' ', trim($this->input('description'))))]);
+            $this->merge(['description' => mb_strtoupper(preg_replace('/\s+/', ' ', trim($this->input('description'))), 'UTF-8')]);
         }
 
         $settings = $this->input('settings');
         if (is_array($settings) && isset($settings['code']) && is_string($settings['code'])) {
-            $settings['code'] = strtoupper(trim($settings['code']));
+            $settings['code'] = mb_strtoupper(trim($settings['code']), 'UTF-8');
             $this->merge(['settings' => $settings]);
         }
     }
@@ -65,6 +65,7 @@ class SizeStoreRequest extends FormRequest
             'name' => array_values(array_filter([
                 'required',
                 'string',
+                'no_html',
                 'min:1',
                 'max:50',
                 $finished ? $regex('name') : null,
@@ -74,6 +75,7 @@ class SizeStoreRequest extends FormRequest
             'description' => array_values(array_filter([
                 'required',
                 'string',
+                'no_html',
                 'max:50',
                 $finished ? $regex('description') : null,
             ])),

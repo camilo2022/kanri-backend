@@ -19,6 +19,7 @@ use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetDetailSettingsService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -167,6 +168,10 @@ class TechnicalSheetStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
+                return;
+            }
+
             // Lo que va en secuencia (operaciones o subprocesos) necesita en la ficha alguno de sus anteriores
             $keys = collect($this->input('technical_sheet_details', []))
                 ->map(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''))

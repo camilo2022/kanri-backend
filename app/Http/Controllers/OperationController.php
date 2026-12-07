@@ -7,6 +7,7 @@ use App\Http\Requests\Workflow\Operation\OperationDeleteRequest;
 use App\Http\Requests\Workflow\Operation\OperationFindRequest;
 use App\Http\Requests\Workflow\Operation\OperationQrRequest;
 use App\Services\QrCodeService;
+use App\Services\WorkflowDeactivationService;
 use App\Http\Requests\Workflow\Operation\OperationRestoreRequest;
 use App\Http\Requests\Workflow\Operation\OperationSettingRequest;
 use App\Http\Requests\Workflow\Operation\OperationStoreRequest;
@@ -417,7 +418,7 @@ class OperationController extends Controller
     {
         try {
             $operation = Operation::findOrFail($id);
-            $operation->delete();
+            app(WorkflowDeactivationService::class)->deactivate($operation);
 
             return $this->successResponse(
                 new OperationResource($operation),

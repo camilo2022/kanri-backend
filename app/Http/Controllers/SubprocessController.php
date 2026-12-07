@@ -7,6 +7,7 @@ use App\Http\Requests\Workflow\Subprocess\SubprocessDeleteRequest;
 use App\Http\Requests\Workflow\Subprocess\SubprocessFindRequest;
 use App\Http\Requests\Workflow\Subprocess\SubprocessQrRequest;
 use App\Services\QrCodeService;
+use App\Services\WorkflowDeactivationService;
 use App\Http\Requests\Workflow\Subprocess\SubprocessRestoreRequest;
 use App\Http\Requests\Workflow\Subprocess\SubprocessSettingRequest;
 use App\Http\Requests\Workflow\Subprocess\SubprocessStoreRequest;
@@ -436,7 +437,7 @@ class SubprocessController extends Controller
     {
         try {
             $subprocess = Subprocess::findOrFail($id);
-            $subprocess->delete();
+            app(WorkflowDeactivationService::class)->deactivate($subprocess);
 
             return $this->successResponse(
                 new SubprocessResource($subprocess),

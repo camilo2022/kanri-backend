@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Report;
 
 use App\Models\Report;
+use App\Services\ReportDateRangeService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
@@ -109,6 +110,12 @@ class ReportExportRequest extends FormRequest
                     $option_label = data_get(collect(data_get($config, 'options', []))->firstWhere('value', $option), 'label', $option);
                     $others_labels = collect($others)->map(fn ($other) => data_get($report_filters, $other.'.label', $other))->implode(', ');
                     $validator->errors()->add('filters', "Con «{$option_label}» elige también uno de estos filtros: {$others_labels}.");
+                }
+            }
+
+            if ($report = Report::find($this->route('id'))) {
+                foreach (app(ReportDateRangeService::class)->errors($report, (array) $this->input('filters', []), true) as $key => $message) {
+                    $validator->errors()->add($key, $message);
                 }
             }
 
