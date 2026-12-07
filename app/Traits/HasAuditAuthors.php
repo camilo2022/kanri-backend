@@ -16,7 +16,8 @@ trait HasAuditAuthors
         return $this->hasOneThrough(User::class, Audit::class, 'auditable_id', 'id', 'id', 'user_id')
             ->where('audits.auditable_type', static::class)
             ->where('audits.event', 'created')
-            ->where('audits.user_type', User::class);
+            ->where('audits.user_type', User::class)
+            ->withTrashed();
     }
 
     /**
@@ -28,6 +29,7 @@ trait HasAuditAuthors
             ->where('audits.auditable_type', static::class)
             ->where('audits.event', 'updated')
             ->where('audits.user_type', User::class)
-            ->orderByDesc('audits.id');
+            ->orderByDesc('audits.id')
+            ->withTrashed();
     }
 }

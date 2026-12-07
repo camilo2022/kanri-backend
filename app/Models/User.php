@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -61,7 +62,7 @@ class User extends Authenticatable implements Auditable
 
     public function employee(): BelongsTo
     {
-        return $this->belongsTo(Employee::class);
+        return $this->belongsTo(Employee::class)->withTrashed();
     }
 
     /**
@@ -90,7 +91,7 @@ class User extends Authenticatable implements Auditable
             return $query;
         }
          
-        $terms = [preg_replace('/\s+/', ' ', $search)];
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {

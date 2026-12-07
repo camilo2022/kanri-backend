@@ -1330,8 +1330,10 @@ class UserController extends Controller
 
                 $subprocess = Subprocess::with('process', 'operations')->findOrFail($request->integer('model_id'));
 
-                if ($subprocess->process) {
-                    $user->auditAttach('processes', collect([$subprocess->process->first()->id])->diff($user->processes()->pluck('subitems.id'))->all());
+                $process = $subprocess->process->first();
+
+                if ($process) {
+                    $user->auditAttach('processes', collect([$process->id])->diff($user->processes()->pluck('subitems.id'))->all());
                 }
 
                 $user->auditAttach('subprocesses', collect([$subprocess->id])->diff($user->subprocesses()->pluck('subitems.id'))->all());
@@ -1341,10 +1343,15 @@ class UserController extends Controller
 
                 $operation = Operation::with(['subprocess'])->findOrFail($request->integer('model_id'));
 
-                if ($operation->subprocess->first()->process) {
-                    $user->auditAttach('processes', collect([$operation->subprocess->first()->process->first()->id])->diff($user->processes()->pluck('subitems.id'))->all());
-                } if ($operation->subprocess) {
-                    $user->auditAttach('subprocesses', collect([$operation->subprocess->first()->id])->diff($user->subprocesses()->pluck('subitems.id'))->all());
+                $subprocess = $operation->subprocess->first();
+                $process = $subprocess?->process->first();
+
+                if ($process) {
+                    $user->auditAttach('processes', collect([$process->id])->diff($user->processes()->pluck('subitems.id'))->all());
+                }
+
+                if ($subprocess) {
+                    $user->auditAttach('subprocesses', collect([$subprocess->id])->diff($user->subprocesses()->pluck('subitems.id'))->all());
                 }
 
                 $user->auditAttach('operations', collect([$operation->id])->diff($user->operations()->pluck('subitems.id'))->all());

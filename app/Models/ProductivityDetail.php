@@ -88,6 +88,7 @@ class ProductivityDetail extends Model implements Auditable
     public function employees(): MorphToMany
     {
         return $this->morphedByMany(Employee::class, 'model', 'productivity_detail_models', 'productivity_detail_id', 'model_id')
+            ->withTrashed()
             ->withPivot('settings')
             ->withTimestamps();
     }

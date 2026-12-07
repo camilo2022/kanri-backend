@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Employee;
 
+use App\Models\Employee;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -32,19 +33,31 @@ class EmployeeRestoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'id' => ['required', Rule::exists('employees', 'id')->whereNotNull('deleted_at')]
+            'id' => ['required', Rule::exists('employees', 'id')->whereNotNull('deleted_at')],
+            'person_id' => ['nullable', 'exists:people,id,deleted_at,NULL'],
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador del empleado'
+            'id' => 'Identificador del empleado',
+            'person_id' => 'Persona del empleado',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'person_id.exists' => 'La persona de este empleado está eliminada. Restaura primero a la persona.',
         ];
     }
 
     protected function prepareForValidation()
     {
-        $this->merge(['id' => $this->route('id')]);
+        $this->merge([
+            'id' => $this->route('id'),
+            'person_id' => Employee::withTrashed()->find($this->route('id'))?->person_id,
+        ]);
     }
 }

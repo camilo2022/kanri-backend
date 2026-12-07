@@ -57,8 +57,10 @@ class SupplierUpdateRequest extends FormRequest
             $rules['person'] = ['required', 'array'];
             $rules['person.id'] = ['nullable', 'exists:people,id'];
             $rules['person.document_type_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'];
-            $rules['person.document'] = ['required', 'string', 'max:30', 'unique:people,document,'.$this->input('person.id')];
-            $rules['person.email'] = ['nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$this->input('person.id')];
+            $person_id = Supplier::find($this->route('id'))?->person()->first()?->id;
+
+            $rules['person.document'] = ['required', 'string', 'max:30', 'unique:people,document,'.$person_id];
+            $rules['person.email'] = ['nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$person_id];
             $rules['person.names'] = ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
             $rules['person.last_names'] = ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
             $rules['person.gender_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];

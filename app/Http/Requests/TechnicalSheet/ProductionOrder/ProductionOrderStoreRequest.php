@@ -43,7 +43,7 @@ class ProductionOrderStoreRequest extends FormRequest
         return [
             'technical_sheet_id' => ['required', 'exists:technical_sheets,id'],
             'efficiency' => ['required', 'numeric', 'min:1'],
-            'cut' => ['required', 'string', 'uppercase', 'max:2'],
+            'cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
             'fabric_id' => ['required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
             'width' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:999999.99'],
@@ -75,6 +75,7 @@ class ProductionOrderStoreRequest extends FormRequest
     {
         return [
             'production_order_details.max' => 'El valor debe ser menor o igual a :min',
+            'cut.regex' => 'Debe ser una sola letra de la A a la Z.',
         ];
     }
 
@@ -98,7 +99,15 @@ class ProductionOrderStoreRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             if ($this->boolean('reasigned_curve')) {
-                $started_orders = app(ProductionOrderCurveService::class)->startedOrderIds();
+                $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
+
+                $reassign_origins = $this->input('reassigned_origins');
+
+                foreach (app(ProductionOrderCurveService::class)->reassignmentErrors(is_array($reassign_origins) ? $reassign_origins : [], null) as $index => $messages) {
+                    foreach ($messages as $message) {
+                        $validator->errors()->add("reassigned_origins.$index.reassigned_details", $message);
+                    }
+                }
 
                 foreach ($this->input('reassigned_origins') ?? [] as $index => $origin) {
                     if (in_array((int) ($origin['production_order_id'] ?? 0), $started_orders, true)) {
@@ -118,7 +127,7 @@ class ProductionOrderStoreRequest extends FormRequest
             $product = Product::find($technical_sheet->product_id);
 
             // Corte único por ficha, igual que al editar
-            if (ProductionOrder::where('technical_sheet_id', $this->input('technical_sheet_id'))->where('cut', $this->input('cut'))->exists()) {
+            if (ProductionOrder::withTrashed()->where('technical_sheet_id', $this->input('technical_sheet_id'))->where('cut', $this->input('cut'))->exists()) {
                 $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
             }
 
@@ -212,6 +221,16 @@ class ProductionOrderStoreRequest extends FormRequest
                 }
 
                 if ($model === Product::class) {
+                    $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($detail['sizes'] ?? null);
+
+                    foreach ($size_errors as $size_error) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $size_error);
+                    }
+
+                    if ($size_errors) {
+                        continue;
+                    }
+
                     if (empty($destination)) {
                         $validator->errors()->add(
                             "production_order_details.$model.destination",
@@ -269,6 +288,16 @@ class ProductionOrderStoreRequest extends FormRequest
                                 if (empty($row['sizes']) || ! is_array($row['sizes'])) {
                                     $rows[] = $i;
 
+                                    continue;
+                                }
+
+                                $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($row['sizes'], false);
+
+                                foreach ($size_errors as $size_error) {
+                                    $validator->errors()->add("production_order_details.$index.rows.$i.sizes", $size_error);
+                                }
+
+                                if ($size_errors) {
                                     continue;
                                 }
                                 foreach ($row['sizes'] as $a => $size) {

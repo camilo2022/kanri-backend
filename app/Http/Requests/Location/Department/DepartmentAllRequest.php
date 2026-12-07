@@ -36,7 +36,7 @@ class DepartmentAllRequest extends FormRequest
             'country_id' => ['required', 'integer', 'exists:countries,id'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:100'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Department::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
         ];

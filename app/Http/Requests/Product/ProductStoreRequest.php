@@ -33,7 +33,7 @@ class ProductStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'unique:products,code'],
+            'code' => ['required', 'string', 'max:20', 'unique:products,code'],
             'trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
             'subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID],
             'reference_relation' => ['nullable', 'boolean'],
@@ -56,11 +56,16 @@ class ProductStoreRequest extends FormRequest
             if (filled($this->input('trademark_id')) && filled($this->input('code'))) {
                 $trademark = Trademark::find($this->input('trademark_id'));
                 $code = $this->input('code');
+                $code = is_string($code) ? $code : '';
                 $isValid = false;
                 $messages = [];
 
                 foreach ($trademark?->settings?->validations ?? [] as $item) {
-                    if (preg_match($item->regex, $code)) {
+                    if (! empty($item->deleted_at)) {
+                        continue;
+                    }
+
+                    if (@preg_match($item->regex, $code) === 1) {
                         $isValid = true;
                         break;
                     }

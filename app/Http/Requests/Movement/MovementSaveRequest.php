@@ -5,6 +5,8 @@ namespace App\Http\Requests\Movement;
 use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\Process;
+use App\Models\ProductionOrder;
+use App\Models\ProductionOrderDetail;
 use App\Models\Size;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
@@ -59,11 +61,11 @@ class MovementSaveRequest extends FormRequest
             'quantities' => ['required', 'array', 'min:1'],
             'quantities.*.id' => ['nullable'],
             'quantities.*.size_id' => ['required', 'distinct', 'exists:subitems,id,item_id,'.Size::ITEM_ID],
-            'quantities.*.quantity' => ['required', 'integer', 'min:0'],
+            'quantities.*.quantity' => ['required', 'integer', 'min:0', 'max:100000'],
             'redistributions' => ['nullable', 'array'],
             'redistributions.*.output_size_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Size::ITEM_ID],
             'redistributions.*.input_size_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Size::ITEM_ID],
-            'redistributions.*.quantity' => ['required', 'integer', 'min:1'],
+            'redistributions.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'status' => ['sometimes', 'in:'.implode(',', MovementDetail::statuses())],
             'observation' => ['nullable', 'string', 'max:255'],
         ];
@@ -100,6 +102,22 @@ class MovementSaveRequest extends FormRequest
                 $validator->errors()->add('movement_origin_id', 'No tienes asignado el proceso de este movimiento.');
             }
 
+            // Al crear, el origen que se valida (movement_origin_id) es el que se guarda: el lote y el proceso enviados tienen que ser los suyos
+            if ($movement_origin && ! $this->filled('movement_detail_id') && (
+                (int) $this->input('origin.production_order_detail_id') !== (int) $movement_origin->production_order_detail_id
+                || $this->input('origin.process.model_type') !== $movement_origin->model_type
+                || (int) $this->input('origin.process.model_id') !== (int) $movement_origin->model_id
+            )) {
+                $validator->errors()->add('movement_origin_id', 'El origen indicado no corresponde al movimiento de origen.');
+            }
+
+            foreach (['origin', 'destination'] as $side) {
+                $detail_id = $this->input("$side.production_order_detail_id");
+
+                if (is_numeric($detail_id) && ProductionOrderDetail::whereKey($detail_id)->whereHas('production_order', fn ($query) => $query->where('status', ProductionOrder::CANCELLED))->exists()) {
+                    $validator->errors()->add("$side.production_order_detail_id", 'La orden de producción está cancelada.');
+                }
+            }
 
             $origin_id = $this->input('origin.process.model_id');
             $destination_id = $this->input('destination.process.model_id');

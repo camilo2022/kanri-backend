@@ -51,6 +51,12 @@ class StopStoreRequest extends FormRequest
         ];
     }
 
+    protected function passedValidation(): void
+    {
+        // waiting_units la pone el sistema, no se asigna a mano
+        $this->merge(['settings' => array_intersect_key((array) $this->input('settings'), ['range_time' => true])]);
+    }
+
     public function withValidator($validator)
     {
         $stop_type = StopType::find($this->input('stop_type_id'));

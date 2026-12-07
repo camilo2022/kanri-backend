@@ -12,11 +12,12 @@ use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\ProductionOrderDetailQuantities;
 use App\Models\TechnicalSheet;
+use App\Services\ConsecutiveService;
 use App\Services\ProductionOrderCurveService;
 use App\Services\ProductionPlanService;
+use App\Support\Like;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -161,10 +162,10 @@ use Illuminate\Support\Str;
  *     @OA\Property(property="cut", type="string", maxLength=2, description="En MAYÚSCULAS. Al crear debe ser el siguiente al último corte de la ficha (el primero es A).", example="B"),
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "Aprobado", "Cancelado"}, example="Pendiente"),
  *     @OA\Property(property="production_place", type="string", enum={"BLESS", "SATELITE"}, example="SATELITE"),
- *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE.", example=340),
+ *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.", example=340),
  *     @OA\Property(property="priority", type="integer", enum={1, 2, 3, 4, 5}, example=4),
  *     @OA\Property(property="color_id", type="integer", nullable=true, description="Color de la orden; debe estar asociado a la tela. No está en las reglas (ver pendientes).", example=377),
- *     @OA\Property(property="settings", type="object", nullable=true, description="Por ejemplo `priority_checks`.", example={"priority_checks": {"current_run": true, "supply": true, "sale": true, "rolls": false}}),
+ *     @OA\Property(property="settings", type="object", nullable=true, description="Lista de filas (`[{large, quantity}]`, como la tienen las órdenes migradas) u objeto (por ejemplo `priority_checks`). Si no se envía: una orden nueva queda con `{}` y una existente conserva lo guardado; con `null` o vacío queda `{}`.", example={"priority_checks": {"current_run": true, "supply": true, "sale": true, "rolls": false}}),
  *     @OA\Property(property="reasigned_curve", type="boolean", description="true si la orden recibe unidades de otras órdenes.", example=false),
  *     @OA\Property(
  *         property="reassigned_origins",
@@ -268,9 +269,9 @@ class ManagementProductionController extends Controller
             $sheets = fn () => $collection->technical_sheets()
                 ->where('status', '!=', TechnicalSheet::PENDING)
                 ->when($request->filled('search'), fn ($sheets) => $sheets->where(fn ($code) => $code
-                    ->whereHas('product', fn ($product) => $product->where('code', 'like', $request->input('search').'%'))
+                    ->whereHas('product', fn ($product) => $product->where('code', 'like', Like::escape((string) $request->input('search')).'%'))
                     ->when($lot, fn ($by_lot) => $by_lot->orWhere(fn ($sheet) => $sheet
-                        ->whereHas('product', fn ($product) => $product->where('code', 'like', $lot[1].'%'))
+                        ->whereHas('product', fn ($product) => $product->where('code', 'like', Like::escape($lot[1]).'%'))
                         ->whereHas('production_orders', fn ($order) => $order->where('cut', $lot[2]))))));
 
             $tree = [];
@@ -293,7 +294,7 @@ class ManagementProductionController extends Controller
                     ->whereHas('product', fn ($product) => $product->where('trademark_id', $request->integer('trademark_id')))
                     ->when($request->filled('subcategory_id'), fn ($query) => $query->whereHas('product', fn ($product) => $product->where('subcategory_id', $request->integer('subcategory_id'))))
                     ->when($request->filled('category_id'), fn ($query) => $query->whereHas('product', fn ($product) => $product->whereHas('subcategory', fn ($subcategory) => $subcategory->whereHas('category', fn ($category) => $category->where('model_has_subitems.subitem_id', $request->integer('category_id'))))))
-                    ->with(['technical_sheet_details' => ['typology'], 'product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t', 'products', 'production_orders' => ['production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']])
+                    ->with(['technical_sheet_details' => ['typology'], 'product' => ['trademark' => ['sizes', 'group'], 'subcategory' => ['category']], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t', 'products', 'production_orders' => ['production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']])
                     ->get()
                 : collect();
 
@@ -385,8 +386,6 @@ class ManagementProductionController extends Controller
             $production_order = ProductionOrder::firstOrNew(['id' => $request->input('id')]);
 
             if (! $production_order->exists) {
-                $result = DB::select('CALL generate_production_order_consecutive()');
-                $production_order->consecutive = $result[0]->consecutive;
                 $production_order->uuid = Str::uuid();
             }
 
@@ -395,13 +394,18 @@ class ManagementProductionController extends Controller
             $production_order->status = $request->input('status');
             $production_order->production_place = $request->input('production_place');
             $production_order->priority = $request->input('priority');
-            $production_order->settings = $request->input('settings');
 
-            if ($request->input('supplier_id')) {
-                $production_order->supplier_id = $request->integer('supplier_id');
+            if ($request->has('settings') || ! $production_order->exists) {
+                $production_order->settings = $request->input('settings') ?: (object) [];
             }
 
-            $production_order->save();
+            $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
+                ? $request->integer('supplier_id')
+                : null;
+
+            $production_order->exists
+                ? $production_order->save()
+                : app(ConsecutiveService::class)->save($production_order, 'generate_production_order_consecutive');
 
             $production_order->color()->sync([$request->integer('color_id')]);
 
@@ -419,6 +423,10 @@ class ManagementProductionController extends Controller
                 $production_order->wasRecentlyCreated ? 201 : 200
             );
         } catch (\Throwable $e) {
+            if (app(ProductionOrderCurveService::class)->isCutConflict($e)) {
+                return response()->json(['message' => 'Error de validación.', 'errors' => ['cut' => ['Ya existe un lote con ese corte para esta referencia.']]], 422);
+            }
+
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),

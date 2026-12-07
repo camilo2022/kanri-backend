@@ -33,9 +33,9 @@ class MovementAllRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             'page' => ['nullable', 'numeric'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:100'],
             'with_stock' => ['nullable', 'boolean'],
             'process_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Process::ITEM_ID, 'in:'.($this->user()->processes()->pluck('subitems.id')->implode(',') ?: '0')],
             'production_order_detail_id' => ['nullable', 'integer', 'exists:production_order_details,id'],

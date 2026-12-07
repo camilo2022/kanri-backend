@@ -44,9 +44,6 @@ class ProductivityStoreRequest extends FormRequest
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'settings' => ['required', 'array'],
             'settings.goal_hour' => ['nullable', 'numeric', 'min:1'],
-            'settings.break' => ['nullable', 'array'],
-            'settings.break.start' => ['nullable', 'required_with:settings.break.end', 'date_format:H:i'],
-            'settings.break.end' => ['nullable', 'required_with:settings.break.start', 'date_format:H:i', 'after:settings.break.start'],
         ];
     }
 
@@ -63,6 +60,12 @@ class ProductivityStoreRequest extends FormRequest
                 return;
             }
 
+            if ($this->date('date')->isToday() && $this->input('end_time') <= now()->format('H:i')) {
+                $validator->errors()->add('end_time', 'La hora de fin ya pasó: elige una hora posterior a la actual.');
+
+                return;
+            }
+
             if (Productivity::where('model_type', $this->input('model_type'))
                 ->where('model_id', $this->input('model_id'))
                 ->whereDate('date', $this->input('date'))
@@ -71,10 +74,6 @@ class ProductivityStoreRequest extends FormRequest
                 ->exists()
             ) {
                 $validator->errors()->add('start_time', 'Ya existe un turno para este elemento que se cruza con este horario.');
-            }
-
-            if ($this->filled('settings.break.start') && ($this->input('settings.break.start') < $this->input('start_time') || $this->input('settings.break.end') > $this->input('end_time'))) {
-                $validator->errors()->add('settings.break.start', 'El descanso debe estar dentro del horario del turno.');
             }
 
             if (! $this->filled('settings.goal_hour') && (Process::find($this->input('model_id'))?->settings->productivity_measurement ?? null) === 'lots') {
@@ -92,8 +91,11 @@ class ProductivityStoreRequest extends FormRequest
             'goal' => 'Meta por hora.',
             'start_time' => 'Hora de inicio.',
             'end_time' => 'Hora de fin.',
-            'settings.break.start' => 'Inicio del descanso.',
-            'settings.break.end' => 'Fin del descanso.',
         ];
+    }
+
+    protected function passedValidation(): void
+    {
+        $this->merge(['settings' => array_intersect_key((array) $this->input('settings'), ['goal_hour' => true])]);
     }
 }

@@ -30,6 +30,7 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de actualización');
             $table->softDeletes()->comment('Fecha de desactivación');
+            $table->unique(['technical_sheet_id', 'cut']);
         });
 
         DB::unprepared('DROP PROCEDURE IF EXISTS generate_production_order_consecutive');

@@ -140,13 +140,13 @@ class MovementDetailService
             }
         }
 
-        // Actualizar las cantidades reconstruidas.
+        // Actualizar las cantidades reconstruidas. Lo migrado puede haber enviado más de lo que entró: la curva nunca baja de 0.
         foreach ($accum as $size_id => $quantity) {
             $production_order_detail
                 ->production_order_detail_quantities()
                 ->where('size_id', $size_id)
                 ->update([
-                    'quantity' => $quantity,
+                    'quantity' => max(0, $quantity),
                 ]);
         }
     }

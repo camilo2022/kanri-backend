@@ -195,7 +195,6 @@ class ProductivityDetailUpdateRequest extends FormRequest
                 return;
             }
 
-            $rule = $time['rule'] ?? null;
             $start = Carbon::parse($shift->date->format('Y-m-d').' '.$this->input('start'));
             $start_changed = $detail->start->format('H:i') !== $this->input('start');
 

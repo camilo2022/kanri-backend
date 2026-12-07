@@ -224,8 +224,9 @@ class AuthController extends Controller
             $user->load(['employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund']]);
             $permission_ids = $this->loadAssignments($user);
 
-            $navegation = Module::with(['submodules' => fn ($query) => $query->whereIn('permission_id', $permission_ids)])
+            $navegation = Module::with(['submodules' => fn ($query) => $query->whereIn('permission_id', $permission_ids)->orderBy('id')])
                 ->whereHas('submodules', fn ($query) => $query->whereIn('permission_id', $permission_ids))
+                ->orderBy('id')
                 ->get();
 
             return $this->successResponse(

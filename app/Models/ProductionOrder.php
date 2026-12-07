@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use App\Traits\HasAuditAuthors;
 use App\Traits\SortableByRelation;
 use App\Services\ProductivityDetailService;
@@ -271,7 +272,7 @@ class ProductionOrder extends Model implements Auditable
             return $query;
         }
 
-        $terms = [preg_replace('/\s+/', ' ', $search)];
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {

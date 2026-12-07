@@ -22,6 +22,7 @@ use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetDetailSettingsService;
 use App\Services\ProductionOrderCurveService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -61,11 +62,11 @@ class TransformationStoreRequest extends FormRequest
             'reassigned_origins.*.selected_rows.*' => ['string', 'in:NACIONAL,MEDELLIN,STARA'],
             'reassigned_origins.*.reassigned_details' => ['required', 'array', 'min:1'],
             'product' => ['required', 'array'],
-            'product.code' => ['required', 'string', 'unique:products,code'],
+            'product.code' => ['required', 'string', 'max:20', 'unique:products,code'],
             'product.trademark_id' => ['required', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID],
             'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID],
             'product_stara' => ['nullable', 'array'],
-            'product_stara.code' => ['required_with:product_stara', 'string', 'unique:products,code'],
+            'product_stara.code' => ['required_with:product_stara', 'string', 'max:20', 'unique:products,code'],
             'product_stara.trademark_id' => ['required_with:product_stara', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID],
             'product_stara.subcategory_id' => ['required_with:product_stara', 'same:product.subcategory_id', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID],
             'technical_sheet' => ['required', 'array'],
@@ -102,12 +103,19 @@ class TransformationStoreRequest extends FormRequest
             'technical_sheet.technical_sheet_details.*.settings.static' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.settings.static.values' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.settings.static.insert_values' => ['required_with:technical_sheet_details.*.settings.static', 'boolean'],
-            'production_order.cut' => ['required', 'string', 'uppercase', 'max:2'],
+            'production_order.cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
             'production_order.status' =>  ['required', 'in:' . implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
             'production_order.production_order_details' => ['required', 'array', 'min:1', 'max:5'],
             'production_order.production_order_details.*.model_type' => ['required',  'in:' . Product::class],
             'production_order.production_order_details.*.model_id' => ['nullable', 'numeric'],
             'production_order.production_order_details.*.destination' => ['nullable', 'string', 'in:NACIONAL,MEDELLIN,STARA'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'production_order.cut.regex' => 'Debe ser una sola letra de la A a la Z.',
         ];
     }
 
@@ -171,8 +179,20 @@ class TransformationStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet.technical_sheet_details'), 'technical_sheet.technical_sheet_details')) {
+                return;
+            }
+
             if ($this->boolean('reasigned_curve')) {
-                $started_orders = app(ProductionOrderCurveService::class)->startedOrderIds();
+                $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
+
+                $reassign_origins = $this->input('reassigned_origins');
+
+                foreach (app(ProductionOrderCurveService::class)->reassignmentErrors(is_array($reassign_origins) ? $reassign_origins : [], null) as $index => $messages) {
+                    foreach ($messages as $message) {
+                        $validator->errors()->add("reassigned_origins.$index.reassigned_details", $message);
+                    }
+                }
 
                 foreach ($this->input('reassigned_origins') ?? [] as $index => $origin) {
                     if (in_array((int) ($origin['production_order_id'] ?? 0), $started_orders, true)) {
@@ -197,7 +217,7 @@ class TransformationStoreRequest extends FormRequest
             $trademark_id = $this->input('product.trademark_id');
             $code = $this->input('product.code');
 
-            if (filled($trademark_id) && filled($code)) {
+            if (filled($trademark_id) && filled($code) && is_string($code)) {
                 $trademark = Trademark::find($trademark_id);
 
                 $is_valid = false;
@@ -210,7 +230,7 @@ class TransformationStoreRequest extends FormRequest
                     }
 
                     // En transformaciones no hay muestras: la referencia es la real, sin guion
-                    if (! str_contains($code, '-') && preg_match($item->regex, $code)) {
+                    if (! str_contains($code, '-') && @preg_match($item->regex, $code) === 1) {
                         $is_valid = true;
 
                         // El formato de la marca dice el prefijo y los números: el guion va entre los dos
@@ -245,10 +265,10 @@ class TransformationStoreRequest extends FormRequest
 
             $product_stara = $this->input('product_stara');
 
-            if (!empty($product_stara) && filled($product_stara['code'] ?? null)) {
-                $validations = collect(Trademark::find($product_stara['trademark_id'] ?? null)?->settings?->validations ?? []);
+            if (!empty($product_stara) && filled($product_stara['code'] ?? null) && is_string($product_stara['code'])) {
+                $validations = collect(Trademark::find($product_stara['trademark_id'] ?? null)?->settings?->validations ?? [])->reject(fn ($item) => ! empty($item->deleted_at));
 
-                if (!$validations->contains(fn ($item) => preg_match($item->regex, $product_stara['code']))) {
+                if (!$validations->contains(fn ($item) => @preg_match($item->regex, $product_stara['code']) === 1)) {
                     $validator->errors()->add(
                         'product_stara.code',
                         "No cumple con ninguna de las validaciones:\n• " . $validations->pluck('message')->implode("\n• ")
@@ -586,6 +606,8 @@ class TransformationStoreRequest extends FormRequest
             }
 
             $empty = [];
+            $without_units = [];
+            $with_units = false;
 
             foreach ($this->input('production_order.production_order_details', []) as $index => $detail) {
                 $model = $detail['model_type'];
@@ -600,6 +622,16 @@ class TransformationStoreRequest extends FormRequest
                 }
 
                 if ($model === Product::class) {
+                    $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($detail['sizes'] ?? null);
+
+                    foreach ($size_errors as $size_error) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $size_error);
+                    }
+
+                    if ($size_errors) {
+                        continue;
+                    }
+
                     if (empty($destination)) {
                         $validator->errors()->add(
                             "production_order_details.$model.destination",
@@ -608,12 +640,27 @@ class TransformationStoreRequest extends FormRequest
                     }
 
                     if (array_sum(array_column($detail['sizes'], 'quantity')) === 0) {
-                        $validator->errors()->add(
-                            "production_order_details.$model.$destination.model_id",
-                            'Es obligatorio ingresar curva.'
-                        );
+                        $without_units[] = $destination;
                         continue;
                     }
+
+                    $with_units = true;
+
+                    if ($destination === 'STARA' && empty($product_stara)) {
+                        $validator->errors()->add(
+                            "production_order_details.$model.STARA.model_id",
+                            'Hay unidades para STARA, pero falta el producto STARA.'
+                        );
+                    }
+                }
+            }
+
+            if (! $with_units) {
+                foreach ($without_units ?: [null] as $destination) {
+                    $validator->errors()->add(
+                        'production_order_details.'.Product::class.'.'.$destination.'.model_id',
+                        'Debe ingresar unidades en al menos un destino.'
+                    );
                 }
             }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -60,7 +61,7 @@ class Submodule extends Model implements Auditable
         $search = trim((string) $search);
         if ($search === '') return $query;
          
-        $terms = [preg_replace('/\s+/', ' ', $search)];
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {

@@ -32,12 +32,18 @@ class ProductAllRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             'page' => ['nullable', 'numeric'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:100'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Product::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean'],
+            'original' => ['nullable', 'boolean'],
+            'with_orders' => ['nullable', 'boolean'],
+            'sheet_not_pending' => ['nullable', 'boolean'],
+            'subcategory_id' => ['nullable', 'integer'],
+            'group_id' => ['nullable', 'integer'],
+            'include_product_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -50,6 +56,12 @@ class ProductAllRequest extends FormRequest
             'column' => 'Columna a ordenar.',
             'dir' => 'Sentido del orden.',
             'with_trashed' => 'Registros inactivos',
+            'original' => 'Solo productos originales',
+            'with_orders' => 'Solo con lotes',
+            'sheet_not_pending' => 'Ficha que no esté pendiente',
+            'subcategory_id' => 'Subcategoría',
+            'group_id' => 'Grupo de la marca',
+            'include_product_id' => 'Producto que siempre se incluye',
         ];
     }
 

@@ -48,6 +48,7 @@ use App\Traits\ApiResponser;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * @OA\Tag(
@@ -175,7 +176,7 @@ class ProductivityDetailController extends Controller
     public function all(ProductivityDetailAllRequest $request, $productivity_id)
     {
         try {
-            $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'employees' => ['person'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
+            $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->where('productivity_id', $productivity_id)
                 ->orderBy('start');
 
@@ -224,7 +225,7 @@ class ProductivityDetailController extends Controller
     public function technical_sheet(ProductivityDetailTechnicalSheetRequest $request, $technical_sheet_id)
     {
         try {
-            $details = ProductivityDetail::with(['productivity' => ['model'], 'model', 'rule', 'stops', 'employees' => ['person'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
+            $details = ProductivityDetail::with(['productivity' => ['model'], 'model', 'rule', 'stops', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->whereNotNull('settings->scanned_at')
                 ->whereHas('production_order', fn ($production_order) => $production_order->where('technical_sheet_id', $technical_sheet_id))
                 ->orderBy('start');
@@ -283,7 +284,7 @@ class ProductivityDetailController extends Controller
 
             logger()->debug($workstations);
 
-            $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'productivity', 'employees' => ['person'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
+            $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'productivity', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
                 ->where('production_order_id', $movement->production_order_detail->production_order_id)
                 ->whereNotNull('settings->scanned_at')
                 ->where(fn ($query) => $workstations->each(fn ($workstation) => $query->orWhere(fn ($same) => $same
@@ -611,6 +612,8 @@ class ProductivityDetailController extends Controller
                 $this->getMessage('Success'),
                 201
             );
+        } catch (DomainException $e) {
+            return $this->errorResponse(['message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [
@@ -648,7 +651,26 @@ class ProductivityDetailController extends Controller
             $limit && $limit['limit'] < 1 && ! $limit['chain'] ? ['took_lot' => true] : [],
             $service->measuredByUnits($workstation) ? [] : ['capacity' => $service->capacity($rule, $workstation, $employees->count())]
         );
+        // Reserva el inicio con una sola sentencia: si dos envíos llegan a la vez, solo uno toma el registro programado
+        if ($scheduled && ! ProductivityDetail::whereKey($scheduled->id)->whereNull('settings->scanned_at')->update(['settings->scanned_at' => now()->format('Y-m-d H:i:s')])) {
+            throw new DomainException('Este trabajo ya se inició.');
+        }
+
         $productivity_detail->save();
+
+        // Sin registro programado no hay nada que reservar: si otro envío creó antes (id menor) el mismo trabajo en curso, este se retira
+        if (! $scheduled && ProductivityDetail::inProgress()
+            ->where('productivity_id', $shift->id)
+            ->where('model_type', $workstation::class)
+            ->where('model_id', $workstation->id)
+            ->where('production_order_id', $production_order->id)
+            ->where('id', '<', $productivity_detail->id)
+            ->exists()) {
+            $productivity_detail->delete();
+
+            throw new DomainException('Este trabajo ya se inició.');
+        }
+
         $productivity_detail->models()->where('model_type', Employee::class)->delete();
 
         $own = $service->eligibleEmployees($workstation, $production_order->id)->pluck('id');
@@ -873,39 +895,61 @@ class ProductivityDetailController extends Controller
         try {
             $shift = Productivity::find($productivity_id);
             $service = app(ProductivityDetailService::class);
-            $plan = $service->chainPlan($shift, $request->input('production_orders'));
 
             if ($request->boolean('preview')) {
-                return $this->successResponse($service->chainPreview($shift, $plan), $this->getMessage('Success'), 200);
+                return $this->successResponse($service->chainPreview($shift, $service->chainPlan($shift, $request->input('production_orders'))), $this->getMessage('Success'), 200);
             }
 
-            $shift->productivity_details()->scheduled()->get()->each(fn (ProductivityDetail $row) => $row->delete());
+            // Un guardado a la vez por turno: dos a la vez mezclarían y duplicarían las filas
+            $lock = Cache::lock("productivity-schedule-{$shift->id}", 30);
 
-            foreach ($plan['rows'] as $row) {
-                $productivity_detail = new ProductivityDetail;
-                $productivity_detail->productivity_id = $shift->id;
-                $productivity_detail->model_type = $row['workstation']::class;
-                $productivity_detail->model_id = $row['workstation']->id;
-                $productivity_detail->production_order_id = $row['production_order']->id;
-                $productivity_detail->rule_id = $row['rule']->id;
-                $productivity_detail->start = $row['start'];
-                $productivity_detail->settings = [
-                    'scheduled' => [
-                        'start' => $row['start']->format('Y-m-d H:i:s'),
-                        'units' => $service->lotUnitsIn($row['production_order'], $shift->model),
-                        'minutes' => round($row['minutes'], 2),
-                        'end' => $row['end']->format('Y-m-d H:i:s'),
-                    ],
-                ];
-                $productivity_detail->save();
+            if (! $lock->get()) {
+                throw new DomainException('Otro guardado de la programación de este turno está en curso: inténtalo de nuevo en unos segundos.');
+            }
 
-                foreach ($row['employees'] as $employee_id) {
-                    $productivity_detail->models()->create([
-                        'model_type' => Employee::class,
-                        'model_id' => $employee_id,
-                        'settings' => isset($row['borrowed'][$employee_id]) ? ['borrowed_from' => $row['borrowed'][$employee_id]] : [],
-                    ]);
+            try {
+                $plan = $service->chainPlan($shift, $request->input('production_orders'));
+                $old_ids = $shift->productivity_details()->scheduled()->pluck('id');
+                $created = collect();
+
+                // Primero se crea lo nuevo y al final se borra lo viejo: si algo falla, la programación anterior queda como estaba
+                try {
+                    foreach ($plan['rows'] as $row) {
+                        $productivity_detail = new ProductivityDetail;
+                        $productivity_detail->productivity_id = $shift->id;
+                        $productivity_detail->model_type = $row['workstation']::class;
+                        $productivity_detail->model_id = $row['workstation']->id;
+                        $productivity_detail->production_order_id = $row['production_order']->id;
+                        $productivity_detail->rule_id = $row['rule']->id;
+                        $productivity_detail->start = $row['start'];
+                        $productivity_detail->settings = [
+                            'scheduled' => [
+                                'start' => $row['start']->format('Y-m-d H:i:s'),
+                                'units' => $service->lotUnitsIn($row['production_order'], $shift->model),
+                                'minutes' => round($row['minutes'], 2),
+                                'end' => $row['end']->format('Y-m-d H:i:s'),
+                            ],
+                        ];
+                        $productivity_detail->save();
+                        $created->push($productivity_detail);
+
+                        foreach ($row['employees'] as $employee_id) {
+                            $productivity_detail->models()->create([
+                                'model_type' => Employee::class,
+                                'model_id' => $employee_id,
+                                'settings' => isset($row['borrowed'][$employee_id]) ? ['borrowed_from' => $row['borrowed'][$employee_id]] : [],
+                            ]);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    $created->each(fn (ProductivityDetail $row) => $row->delete());
+
+                    throw $e;
                 }
+
+                ProductivityDetail::whereIn('id', $old_ids)->get()->each(fn (ProductivityDetail $row) => $row->delete());
+            } finally {
+                $lock->release();
             }
 
             return $this->successResponse(
@@ -913,6 +957,8 @@ class ProductivityDetailController extends Controller
                 $this->getMessage('Success'),
                 200
             );
+        } catch (DomainException $e) {
+            return $this->errorResponse(['message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [
@@ -1342,16 +1388,22 @@ class ProductivityDetailController extends Controller
             // Los acompañantes (el mismo grupo en PARCHE + RELOJERA, todos con +1) terminan con él
             $companions = $service->companions($productivity_detail);
 
-            foreach ($companions as $companion) {
-                $service->finish($companion, $context['process'], null);
-            }
-
+            // Primero el principal (si ya se finalizó no se cierra nada) y después sus acompañantes; el que ya esté cerrado se omite
             $finished = $service->finish(
                 $productivity_detail,
                 $context['process'],
                 $request->input('quantities'),
                 $service->totalAtFinish($context['process'], $context['workstation']) ? $request->integer('units') : null
             );
+
+            foreach ($companions as $companion) {
+                try {
+                    $service->finish($companion, $context['process'], null);
+                } catch (DomainException) {
+                    continue;
+                }
+            }
+
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
 
             return $this->successResponse(
@@ -1465,16 +1517,13 @@ class ProductivityDetailController extends Controller
     {
         try {
             $productivity_detail = ProductivityDetail::with(['productivity' => ['model'], 'production_order' => ['technical_sheet' => ['product']], 'model'])->findOrFail($id);
-            $settings = (array) $productivity_detail->settings;
-            $settings['reprocesses'] = [...(array) ($settings['reprocesses'] ?? []), [
+            app(ProductivityDetailService::class)->addReprocess($productivity_detail, [
                 'units' => $request->integer('units'),
                 'steps' => array_values($request->input('steps')),
                 'note' => $request->input('note'),
                 'user_id' => $request->user()?->id,
                 'at' => now()->format('Y-m-d H:i:s'),
-            ]];
-            $productivity_detail->settings = $settings;
-            $productivity_detail->save();
+            ]);
 
             return $this->successResponse(
                 new ProductivityDetailReprocessResource($productivity_detail->refresh()),
@@ -1527,12 +1576,7 @@ class ProductivityDetailController extends Controller
     {
         try {
             $productivity_detail = ProductivityDetail::with(['productivity' => ['model'], 'production_order' => ['technical_sheet' => ['product']], 'model'])->findOrFail($id);
-            $settings = (array) $productivity_detail->settings;
-            $reprocesses = (array) ($settings['reprocesses'] ?? []);
-            unset($reprocesses[$request->integer('index')]);
-            $settings['reprocesses'] = array_values($reprocesses);
-            $productivity_detail->settings = $settings;
-            $productivity_detail->save();
+            app(ProductivityDetailService::class)->removeReprocess($productivity_detail, $request->integer('index'));
 
             return $this->successResponse(
                 new ProductivityDetailReprocessResource($productivity_detail->refresh()),

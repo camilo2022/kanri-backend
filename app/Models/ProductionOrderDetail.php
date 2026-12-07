@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -60,21 +59,4 @@ class ProductionOrderDetail extends Model implements Auditable
     }
 
 
-    public function scopeSearch(Builder $query, ?string $search = null): Builder
-    {
-        $search = trim((string) $search);
-        if ($search === '') return $query;
-         
-        $terms = [preg_replace('/\s+/', ' ', $search)];
-
-        return $query->where(function (Builder $q) use ($terms) {
-            foreach ($terms as $term) {
-                $q->orWhere(function (Builder $sq) use ($term) {
-                    $sq->orWhere('name', 'LIKE', '%' . $term . '%')
-                        ->orWhere('title', 'LIKE', '%' . $term . '%')
-                        ->orWhere('description', 'LIKE', '%' . $term . '%');
-                });
-            }
-        });
-    }
 }

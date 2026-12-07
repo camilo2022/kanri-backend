@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Report;
 
 use App\Models\Report;
+use App\Services\ReportDateRangeService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
@@ -86,6 +87,12 @@ class ReportGenerateRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+
+            if ($report = Report::find($this->route('id'))) {
+                foreach (app(ReportDateRangeService::class)->errors($report, (array) $this->input('filters', [])) as $key => $message) {
+                    $validator->errors()->add($key, $message);
+                }
+            }
 
             // Solo se aceptan los filtros configurados en el reporte
             $configured = array_keys((array) (Report::find($this->route('id'))?->settings?->filters ?? []));

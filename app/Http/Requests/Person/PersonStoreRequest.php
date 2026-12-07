@@ -38,10 +38,10 @@ class PersonStoreRequest extends FormRequest
         return [
             'document_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
             'document' => ['required', 'string', 'max:30', 'unique:people,document'],
-            'names' => ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'last_names' => ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'names' => ['required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'last_names' => ['required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
             'gender_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
-            'birth_date' => ['required', 'date', 'date_format:Y-m-d', 'before:now'],
+            'birth_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:now'],
             'blood_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:people,email'],
             'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))],

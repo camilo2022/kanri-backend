@@ -44,7 +44,9 @@ class BankSettingRequest extends FormRequest
     public function attributes(): array
     {
         $attributes = [];
-        foreach ($this->input('settings.validations', []) as $i => $v) {
+        $validations = $this->input('settings.validations');
+
+        foreach (is_array($validations) ? $validations : [] as $i => $v) {
             $attributes["settings.validations.$i.account_type_id"] = 'Tipo de cuenta';
             $attributes["settings.validations.$i.regex"] = 'Expresión regular';
             $attributes["settings.validations.$i.message"] = 'Mensaje';

@@ -14,6 +14,7 @@ use App\Http\Resources\Workflow\Process\ProcessCollection;
 use App\Http\Resources\Workflow\Process\ProcessResource;
 use App\Models\Process;
 use App\Services\QrCodeService;
+use App\Services\WorkflowDeactivationService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
@@ -437,7 +438,7 @@ class ProcessController extends Controller
     {
         try {
             $process = Process::findOrFail($id);
-            $process->delete();
+            app(WorkflowDeactivationService::class)->deactivate($process);
 
             return $this->successResponse(
                 [

@@ -35,6 +35,7 @@ class ProductivityDetailTechnicalSheetRequest extends FormRequest
     {
         return [
             'technical_sheet_id' => ['required', 'integer', 'exists:technical_sheets,id,deleted_at,NULL'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
     }
 
@@ -42,6 +43,7 @@ class ProductivityDetailTechnicalSheetRequest extends FormRequest
     {
         return [
             'technical_sheet_id' => 'Ficha técnica',
+            'per_page' => 'Registros por página.',
         ];
     }
 

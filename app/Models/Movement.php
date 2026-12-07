@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -97,8 +98,8 @@ class Movement extends Model implements Auditable
 
             [$code, $value] = array_pad(explode('-', $search, 2), 2, null);
 
-            $code = trim($code);
-            $value = trim($value);
+            $code = Like::escape(trim($code));
+            $value = Like::escape(trim($value));
 
             if ($code !== '' && $value !== '') {
 
@@ -160,7 +161,7 @@ class Movement extends Model implements Auditable
         }
 
         // BÚSQUEDA NORMAL POR TÉRMINOS
-        $terms = [preg_replace('/\s+/', ' ', $search)];
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
 

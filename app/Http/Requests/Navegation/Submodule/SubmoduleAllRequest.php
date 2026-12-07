@@ -35,7 +35,7 @@ class SubmoduleAllRequest extends FormRequest
         return [
             'module_id' => ['required', 'exists:modules,id'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
-            'search' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:100'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Submodule::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean']

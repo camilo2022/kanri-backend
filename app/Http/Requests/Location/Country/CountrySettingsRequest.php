@@ -47,8 +47,10 @@ class CountrySettingsRequest extends FormRequest
     public function attributes(): array
     {
         $attributes = [];
-        foreach ($this->input('settings.validations', []) as $i => $v) {
-            $n = $i + 1;
+        $validations = $this->input('settings.validations');
+
+        foreach (is_array($validations) ? $validations : [] as $i => $v) {
+            $n = (int) $i + 1;
             $base = "settings.validations.$i";
             $attributes["$base.id"] = "Id (validación n° $n)";
             $attributes["$base.regex"] = "Expresión regular (validación n° $n)";

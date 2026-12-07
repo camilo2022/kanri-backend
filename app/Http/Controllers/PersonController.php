@@ -447,7 +447,20 @@ class PersonController extends Controller
     public function delete(PersonDeleteRequest $request, $id)
     {
         try {
-            $person = Person::findOrFail($id);
+            $person = Person::with(['employee' => ['user']])->findOrFail($id);
+            $employee = $person->employee;
+            $user = $employee?->user;
+
+            // Corta el acceso primero y deja el historial: todo se conserva con borrado lógico
+            if ($user && ! $user->trashed()) {
+                $user->tokens()->delete();
+                $user->delete();
+            }
+
+            if ($employee && ! $employee->trashed()) {
+                $employee->delete();
+            }
+
             $person->delete();
 
             return $this->successResponse(
