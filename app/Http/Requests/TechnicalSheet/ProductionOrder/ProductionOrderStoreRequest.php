@@ -119,6 +119,11 @@ class ProductionOrderStoreRequest extends FormRequest
                 }
             }
 
+            // Solo una ficha En revisión o Aprobado admite órdenes de producción
+            if (TechnicalSheet::where('id', $this->input('technical_sheet_id'))->where('status', TechnicalSheet::PENDING)->exists()) {
+                $validator->errors()->add('technical_sheet_id', 'No se pueden crear órdenes de producción para una ficha técnica Pendiente. Debe estar En revisión o Aprobado.');
+            }
+
             // Si los datos básicos ya fallaron no hay nada coherente que validar a fondo (evita errores 500 con datos vacíos)
             if ($validator->errors()->isNotEmpty()) {
                 return;
