@@ -80,29 +80,46 @@ class ProductionPlanService
     }
 
     /**
-     * ¿El lote tiene algún registro iniciado en el proceso (completo o a medias)? Con trabajo hecho, su fecha ya no se cambia.
+     * ¿El lote ya se trabajó en el proceso? Con un registro de trabajo iniciado (completo o a medias) o con un ingreso aprobado al
+     * proceso en la trazabilidad (lo migrado del Country, donde solo Corte y Confección traían productividad). Con trabajo hecho,
+     * su fecha ya no se cambia.
      */
     public function workedInProcess(int $production_order_id, int $process_id): bool
     {
         return ProductivityDetail::where('production_order_id', $production_order_id)
             ->whereNotNull('settings->scanned_at')
             ->whereHas('productivity', fn ($shift) => $shift->where('model_type', Process::class)->where('model_id', $process_id))
-            ->exists();
+            ->exists()
+            || Movement::where('model_type', Process::class)
+                ->where('model_id', $process_id)
+                ->whereHas('production_order_detail', fn ($detail) => $detail->where('production_order_id', $production_order_id))
+                ->whereHas('movement_details_input', fn ($input) => $input->where('status', MovementDetail::APPROVED))
+                ->exists();
     }
 
     /**
-     * Procesos donde cada lote de la colección ya tiene trabajo: la pantalla bloquea su fecha.
+     * Procesos donde cada lote de la colección ya tiene trabajo (registros de trabajo o ingresos aprobados en la trazabilidad):
+     * la pantalla bloquea su fecha.
      *
      * @return array<int, array{production_order_id: int, process_id: int}>
      */
     public function workedProcesses(int $collection_id): array
     {
-        return ProductivityDetail::with('productivity')
+        $scanned = ProductivityDetail::with('productivity')
             ->whereNotNull('settings->scanned_at')
             ->whereHas('productivity', fn ($shift) => $shift->where('model_type', Process::class))
             ->whereHas('production_order.technical_sheet', fn ($sheet) => $sheet->where('collection_id', $collection_id))
             ->get()
-            ->map(fn (ProductivityDetail $detail) => ['production_order_id' => $detail->production_order_id, 'process_id' => $detail->productivity->model_id])
+            ->map(fn (ProductivityDetail $detail) => ['production_order_id' => $detail->production_order_id, 'process_id' => $detail->productivity->model_id]);
+
+        $entered = Movement::with('production_order_detail')
+            ->where('model_type', Process::class)
+            ->whereHas('movement_details_input', fn ($input) => $input->where('status', MovementDetail::APPROVED))
+            ->whereHas('production_order_detail.production_order.technical_sheet', fn ($sheet) => $sheet->where('collection_id', $collection_id))
+            ->get()
+            ->map(fn (Movement $movement) => ['production_order_id' => $movement->production_order_detail->production_order_id, 'process_id' => $movement->model_id]);
+
+        return $scanned->concat($entered)
             ->unique(fn ($item) => $item['production_order_id'].':'.$item['process_id'])
             ->values()
             ->all();
