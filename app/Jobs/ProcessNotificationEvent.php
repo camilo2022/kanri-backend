@@ -8,7 +8,6 @@ use App\Models\NotificationType;
 use App\Services\NotificationService;
 use App\Support\NotificationConditionEvaluator;
 use App\Support\NotificationEvents\Movement\StatusChange as MovementStatusChange;
-use App\Support\NotificationEvents\Movement\UnitsReceived as MovementUnitsReceived;
 use App\Support\NotificationEvents\Movement\UnitsSent as MovementUnitsSent;
 use App\Support\NotificationEvents\Movement\WithoutMovement as MovementWithoutMovement;
 use App\Support\NotificationEvents\ProductionOrder\Created as ProductionOrderCreated;
@@ -37,7 +36,6 @@ class ProcessNotificationEvent implements ShouldQueue
         'production_order.status_change' => ProductionOrderStatusChange::class,
         'production_order.scheduled' => ProductionOrderScheduled::class,
         'movement.units_sent' => MovementUnitsSent::class,
-        'movement.units_received' => MovementUnitsReceived::class,
         'movement.status_change' => MovementStatusChange::class,
         'movement.without_movement' => MovementWithoutMovement::class,
     ];

@@ -1651,7 +1651,7 @@ class ItemsAndSubitemsSeeder extends Seeder
             ],
         ], [
             'name' => 'MOVIMIENTO',
-            'description' => 'ALERTAS DE LOS MOVIMIENTOS: UNIDADES ENVIADAS Y RECIBIDAS ENTRE PROCESOS Y CAMBIO DE ESTADO DE UN ENVÍO',
+            'description' => 'ALERTAS DE LOS MOVIMIENTOS: TRASLADO DE UNIDADES ENTRE PROCESOS Y CAMBIO DE ESTADO DE UN ENVÍO',
             'settings' => [
                 'key' => NotificationEvent::MOVEMENT,
                 'label' => 'MOVIMIENTO',
@@ -1660,23 +1660,13 @@ class ItemsAndSubitemsSeeder extends Seeder
                 'triggers' => [
                     [
                         'key' => 'units_sent',
-                        'label' => 'Envío de unidades: aviso para el proceso de origen',
+                        'label' => 'Traslado de unidades: aviso para los procesos de origen y destino',
                         'model' => MovementDetail::class,
                         'observer' => 'created',
                         'to_root' => 'movement',
                         'fields' => [],
                         'variables' => [$catalog['movement']],
-                        'process_context' => ['process' => 'process.id'],
-                    ],
-                    [
-                        'key' => 'units_received',
-                        'label' => 'Envío de unidades: aviso para el proceso destino',
-                        'model' => MovementDetail::class,
-                        'observer' => 'created',
-                        'to_root' => 'movement',
-                        'fields' => [],
-                        'variables' => [$catalog['movement']],
-                        'process_context' => ['process' => 'process.id'],
+                        'process_context' => ['processes' => 'processes.*.id'],
                     ],
                     [
                         'key' => 'status_change',
@@ -1773,8 +1763,7 @@ class ItemsAndSubitemsSeeder extends Seeder
             $order_alert('ORDEN DE PRODUCCIÓN CREADA', 'SE CREA UNA NUEVA ORDEN DE PRODUCCIÓN', 'created', [], 'FaPlusSquare', '#0D9488', 'Orden de producción creada', 'Nueva orden de producción {production_order_consecutive}, referencia {reference}, creada por {user}.', ['technical_sheets.production_orders.all', 'technical_sheets.find']),
             $order_alert('ORDEN DE PRODUCCIÓN PROGRAMADA', 'SE PONE O SE CAMBIA LA FECHA DE UN PROCESO DE UNA ORDEN DE PRODUCCIÓN', 'scheduled', [], 'FaCalendarAlt', '#7C5CD6', 'Orden de producción programada', 'La orden {reference} se programó en {process_name} para el {scheduled_date}.', ['productivity.all'], true),
             $order_alert('ORDEN DE PRODUCCIÓN APROBADA', 'SE APRUEBA UNA ORDEN DE PRODUCCIÓN Y YA SE PUEDE PROGRAMAR', 'status_change', $equals('status', ProductionOrder::APPROVED), 'FaCheckCircle', '#16A34A', 'Orden de producción aprobada', 'La orden {reference} fue aprobada. Ya se puede programar.', ['technical_sheets.production_orders.all']),
-            $movement_alert('UNIDADES ENVIADAS', 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DE ORIGEN', 'units_sent', [], 'FaPaperPlane', '#3B82F6', 'Unidades enviadas', '{user} pasó {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.', ['movements.all'], true),
-            $movement_alert('UNIDADES RECIBIDAS', 'ALGUIEN ENVÍA UNIDADES A OTRO PROCESO; AVISO PARA EL PROCESO DESTINO', 'units_received', [], 'FaBoxOpen', '#16A34A', 'Unidades recibidas', '{movement_units} unidades de {reference} llegaron a {movement_destination_process}. Falta aprobarlas.', ['movements.all'], true),
+            $movement_alert('TRASLADO DE UNIDADES', 'ALGUIEN TRASLADA UNIDADES DE UN PROCESO A OTRO; UN SOLO AVISO PARA EL PROCESO DE ORIGEN Y EL DESTINO', 'units_sent', [], 'FaPaperPlane', '#3B82F6', 'Traslado de unidades', '{user} trasladó {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}. Falta aprobarlas.', ['movements.all'], true),
             $movement_alert('ENVÍO APROBADO', 'EL PROCESO DESTINO APRUEBA LAS UNIDADES RECIBIDAS', 'status_change', $equals('status', MovementDetail::APPROVED), 'FaThumbsUp', '#16A34A', 'Envío aprobado', '{movement_destination_process} aprobó {movement_units} unidades de {reference}. Aprobó {user}.', ['movements.all'], true),
             $movement_alert('ENVÍO RECHAZADO', 'EL PROCESO DESTINO RECHAZA LAS UNIDADES RECIBIDAS', 'status_change', $equals('status', MovementDetail::DECLINED), 'FaThumbsDown', '#DC2626', 'Envío rechazado', '{movement_destination_process} rechazó {movement_units} unidades de {reference}. Rechazó {user}.', ['movements.all'], true),
             $movement_alert('ENVÍO CANCELADO', 'QUIEN HIZO UN ENVÍO LO CANCELA', 'status_change', $equals('status', MovementDetail::CANCELLED), 'FaTimesCircle', '#F97316', 'Envío cancelado', '{user} canceló el envío de {movement_units} unidades de {reference} de {movement_origin_process} a {movement_destination_process}.', ['movements.all'], true),
