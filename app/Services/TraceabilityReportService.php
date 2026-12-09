@@ -4,12 +4,9 @@ namespace App\Services;
 
 use App\Models\Movement;
 use App\Models\MovementDetail;
-use App\Models\Operation;
 use App\Models\Process;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
-use App\Models\ProductivityDetail;
-use Carbon\Carbon;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
@@ -20,10 +17,9 @@ use Illuminate\Support\Collection;
  * con un ingreso aprobado: lo que importa son los movimientos; un lote a medias en Corte, que aún no lo tiene, se ve en el
  * reporte de productividad. Por cada proceso, una fila con la fecha, la curva del destino, lo recibido, lo despachado
  * (salidas aprobadas y pendientes, repartidas en orden entre los ingresos), el resultado y lo que queda por talla, con el
- * color del proceso en pastel. Esa fila se despliega en los pasos (subproceso u operación) con registro guardado, sin
- * tallas (el +1 no las conoce) salvo el paso que registró el ingreso, con lo que produjo; sin pasos, en sus ingresos si tuvo
- * varios. En los pasos, la curva lleva lo que produjo el paso y lo despachado va vacío. Al final, TOTAL EN PROCESO (solo
- * resultado y tallas).
+ * color del proceso en pastel. Esa fila se despliega en sus ingresos cuando el proceso tuvo más de uno. Los movimientos son
+ * solo de procesos: el subproceso y la operación (registros de trabajo) están en el reporte de productividad. Al final,
+ * TOTAL EN PROCESO (solo resultado y tallas).
  *
  * Cada fila es ['values' => [clave => valor], 'style' => estilo de la fila, 'level' => agrupación en Excel];
  * values.sizes trae las tallas [size_id => unidades]. ReportController la proyecta a las columnas que eligió el usuario.
@@ -42,12 +38,7 @@ class TraceabilityReportService
     protected Collection $movements;
 
     /**
-     * Registros de trabajo escaneados de los lotes del reporte, traídos de una vez: [«lote-modelo-id» => registros].
-     */
-    protected Collection $records;
-
-    /**
-     * Lotes que se arman juntos con una sola consulta de movimientos y registros.
+     * Lotes que se arman juntos con una sola consulta de movimientos.
      */
     public const CHUNK = 200;
 
@@ -55,7 +46,7 @@ class TraceabilityReportService
      * Columnas que calcula el servicio (values de cada fila); las demás se leen del destino por su data_key. Las tallas
      * van aparte (values.sizes).
      */
-    public const COLUMNS = ['reference', 'date', 'process', 'subprocess', 'operation', 'curve', 'received', 'dispatched', 'result', 'status'];
+    public const COLUMNS = ['reference', 'date', 'process', 'curve', 'received', 'dispatched', 'result', 'status'];
 
     /**
      * Opciones del filtro calculado inventory: destinos con inventario en un proceso anterior al último (en proceso) o solo
@@ -117,7 +108,7 @@ class TraceabilityReportService
 
         $rows = [];
 
-        // Por bloques de lotes: una consulta por tipo de dato para cada bloque (en vez de una por destino, proceso y paso) y
+        // Por bloques de lotes: una consulta por tipo de dato para cada bloque (en vez de una por destino y proceso) y
         // se suelta antes del siguiente, para que el reporte completo (Excel) no se quede sin memoria
         foreach ($orders->chunk(self::CHUNK) as $chunk) {
             $chunk->load(['production_order_details_product' => ['model' => ['trademark', 'subcategory' => ['category']]]]);
@@ -130,11 +121,6 @@ class TraceabilityReportService
                 ->whereIn('production_order_detail_id', $chunk->flatMap->production_order_details_product->pluck('id'))
                 ->get()
                 ->groupBy(fn (Movement $movement) => $movement->production_order_detail_id.'-'.$movement->model_id);
-
-            $this->records = ProductivityDetail::whereIn('production_order_id', $chunk->pluck('id'))
-                ->whereNotNull('settings->scanned_at')
-                ->get(['id', 'production_order_id', 'model_type', 'model_id', 'start', 'end'])
-                ->groupBy(fn (ProductivityDetail $record) => $record->production_order_id.'-'.$record->model_type.'-'.$record->model_id);
 
             foreach ($chunk as $order) {
                 foreach ($this->service->destinations($order) as $destination) {
@@ -150,7 +136,6 @@ class TraceabilityReportService
         }
 
         $this->movements = collect();
-        $this->records = collect();
 
         return ['rows' => $rows, 'lots' => $lots];
     }
@@ -213,26 +198,22 @@ class TraceabilityReportService
             return [];
         }
 
-        $steps = $stages->mapWithKeys(fn ($stage) => [$stage['process']->id => $this->stepRows($order, $stage)]);
-        // Donde quedó: el último proceso con unidades (o el último al que llegó) y su primer paso registrado sin terminar o,
-        // si todos terminaron, el último registrado
+        // Donde quedó: el último proceso con unidades (o el último al que llegó)
         // Un proceso de resguardo solo cuenta como «donde quedó» si no hay unidades en ningún proceso de la cadena
         $in_chain = $stages->reject(fn ($stage) => $stage['process']->isHolding());
         $has_stock = fn ($stage) => $stage['received'] > $stage['dispatched'];
         $last = $in_chain->reverse()->first($has_stock) ?? $stages->reverse()->first($has_stock) ?? $in_chain->last() ?? $stages->last();
-        $last_step = collect($steps[$last['process']->id])->firstWhere('complete', false) ?? collect($steps[$last['process']->id])->last();
 
         $rows = [[
-            'values' => array_merge($base, ['process' => $last['process']->name, 'subprocess' => $last_step['subprocess'] ?? null, 'operation' => $last_step['operation'] ?? null]),
+            'values' => array_merge($base, ['process' => $last['process']->name]),
             'style' => self::HEADER,
             'level' => 0,
         ]];
 
         foreach ($stages as $stage) {
-            $stage_steps = $steps[$stage['process']->id];
-
-            foreach ($stage_steps ?: (count($stage['entries']) > 1 ? $stage['entries'] : []) as $entry) {
-                $rows[] = ['values' => array_merge($base, ['process' => $stage['process']->name], $stage_steps ? [] : ['curve' => $curve], $entry, $this->balance($entry, $stage['process']), $stage_steps ? ['curve' => $entry['sizes'] ? array_sum($entry['sizes']) : $entry['dispatched'], 'dispatched' => null] : []), 'style' => null, 'level' => 2];
+            // Con más de un ingreso al proceso, la fila del proceso se despliega en cada uno
+            foreach (count($stage['entries']) > 1 ? $stage['entries'] : [] as $entry) {
+                $rows[] = ['values' => array_merge($base, ['process' => $stage['process']->name, 'curve' => $curve], $entry, $this->balance($entry, $stage['process'])), 'style' => null, 'level' => 2];
             }
 
             $rows[] = [
@@ -321,7 +302,6 @@ class TraceabilityReportService
         return [
             'process' => $process,
             'entries' => $entries->all(),
-            'entry_ids' => $inputs->pluck('id')->all(),
             'received' => (int) $entries->sum('received'),
             'dispatched' => array_sum($this->bySize($movements->flatMap->movement_details_output)),
             'sizes' => $sizes,
@@ -343,60 +323,7 @@ class TraceabilityReportService
     }
 
     /**
-     * Pasos con registro guardado del proceso donde está el destino: recibido = lo que llegó al proceso; despachado = lo que
-     * hizo el paso.
-     */
-    protected function stepRows(ProductionOrder $order, array $stage): array
-    {
-        $process = $stage['process'];
-
-        return $this->service->requiredSteps($order, $process)
-            ->reject(fn ($step) => $step instanceof Process)
-            ->map(function ($step) use ($order, $process, $stage) {
-                $workstation = $this->service->stepWorkstations($step, $process)->first();
-
-                if (! $workstation) {
-                    return null;
-                }
-
-                $records = $this->records->get($order->id.'-'.$workstation::class.'-'.$workstation->id, collect());
-                $first = $records->min('start');
-
-                if (! $first) {
-                    return null;
-                }
-
-                $finished = $records->whereNotNull('end')->isNotEmpty();
-                // El paso que registró el ingreso del destino guardó lo que produjo por talla
-                $produced = MovementDetail::with('movement_detail_quantities')
-                    ->whereIn('id', $stage['entry_ids'])
-                    ->where('model_type', ProductivityDetail::class)
-                    ->whereIn('model_id', $records->pluck('id'))
-                    ->get();
-
-                $done = $this->service->programmable($process, $workstation)
-                    ? min($stage['received'], (int) collect($this->service->counters($order, $process, $workstation)['details'])->whereIn('movement_detail_id', $stage['entry_ids'])->sum('produced'))
-                    : ($finished ? $stage['received'] : 0);
-                $complete = $done >= $stage['received'];
-
-                return [
-                    'subprocess' => $step instanceof Operation ? $this->service->subprocessOf($step)?->name : $step->name,
-                    'operation' => $step instanceof Operation ? $step->name : null,
-                    'date' => $first ? Carbon::parse($first)->format('Y-m-d') : null,
-                    'received' => $stage['received'],
-                    'dispatched' => $done,
-                    'complete' => $complete,
-                    'sizes' => $this->bySize($produced),
-                    'status' => $complete ? 'COMPLETADO' : 'EN PROCESO',
-                ];
-            })
-            ->filter()
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Resultado (recibido − despachado) y estado del renglón; los pasos traen su propio estado. Lo que sigue en un proceso de
+     * Resultado (recibido − despachado) y estado del renglón. Lo que sigue en un proceso de
      * resguardo tiene como estado el nombre del proceso (DISEÑO, EXTRAVIADO), no EN PROCESO.
      */
     protected function balance(array $row, ?Process $process = null): array
