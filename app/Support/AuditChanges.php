@@ -417,8 +417,8 @@ class AuditChanges
                     if ($old_value == $new_value) {
                         continue;
                     }
-                    $name = self::SETTINGS_LABELS[$sub_key] ?? self::UNNAMED;
-                    self::setting([$label, $name], $old_value, $new_value, $changes);
+                    $name = "{$label}: " . Str::lower(self::SETTINGS_LABELS[$sub_key] ?? self::UNNAMED);
+                    self::setting($name, $old_value, $new_value, $changes);
                 }
 
                 continue;
@@ -432,10 +432,8 @@ class AuditChanges
         }
     }
 
-    /** @param  string|array<int, string>  $label  nombre del dato, o su camino si va dentro de otro */
-    private static function setting($label, $before, $after, array &$changes, ?string $key = null): void
+    private static function setting(string $label, $before, $after, array &$changes, ?string $key = null): void
     {
-        $label = (array) $label;
         $format = function ($value) use ($key) {
             if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
                 $class = 'App\\Models\\' . Str::studly(Str::beforeLast($key, '_id'));
@@ -447,10 +445,10 @@ class AuditChanges
             return is_array($value) ? self::CHANGED : self::scalar($value);
         };
         if ($before !== null) {
-            self::nest($changes['old'], $label, $format($before));
+            $changes['old'][$label] = $format($before);
         }
         if ($after !== null) {
-            self::nest($changes['new'], $label, $format($after));
+            $changes['new'][$label] = $format($after);
         }
     }
 
@@ -616,16 +614,11 @@ class AuditChanges
         foreach (array_unique(array_merge(array_keys($old), array_keys($new))) as $id) {
             $item = $new[$id] ?? $old[$id] ?? [];
             $name = self::itemName($item, $id, $identity, self::ITEM_NOUNS[end($path)] ?? null);
-            $described = self::describe($item, $identity);
-            // «Tallas › MEDIO CLARO › Tallas: 3CM» se lee «Tallas › MEDIO CLARO: 3CM»
-            if (is_array($described) && count($described) === 1 && key($described) === end($path)) {
-                $described = current($described);
-            }
 
             if (! array_key_exists($id, $old)) {
-                $lines[] = ['path' => [...$path, $name], 'kind' => 'added', 'old' => null, 'new' => $described, 'item' => true];
+                $lines[] = ['path' => [...$path, $name], 'kind' => 'added', 'old' => null, 'new' => self::describe($item, $identity), 'item' => true];
             } elseif (! array_key_exists($id, $new)) {
-                $lines[] = ['path' => [...$path, $name], 'kind' => 'removed', 'old' => $described, 'new' => null, 'item' => true];
+                $lines[] = ['path' => [...$path, $name], 'kind' => 'removed', 'old' => self::describe($item, $identity), 'new' => null, 'item' => true];
             } else {
                 self::compare([...$path, $name], null, $old[$id], $new[$id], $lines);
             }
@@ -666,36 +659,37 @@ class AuditChanges
         return $indexed;
     }
 
-    /** Cómo se nombra un elemento de una lista: «Campo «ANCHO»», «Tallas de MEDIO CLARO (#497)», «Validación #1». */
+    /** Cómo se nombra un elemento de una lista: «Campo «ANCHO»», «Origen MEDIO CLARO (#497)», «Validación #1». */
     private static function itemName(array $item, $position, ?string $identity, ?string $noun): string
     {
         foreach (self::NAME_KEYS as $key) {
             if (isset($item[$key]) && is_scalar($item[$key]) && $item[$key] !== '') {
-                return (string) $item[$key];
+                return $noun ? "{$noun} «{$item[$key]}»" : (string) $item[$key];
             }
         }
         if ($identity && isset($item[$identity]) && is_scalar($item[$identity])) {
             $value = self::leaf($identity, $item[$identity]);
 
-            return $identity === 'id' ? ($noun ?? 'Elemento') . " #{$value}" : (string) $value;
+            return match (true) {
+                $identity === 'id' => ($noun ?? 'Elemento') . " #{$value}",
+                str_ends_with($identity, '_id') => ($noun ?? self::keyLabel($identity)) . " {$value}",
+                default => $noun ? "{$noun} «{$value}»" : (string) $value,
+            };
         }
 
         return ($noun ?? 'Elemento') . ' ' . (((int) $position) + 1);
     }
 
     /** Qué es un elemento agregado o eliminado: su tipo, su mensaje o, si es pequeño, sus datos. */
-    private static function describe(array $item, ?string $identity = null): ?array
+    private static function describe(array $item, ?string $identity = null): ?string
     {
         $type = $item['type'] ?? null;
         if (is_string($type) && isset(self::TYPE_LABELS[$type])) {
-            return array_filter([
-                self::DETAIL_LABELS['type'] => self::TYPE_LABELS[$type],
-                self::DETAIL_LABELS['model'] => ! empty($item['model']) ? self::leaf('model', $item['model']) : null,
-            ]);
+            return 'tipo ' . self::TYPE_LABELS[$type] . (! empty($item['model']) ? ', elige de: ' . self::leaf('model', $item['model']) : '');
         }
         foreach (['message', 'description'] as $key) {
             if (isset($item[$key]) && is_string($item[$key]) && $item[$key] !== '') {
-                return [self::keyLabel($key) => Str::limit($item[$key], 90)];
+                return Str::limit($item[$key], 90);
             }
         }
 
@@ -704,10 +698,10 @@ class AuditChanges
             if (! is_string($key) || $key === $identity || in_array($key, self::HIDDEN_DETAIL, true) || self::shape($value) === 'empty') {
                 continue;
             }
-            $pairs[self::keyLabel($key)] = Str::limit((string) self::leaf($key, $value), 60);
+            $pairs[] = self::keyLabel($key) . ': ' . Str::limit((string) self::leaf($key, $value), 60);
         }
 
-        return $pairs && count($pairs) <= 4 ? $pairs : null;
+        return $pairs && count($pairs) <= 4 ? implode(', ', $pairs) : null;
     }
 
     private static function shape($value): string
@@ -803,59 +797,21 @@ class AuditChanges
     /** @param  array{path: array<int, string>, kind: string, old: mixed, new: mixed, item?: bool}  $line */
     private static function put(array $line, array &$changes): void
     {
-        $path = self::free($line['path'], $changes);
+        $name = self::unique(implode(' › ', $line['path']), $changes);
         $kind = $line['kind'];
 
-        if ($kind === 'added') {
-            self::nest($changes['new'], $path, $line['new'] ?? 'Agregado');
+        if ($kind === 'added' && ($line['item'] ?? false)) {
+            $changes['old'][$name] = 'No existía';
+            $changes['new'][$name] = 'Se agregó' . ($line['new'] ? " ({$line['new']})" : '');
+        } elseif ($kind === 'added') {
+            $changes['new'][$name] = $line['new'] ?? 'Se agregó';
         } elseif ($kind === 'removed') {
-            self::nest($changes['old'], $path, $line['old'] ?? 'Eliminado');
+            $changes['old'][$name] = $line['old'] ?? 'Existía';
+            $changes['new'][$name] = 'Se eliminó';
         } else {
-            self::nest($changes['old'], $path, $line['old']);
-            self::nest($changes['new'], $path, $line['new']);
+            $changes['old'][$name] = $line['old'];
+            $changes['new'][$name] = $line['new'];
         }
-    }
-
-    /** Guarda el valor dentro de un árbol por su camino: ['Formulario', 'ANCHO', 'Obligatorio'] → [Formulario => [ANCHO => [Obligatorio => valor]]]. */
-    private static function nest(array &$tree, array $path, $value): void
-    {
-        $last = array_pop($path);
-        $node = &$tree;
-        foreach ($path as $segment) {
-            if (! isset($node[$segment]) || ! is_array($node[$segment])) {
-                $node[$segment] = [];
-            }
-            $node = &$node[$segment];
-        }
-        $node[$last] = $value;
-    }
-
-    /** Si ese camino ya lo usa otro dato de este cambio (dos elementos con el mismo nombre), el último tramo lleva un número. */
-    private static function free(array $path, array $changes): array
-    {
-        $last = array_pop($path);
-        for ($n = 2, $name = $last; self::taken($changes, [...$path, $name]); $n++) {
-            $name = "{$last} ({$n})";
-        }
-
-        return [...$path, $name];
-    }
-
-    private static function taken(array $changes, array $path): bool
-    {
-        foreach (['old', 'new'] as $side) {
-            $node = $changes[$side];
-            foreach ($path as $segment) {
-                if (! is_array($node) || ! array_key_exists($segment, $node)) {
-                    continue 2;
-                }
-                $node = $node[$segment];
-            }
-
-            return true;
-        }
-
-        return false;
     }
 
     /** Si el nombre ya está en uso en este cambio (dos elementos con la misma etiqueta), se le agrega un número. */
