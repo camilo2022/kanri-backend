@@ -5,7 +5,7 @@ namespace App\Support\NotificationEvents\Movement;
 class UnitsSent extends MovementEventHandler
 {
     /**
-     * Alguien envía unidades a otro proceso: el aviso es para el proceso de origen.
+     * Alguien traslada unidades de un proceso a otro: un solo aviso para los dos procesos, el de origen y el destino.
      */
     public function resolve(array $photo): ?array
     {
@@ -20,7 +20,7 @@ class UnitsSent extends MovementEventHandler
         return [
             'root' => $transfer['root'],
             'values' => [],
-            'context' => $transfer['context'] + ['process' => $transfer['origin']],
+            'context' => $transfer['context'] + ['processes' => array_filter([$transfer['origin'], $transfer['destination']])],
         ];
     }
 }
