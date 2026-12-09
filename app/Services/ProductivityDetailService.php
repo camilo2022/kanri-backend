@@ -2459,7 +2459,7 @@ class ProductivityDetailService
     /**
      * Subprocesos y operaciones que marca la ficha de la orden («Clase:id»).
      */
-    protected function markedInSheet(ProductionOrder $production_order): Collection
+    public function markedInSheet(ProductionOrder $production_order): Collection
     {
         return TechnicalSheetDetail::where('technical_sheet_id', $production_order->technical_sheet_id)
             ->whereIn('model_type', [Subprocess::class, Operation::class])
