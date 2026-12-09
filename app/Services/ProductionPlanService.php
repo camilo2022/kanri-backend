@@ -38,7 +38,9 @@ class ProductionPlanService
             ->where('model_type', Process::class)
             ->whereNotNull('settings->date')
             ->where('settings->date', '<', now()->format('Y-m-d'))
+            // Una orden Cancelada no se programa: no hay nada que reprogramar
             ->whereHas('production_order', fn ($order) => $order
+                ->where('status', '!=', ProductionOrder::CANCELLED)
                 ->whereHas('technical_sheet', fn ($sheet) => $sheet->where('collection_id', $collection_id)))
             ->get()
             // Solo procesos que miden productividad y por los que el lote pasa según su lugar de producción
