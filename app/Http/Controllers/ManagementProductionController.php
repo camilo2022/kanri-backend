@@ -7,6 +7,7 @@ use App\Http\Requests\Management\Production\ProductionOrderSaveRequest;
 use App\Http\Resources\Management\Production\CollectionResource;
 use App\Http\Resources\TechnicalSheet\ProductionOrder\ProductionOrderResource;
 use App\Models\Collection;
+use App\Models\Process;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
@@ -358,7 +359,7 @@ class ManagementProductionController extends Controller
      *
      *     @OA\Response(
      *         response=422,
-     *         description="Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos repetidas o fuera de orden, proveedor faltante en SATELITE, etc.",
+     *         description="Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos repetidas o fuera de orden, fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
      *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
@@ -441,6 +442,12 @@ class ManagementProductionController extends Controller
     {
         try {
             foreach ($production_order_details as $production_order_detail_item) {
+                if ($production_order_detail_item['model_type'] === Process::class) {
+                    $this->save_process_detail($production_order_detail_item, $production_order_id);
+
+                    continue;
+                }
+
                 $quantities = [];
 
                 if ($production_order_detail_item['model_type'] === Product::class) {
@@ -487,5 +494,37 @@ class ManagementProductionController extends Controller
         } catch (\Throwable $e) {
             throw $e;
         }
+    }
+
+    // La fila de un proceso es única por orden y proceso: si ya existe se actualiza solo su fecha (sin tocar lo demás que guarde)
+    // y no se crea otra, venga o no con id. Sin fecha no se crea fila.
+    private function save_process_detail(array $production_order_detail_item, int $production_order_id)
+    {
+        $date = $production_order_detail_item['settings']['date'] ?? null;
+
+        $production_order_detail = ProductionOrderDetail::where('production_order_id', $production_order_id)
+            ->where('model_type', Process::class)
+            ->where('model_id', $production_order_detail_item['model_id'])
+            ->whereNull('destination')
+            ->first();
+
+        if (! $production_order_detail) {
+            if ($date) {
+                ProductionOrderDetail::create([
+                    'production_order_id' => $production_order_id,
+                    'model_id' => $production_order_detail_item['model_id'],
+                    'model_type' => Process::class,
+                    'destination' => null,
+                    'settings' => ['date' => $date],
+                ]);
+            }
+
+            return;
+        }
+
+        $settings = (array) $production_order_detail->settings;
+        $settings['date'] = $date;
+
+        $production_order_detail->update(['settings' => $settings]);
     }
 }

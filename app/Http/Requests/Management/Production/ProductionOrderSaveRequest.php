@@ -325,12 +325,25 @@ class ProductionOrderSaveRequest extends FormRequest
                     }
 
                     $current_date = data_get($detail, 'settings.date');
-                    $saved_date = ! empty($detail['id']) ? (ProductionOrderDetail::find($detail['id'])?->settings->date ?? null) : null;
+                    $saved_date = $this->filled('id')
+                        ? (ProductionOrderDetail::where('production_order_id', $this->integer('id'))
+                            ->where('model_type', Process::class)
+                            ->where('model_id', $process->id)
+                            ->whereNull('destination')
+                            ->first()?->settings->date ?? null)
+                        : null;
 
                     // Con trabajo hecho en el proceso (completo o a medias), la fecha que tenía no se cambia ni se quita
                     if ($saved_date && $current_date !== $saved_date && $this->filled('id')
                         && app(ProductionPlanService::class)->workedInProcess($this->integer('id'), $process->id)) {
                         $validator->errors()->add("production_order_details.$process->id.settings.date", "Esta referencia ya se trabajó en {$process->name}: su fecha no se puede cambiar.");
+
+                        continue;
+                    }
+
+                    // Una orden cancelada no se programa: no admite fecha nueva ni cambiada en ningún proceso (quitarla sí se puede)
+                    if ($current_date && $current_date !== $saved_date && $this->input('status') === ProductionOrder::CANCELLED) {
+                        $validator->errors()->add("production_order_details.$process->id.settings.date", 'Una orden cancelada no se puede programar: no admite fecha en ningún proceso.');
 
                         continue;
                     }
