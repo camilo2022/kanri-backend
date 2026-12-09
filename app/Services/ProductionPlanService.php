@@ -25,6 +25,12 @@ class ProductionPlanService
 
     public const UNWORKED = 'unworked';
 
+    /** Lo que la ficha marca (subprocesos y operaciones), por ficha: la misma para todos sus lotes y procesos. */
+    private array $marked = [];
+
+    /** Puestos ya consultados en esta petición, por tipo e identificador. */
+    private array $found = [];
+
     /**
      * Fechas de la colección que ya pasaron sin que el lote terminara el proceso hasta ese día: la fecha se queda y
      * Gestión la muestra en rojo si no se trabajó nada (hay que reprogramarla) o en naranja si se trabajó una parte (solo
@@ -34,7 +40,7 @@ class ProductionPlanService
      */
     public function unworkedDates(int $collection_id): array
     {
-        return ProductionOrderDetail::with(['production_order' => ['technical_sheet' => ['product']]])
+        $details = ProductionOrderDetail::with(['production_order' => ['technical_sheet' => ['product']]])
             ->where('model_type', Process::class)
             ->whereNotNull('settings->date')
             ->where('settings->date', '<', now()->format('Y-m-d'))
@@ -42,19 +48,30 @@ class ProductionPlanService
             ->whereHas('production_order', fn ($order) => $order
                 ->where('status', '!=', ProductionOrder::CANCELLED)
                 ->whereHas('technical_sheet', fn ($sheet) => $sheet->where('collection_id', $collection_id)))
-            ->get()
+            ->get();
+        $processes = Process::whereIn('id', $details->pluck('model_id')->unique())->get()->keyBy('id');
+        $service = app(ProductivityDetailService::class);
+        // Los puestos de un proceso son los mismos para todos sus lotes: se calculan una sola vez
+        $workstations = [];
+
+        return $details
             // Solo procesos que miden productividad y por los que el lote pasa según su lugar de producción
-            ->filter(fn (ProductionOrderDetail $detail) => (Process::find($detail->model_id)?->settings->productivity_measurement ?? null) && $detail->production_order
-                && ! app(ProductivityDetailService::class)->branchError($detail->production_order, Process::find($detail->model_id)))
-            ->map(fn (ProductionOrderDetail $detail) => array_merge([
-                'production_order_id' => $detail->production_order_id,
-                'process_id' => $detail->model_id,
-                'date' => $detail->settings->date,
-                // Para el botón Reprogramar: la referencia con su lote, su código para buscarla y el proceso
-                'process' => Process::find($detail->model_id)?->name,
-                'code' => $detail->production_order->technical_sheet?->product?->code,
-                'reference' => collect([$detail->production_order->technical_sheet?->product?->code, $detail->production_order->cut])->filter()->implode('-'),
-            ], $this->progress($detail->production_order, Process::find($detail->model_id), $detail->settings->date)))
+            ->filter(fn (ProductionOrderDetail $detail) => ($processes[$detail->model_id]->settings->productivity_measurement ?? null) && $detail->production_order
+                && ! $service->branchError($detail->production_order, $processes[$detail->model_id]))
+            ->map(function (ProductionOrderDetail $detail) use ($processes, &$workstations) {
+                $process = $processes[$detail->model_id];
+                $workstations[$process->id] ??= app(ProductivityDetailService::class)->workstations($process);
+
+                return array_merge([
+                    'production_order_id' => $detail->production_order_id,
+                    'process_id' => $detail->model_id,
+                    'date' => $detail->settings->date,
+                    // Para el botón Reprogramar: la referencia con su lote, su código para buscarla y el proceso
+                    'process' => $process->name,
+                    'code' => $detail->production_order->technical_sheet?->product?->code,
+                    'reference' => collect([$detail->production_order->technical_sheet?->product?->code, $detail->production_order->cut])->filter()->implode('-'),
+                ], $this->progress($detail->production_order, $process, $detail->settings->date, $workstations[$process->id], true));
+            })
             // Trabajada después de su fecha: ya no hay nada que reprogramar
             ->reject(fn ($item) => $item['status'] === self::COMPLETE
                 || ($item['status'] === self::UNWORKED && $this->workedInProcess($item['production_order_id'], $item['process_id'])))
@@ -97,7 +114,7 @@ class ProductionPlanService
      *
      * @return array{status: string, done: array<int, string>, missing: array<int, string>}
      */
-    public function progress(ProductionOrder $production_order, Process $process, string $date): array
+    public function progress(ProductionOrder $production_order, Process $process, string $date, ?Collection $workstations = null, bool $only_pending = false): array
     {
         $service = app(ProductivityDetailService::class);
         $rows = ProductivityDetail::where('production_order_id', $production_order->id)
@@ -107,9 +124,6 @@ class ProductionPlanService
                 ->where('model_id', $process->id)
                 ->whereDate('date', '<=', $date))
             ->get();
-        $route = $service->workstations($process)
-            ->filter(fn ($item) => $service->routeStep($production_order, $item['model_type']::find($item['model_id']), $process));
-        [$done, $missing] = $route->partition(fn ($item) => $rows->contains(fn ($row) => $row->end && $row->model_type === $item['model_type'] && $row->model_id === $item['model_id']));
 
         // Trabajo registrado en el proceso mismo y no en sus puestos (lo migrado del Siver, que no tenía subprocesos): se trabajó completo
         $whole = $rows->contains(fn ($row) => $row->end && $row->model_type === Process::class && $row->model_id === $process->id);
@@ -121,6 +135,16 @@ class ProductionPlanService
             ->whereHas('movement_details_input', fn ($input) => $input->whereDate('created_at', '<=', $date))
             ->exists();
         $whole = $whole || $entered;
+
+        // Quien solo busca lo pendiente descarta lo completo: no necesita calcular la ruta de puestos
+        if ($only_pending && $whole) {
+            return ['status' => self::COMPLETE, 'done' => [], 'missing' => []];
+        }
+
+        $marked = $this->marked[$production_order->technical_sheet_id] ??= $service->markedInSheet($production_order);
+        $route = ($workstations ?? $service->workstations($process))
+            ->filter(fn ($item) => $service->routeStep($production_order, $this->found[$item['model_type']][$item['model_id']] ??= $item['model_type']::find($item['model_id']), $process, $marked));
+        [$done, $missing] = $route->partition(fn ($item) => $rows->contains(fn ($row) => $row->end && $row->model_type === $item['model_type'] && $row->model_id === $item['model_id']));
 
         return [
             'status' => $rows->isEmpty() && ! $entered ? self::UNWORKED : ($whole || $missing->isEmpty() ? self::COMPLETE : self::PARTIAL),
