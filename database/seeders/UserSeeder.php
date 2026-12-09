@@ -3,9 +3,12 @@
 namespace Database\Seeders;
 
 use App\Models\Employee;
+use App\Models\Operation;
 use App\Models\Permission;
 use App\Models\Person;
+use App\Models\Process;
 use App\Models\Role;
+use App\Models\Subprocess;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +51,9 @@ class UserSeeder extends Seeder
             if ($employee->position?->area->contains('name', 'SISTEMAS')) {
                 $user->syncRoles(Role::all());
                 $user->syncPermissions(Permission::all());
+                $user->processes()->syncWithoutDetaching(Process::pluck('id'));
+                $user->subprocesses()->syncWithoutDetaching(Subprocess::pluck('id'));
+                $user->operations()->syncWithoutDetaching(Operation::pluck('id'));
             }
         }
     }
