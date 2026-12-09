@@ -118,13 +118,13 @@ use Illuminate\Support\Str;
  *     @OA\Property(property="wash_tone_id", type="integer", description="Tono de lavado.", example=1504),
  *     @OA\Property(property="color_id", type="integer", description="Color.", example=1605),
  *     @OA\Property(property="waistband_type_id", type="integer", description="Tipo de pretina.", example=1706),
- *     @OA\Property(property="measure_of_waistband", type="number", minimum=1, description="Medida de la pretina.", example=34),
+ *     @OA\Property(property="measure_of_waistband", type="number", minimum=0, description="Medida de la pretina.", example=34),
  *     @OA\Property(property="boot_type_id", type="integer", description="Tipo de bota.", example=1807),
  *     @OA\Property(property="yoke_type_id", type="integer", description="Tipo de cotilla.", example=1908),
  *     @OA\Property(property="back_type_id", type="integer", description="Tipo de trasero.", example=2009),
  *     @OA\Property(property="pattern_maker_id", type="integer", description="Empleado activo que hace de patronista.", example=42),
  *     @OA\Property(property="physical_sample", type="boolean", description="Indica si hay muestra física.", example=true),
- *     @OA\Property(property="number_of_buttons", type="number", minimum=1, example=5),
+ *     @OA\Property(property="number_of_buttons", type="integer", minimum=0, example=5),
  *     @OA\Property(property="observation", type="string", nullable=true, maxLength=1000, example="REVISAR TONO DESPUÉS DEL LAVADO"),
  *     @OA\Property(property="description", type="string", nullable=true, maxLength=1000, example="JEAN SLIM FIT TIRO MEDIO"),
  *     @OA\Property(
@@ -498,8 +498,10 @@ class TechnicalSheetController extends Controller
                 ->where('model_id', $technical_sheet_detail['model_id'])
                 ->first();
 
-            // Lo Aprobado queda cerrado: si sigue Aprobado se conservan sus tablas y su tipificación aunque lleguen otras
-            if ($stored?->status === TechnicalSheetDetail::APPROVED && $technical_sheet_detail['status'] === TechnicalSheetDetail::APPROVED) {
+            // Lo Aprobado queda cerrado: si sigue Aprobado se conservan sus tablas y su tipificación aunque lleguen otras, salvo que
+            // la pantalla lo reabrió (pasó a En revisión) y lo volvió a aprobar en el mismo guardado con la información nueva
+            if ($stored?->status === TechnicalSheetDetail::APPROVED && $technical_sheet_detail['status'] === TechnicalSheetDetail::APPROVED
+                && ! filter_var($technical_sheet_detail['reopened'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 continue;
             }
 
