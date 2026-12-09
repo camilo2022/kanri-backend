@@ -44,6 +44,7 @@ use setasign\Fpdi\Fpdi;
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "Aprobado", "Cancelado"}, example="Pendiente"),
  *     @OA\Property(property="priority", type="integer", nullable=true, description="Prioridad (1 muy baja a 5 muy alta); la asigna Gestión de producción.", example=3),
  *     @OA\Property(property="production_place", type="string", enum={"BLESS", "SATELITE"}, example="BLESS"),
+ *     @OA\Property(property="in_traceability", type="boolean", description="true si el lote ya tiene movimientos o productividad: no se le puede reasignar curva ni usarlo de origen; la pantalla oculta «Reasignar Lote».", example=false),
  *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Proveedor; obligatorio cuando el lugar es SATELITE.", example=null),
  *     @OA\Property(property="created_at", type="string", example="2026-10-22 11:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-10-22 11:00:00"),
