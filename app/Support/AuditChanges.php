@@ -31,8 +31,10 @@ class AuditChanges
     public const FIELD_LABELS = [
         'after_processes' => 'Procesos siguientes',
         'after_subprocesses' => 'Subprocesos siguientes',
+        'colors' => 'Colores',
         'date' => 'Fecha',
         'document_type' => 'Tipo de documento',
+        'provider' => 'Proveedor',
         'fabric_id' => 'Tela',
         'file_type' => 'Tipo de archivo',
         'group' => 'Grupo',
@@ -142,6 +144,104 @@ class AuditChanges
     ];
 
     private const HIDDEN_SETTINGS = ['uuid', 'units_at'];
+
+    /** Datos que viven dentro de las estructuras de `settings` (formularios, tablas de la ficha, opciones, avisos). */
+    public const DETAIL_LABELS = [
+        'active' => 'Activa',
+        'body' => 'Cuerpo',
+        'calibre' => 'Calibre',
+        'cardinality' => 'Cardinalidad',
+        'cell' => 'Celda',
+        'column' => 'Columna',
+        'conditions' => 'Condiciones',
+        'colspan' => 'Columnas que ocupa',
+        'depend' => 'Depende de',
+        'description' => 'Descripción',
+        'event' => 'Evento',
+        'field' => 'Dato que guarda',
+        'header' => 'Encabezado',
+        'icon' => 'Icono',
+        'id' => 'ID',
+        'ids' => 'Tallas',
+        'insert_values' => 'Insertar valores',
+        'label' => 'Nombre',
+        'measure' => 'Medida',
+        'message' => 'Mensaje',
+        'model' => 'Elige de',
+        'name' => 'Nombre',
+        'operation_id' => 'Operación',
+        'option' => 'Opción',
+        'options' => 'Opciones',
+        'origin_id' => 'Origen',
+        'param' => 'Parámetro',
+        'path' => 'Ruta',
+        'piece_id' => 'Pieza',
+        'recipients' => 'Destinatarios',
+        'regex' => 'Expresión de validación',
+        'rowspan' => 'Filas que ocupa',
+        'rules' => 'Validación',
+        'size_id' => 'Talla',
+        'sizes' => 'Tallas',
+        'unit' => 'Unidad',
+        'subprocess_id' => 'Subproceso',
+        'supplier_type_id' => 'Tipo de proveedor',
+        'supply_id' => 'Insumo',
+        'supply_type_id' => 'Tipo de insumo',
+        'thread_type' => 'Tipo de hilo',
+        'title' => 'Título',
+        'tone' => 'Tono',
+        'trademark' => 'Marca',
+        'trigger' => 'Disparador',
+        'type' => 'Tipo de campo',
+    ];
+
+    /** Qué es cada elemento de una lista, para que la fila diga «Campo «ANCHO»» y no solo «ANCHO». */
+    private const ITEM_NOUNS = [
+        'Capacidades' => 'Capacidad',
+        'Cuerpo' => 'Columna',
+        'Encabezado' => 'Columna',
+        'Formulario' => 'Campo',
+        'Tallas' => 'Origen',
+        'Validaciones' => 'Validación',
+    ];
+
+    /** Cómo se lee cada regla de validación de un campo. */
+    private const RULE_LABELS = [
+        'array' => 'Lista',
+        'boolean' => 'Sí o no',
+        'date' => 'Fecha',
+        'email' => 'Correo',
+        'integer' => 'Entero',
+        'numeric' => 'Numérico',
+        'string' => 'Texto',
+    ];
+
+    /** Cómo se llama cada tipo de campo de un formulario. */
+    private const TYPE_LABELS = [
+        'associated' => 'Asociado',
+        'boolean' => 'Sí o no',
+        'date' => 'Fecha',
+        'derived' => 'Calculado',
+        'number' => 'Numérico',
+        'photo' => 'Foto',
+        'select' => 'Selector',
+        'selectdinamic' => 'Selector dinámico',
+        'text' => 'Texto',
+        'textarea' => 'Texto largo',
+    ];
+
+    /** Líneas que se muestran por estructura; si hay más, se resume con conteos y nombres. */
+    private const MAX_LINES = 20;
+
+    private const MAX_NAMES = 5;
+
+    /** Datos de control dentro de una estructura: no dicen nada a quien revisa el cambio. */
+    private const HIDDEN_DETAIL = ['uuid', 'units_at', 'created_at', 'updated_at', 'deleted_at'];
+
+    /** Datos con los que se reconoce un elemento de una lista de objetos, y con los que se le pone nombre. */
+    private const IDENTITY_KEYS = ['id', 'field', 'key', 'code', 'name', 'label'];
+
+    private const NAME_KEYS = ['label', 'title', 'name', 'field', 'code'];
 
     /** @var array<string, array<string, array{comment: string, type: string}>> */
     private static array $columns = [];
@@ -305,11 +405,11 @@ class AuditChanges
                 continue;
             }
             if (isset(self::STRUCTURE_LABELS[$key])) {
-                $changes['new'][self::STRUCTURE_LABELS[$key]] = self::CHANGED;
+                self::structure(self::STRUCTURE_LABELS[$key], $before, $after, $changes);
 
                 continue;
             }
-            $label = self::SETTINGS_LABELS[$key] ?? self::UNNAMED;
+            $label = self::SETTINGS_LABELS[$key] ?? self::DETAIL_LABELS[$key] ?? self::humanize($key);
             if (self::isFlat($before) && self::isFlat($after)) {
                 foreach (array_keys((array) $before + (array) $after) as $sub_key) {
                     $old_value = $before[$sub_key] ?? null;
@@ -317,14 +417,14 @@ class AuditChanges
                     if ($old_value == $new_value) {
                         continue;
                     }
-                    $name = "{$label}: " . Str::lower(self::SETTINGS_LABELS[$sub_key] ?? self::UNNAMED);
-                    self::setting($name, $old_value, $new_value, $changes);
+                    $name = self::SETTINGS_LABELS[$sub_key] ?? self::UNNAMED;
+                    self::setting([$label, $name], $old_value, $new_value, $changes);
                 }
 
                 continue;
             }
             if (is_array($before) || is_array($after)) {
-                $changes['new'][$label] = self::CHANGED;
+                self::structure($label, $before, $after, $changes);
 
                 continue;
             }
@@ -332,8 +432,10 @@ class AuditChanges
         }
     }
 
-    private static function setting(string $label, $before, $after, array &$changes, ?string $key = null): void
+    /** @param  string|array<int, string>  $label  nombre del dato, o su camino si va dentro de otro */
+    private static function setting($label, $before, $after, array &$changes, ?string $key = null): void
     {
+        $label = (array) $label;
         $format = function ($value) use ($key) {
             if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
                 $class = 'App\\Models\\' . Str::studly(Str::beforeLast($key, '_id'));
@@ -345,10 +447,10 @@ class AuditChanges
             return is_array($value) ? self::CHANGED : self::scalar($value);
         };
         if ($before !== null) {
-            $changes['old'][$label] = $format($before);
+            self::nest($changes['old'], $label, $format($before));
         }
         if ($after !== null) {
-            $changes['new'][$label] = $format($after);
+            self::nest($changes['new'], $label, $format($after));
         }
     }
 
@@ -368,6 +470,432 @@ class AuditChanges
         }
 
         return true;
+    }
+
+    /**
+     * Lo que cambió dentro de una estructura de `settings` (un formulario, una tabla, una lista de reglas): cada dato con su
+     * camino, por ejemplo «Formulario › COLORES › Etiqueta». Si son más de MAX_LINES se resume con conteos y nombres.
+     */
+    private static function structure(string $label, $before, $after, array &$changes): void
+    {
+        $lines = [];
+        self::compare([$label], null, $before, $after, $lines);
+
+        // «Debe existir en» repite a «Elige de» cuando cambian juntos (el campo elige de una lista y la regla lo valida contra ella)
+        $chooses = array_map(fn ($line) => implode('|', array_slice($line['path'], 0, -1)), array_filter($lines, fn ($line) => end($line['path']) === self::DETAIL_LABELS['model']));
+        $lines = array_values(array_filter($lines, fn ($line) => end($line['path']) !== 'Debe existir en' || ! in_array(implode('|', array_slice($line['path'], 0, -1)), $chooses, true)));
+
+        if (! $lines) {
+            $changes['new'][self::unique($label, $changes)] = 'Sin cambios en los datos (solo el orden o el formato)';
+
+            return;
+        }
+        foreach (array_slice($lines, 0, self::MAX_LINES) as $line) {
+            self::put($line, $changes);
+        }
+        if (count($lines) > self::MAX_LINES) {
+            $changes['new'][self::unique("{$label} (otros cambios)", $changes)] = self::summary(array_slice($lines, self::MAX_LINES));
+        }
+    }
+
+    /**
+     * @param  array<int, string>  $path
+     * @param  array<int, array{path: array<int, string>, kind: string, old: mixed, new: mixed, item?: bool}>  $lines
+     */
+    private static function compare(array $path, ?string $key, $before, $after, array &$lines): void
+    {
+        if (self::canon($before) === self::canon($after)) {
+            return;
+        }
+
+        $old = self::shape($before);
+        $new = self::shape($after);
+
+        if ($key === 'rules' && self::isRuleList($before) && self::isRuleList($after)) {
+            self::compareRules($path, (array) $before, (array) $after, $lines);
+
+            return;
+        }
+        if (in_array($old, ['map', 'empty'], true) && in_array($new, ['map', 'empty'], true)) {
+            $before = (array) $before;
+            $after = (array) $after;
+
+            foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $field) {
+                if (in_array($field, self::HIDDEN_DETAIL, true)) {
+                    continue;
+                }
+                // Una estructura dentro de otra con el mismo nombre («Tabla de la ficha › Tabla de la ficha») no repite la etiqueta
+                $label = self::keyLabel($field);
+                self::compare(end($path) === $label ? $path : [...$path, $label], is_string($field) ? $field : null, $before[$field] ?? null, $after[$field] ?? null, $lines);
+            }
+
+            return;
+        }
+        if (in_array($old, ['list', 'empty'], true) && in_array($new, ['list', 'empty'], true)) {
+            self::compareLists($path, $key, (array) $before, (array) $after, $lines);
+
+            return;
+        }
+
+        $lines[] = [
+            'path' => $path,
+            'kind' => $old === 'empty' ? 'added' : ($new === 'empty' ? 'removed' : 'changed'),
+            'old' => self::leaf($key, $before),
+            'new' => self::leaf($key, $after),
+        ];
+    }
+
+    private static function isRuleList($value): bool
+    {
+        return $value === null || $value === [] || (is_array($value) && array_is_list($value) && count(array_filter($value, 'is_string')) === count($value));
+    }
+
+    /** Las reglas de un campo se comparan por lo que significan (obligatorio, mínimo, máximo…), no como texto de código. */
+    private static function compareRules(array $path, array $before, array $after, array &$lines): void
+    {
+        $parent = array_slice($path, 0, -1);
+        $old = self::parseRules($before);
+        $new = self::parseRules($after);
+
+        foreach (array_unique(array_merge(array_keys($old), array_keys($new))) as $attribute) {
+            $was = $old[$attribute] ?? null;
+            $now = $new[$attribute] ?? null;
+            if ($was === $now) {
+                continue;
+            }
+            $lines[] = ['path' => [...$parent, $attribute], 'kind' => $was === null ? 'added' : ($now === null ? 'removed' : 'changed'), 'old' => $was, 'new' => $now];
+        }
+    }
+
+    /** @return array<string, string> */
+    private static function parseRules(array $rules): array
+    {
+        $parsed = [];
+        foreach ($rules as $rule) {
+            if ($rule === 'required') {
+                $parsed['¿Es obligatorio?'] = 'Sí';
+            } elseif ($rule === 'nullable') {
+                $parsed['¿Es obligatorio?'] = 'No (es opcional)';
+            } elseif (str_starts_with($rule, 'min:')) {
+                $parsed['Valor mínimo'] = substr($rule, 4);
+            } elseif (str_starts_with($rule, 'max:')) {
+                $parsed['Valor máximo'] = substr($rule, 4);
+            } elseif (preg_match('/^exists:.*App\\\\Models\\\\(\w+)::ITEM_ID/', $rule, $found)) {
+                $parsed['Debe existir en'] = AuditResolver::MODEL_NAMES[$found[1]] ?? $found[1];
+            } elseif (isset(self::RULE_LABELS[$rule])) {
+                $parsed['Tipo de dato'] = self::RULE_LABELS[$rule];
+            } else {
+                $parsed['Otras validaciones'] = ltrim(($parsed['Otras validaciones'] ?? '') . ', ' . $rule, ', ');
+            }
+        }
+
+        return $parsed;
+    }
+
+    /** Listas: las de datos sueltos se comparan enteras; las de objetos, elemento por elemento (por su `id` o `field`, o por posición). */
+    private static function compareLists(array $path, ?string $key, array $before, array $after, array &$lines): void
+    {
+        $all = [...$before, ...$after];
+        $objects = $all !== [] && count(array_filter($all, 'is_array')) === count($all);
+
+        if (! $objects) {
+            $lines[] = [
+                'path' => $path,
+                'kind' => $before === [] ? 'added' : ($after === [] ? 'removed' : 'changed'),
+                'old' => self::leaf($key, $before),
+                'new' => self::leaf($key, $after),
+            ];
+
+            return;
+        }
+
+        $identity = self::identity($before, $after);
+        $old = $identity ? self::indexed($before, $identity) : $before;
+        $new = $identity ? self::indexed($after, $identity) : $after;
+
+        foreach (array_unique(array_merge(array_keys($old), array_keys($new))) as $id) {
+            $item = $new[$id] ?? $old[$id] ?? [];
+            $name = self::itemName($item, $id, $identity, self::ITEM_NOUNS[end($path)] ?? null);
+            $described = self::describe($item, $identity);
+            // «Tallas › MEDIO CLARO › Tallas: 3CM» se lee «Tallas › MEDIO CLARO: 3CM»
+            if (is_array($described) && count($described) === 1 && key($described) === end($path)) {
+                $described = current($described);
+            }
+
+            if (! array_key_exists($id, $old)) {
+                $lines[] = ['path' => [...$path, $name], 'kind' => 'added', 'old' => null, 'new' => $described, 'item' => true];
+            } elseif (! array_key_exists($id, $new)) {
+                $lines[] = ['path' => [...$path, $name], 'kind' => 'removed', 'old' => $described, 'new' => null, 'item' => true];
+            } else {
+                self::compare([...$path, $name], null, $old[$id], $new[$id], $lines);
+            }
+        }
+    }
+
+    /** Con qué dato se reconoce cada elemento: el primero que todos tienen y no se repite (`id`, `field`… o un `algo_id`). */
+    private static function identity(array $before, array $after): ?string
+    {
+        $candidates = self::IDENTITY_KEYS;
+        foreach (array_merge(...array_map('array_keys', array_values(array_filter([...$before, ...$after], 'is_array')))) as $key) {
+            if (is_string($key) && str_ends_with($key, '_id') && ! in_array($key, $candidates, true)) {
+                $candidates[] = $key;
+            }
+        }
+
+        foreach ($candidates as $key) {
+            foreach ([$before, $after] as $list) {
+                $values = array_column($list, $key);
+                if (count($values) !== count($list) || count(array_filter($values, 'is_scalar')) !== count($list) || count(array_unique(array_map('strval', $values))) !== count($list)) {
+                    continue 2;
+                }
+            }
+
+            return $key;
+        }
+
+        return null;
+    }
+
+    private static function indexed(array $list, string $identity): array
+    {
+        $indexed = [];
+        foreach ($list as $item) {
+            $indexed[(string) $item[$identity]] = $item;
+        }
+
+        return $indexed;
+    }
+
+    /** Cómo se nombra un elemento de una lista: «Campo «ANCHO»», «Tallas de MEDIO CLARO (#497)», «Validación #1». */
+    private static function itemName(array $item, $position, ?string $identity, ?string $noun): string
+    {
+        foreach (self::NAME_KEYS as $key) {
+            if (isset($item[$key]) && is_scalar($item[$key]) && $item[$key] !== '') {
+                return (string) $item[$key];
+            }
+        }
+        if ($identity && isset($item[$identity]) && is_scalar($item[$identity])) {
+            $value = self::leaf($identity, $item[$identity]);
+
+            return $identity === 'id' ? ($noun ?? 'Elemento') . " #{$value}" : (string) $value;
+        }
+
+        return ($noun ?? 'Elemento') . ' ' . (((int) $position) + 1);
+    }
+
+    /** Qué es un elemento agregado o eliminado: su tipo, su mensaje o, si es pequeño, sus datos. */
+    private static function describe(array $item, ?string $identity = null): ?array
+    {
+        $type = $item['type'] ?? null;
+        if (is_string($type) && isset(self::TYPE_LABELS[$type])) {
+            return array_filter([
+                self::DETAIL_LABELS['type'] => self::TYPE_LABELS[$type],
+                self::DETAIL_LABELS['model'] => ! empty($item['model']) ? self::leaf('model', $item['model']) : null,
+            ]);
+        }
+        foreach (['message', 'description'] as $key) {
+            if (isset($item[$key]) && is_string($item[$key]) && $item[$key] !== '') {
+                return [self::keyLabel($key) => Str::limit($item[$key], 90)];
+            }
+        }
+
+        $pairs = [];
+        foreach ($item as $key => $value) {
+            if (! is_string($key) || $key === $identity || in_array($key, self::HIDDEN_DETAIL, true) || self::shape($value) === 'empty') {
+                continue;
+            }
+            $pairs[self::keyLabel($key)] = Str::limit((string) self::leaf($key, $value), 60);
+        }
+
+        return $pairs && count($pairs) <= 4 ? $pairs : null;
+    }
+
+    private static function shape($value): string
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return 'empty';
+        }
+        if (! is_array($value)) {
+            return 'scalar';
+        }
+
+        return array_is_list($value) ? 'list' : 'map';
+    }
+
+    /** Valor sin diferencias de formato: vacíos iguales, números y textos iguales, llaves ordenadas. */
+    private static function canon($value)
+    {
+        if (is_array($value)) {
+            $value = array_map(fn ($item) => self::canon($item), $value);
+            if (! array_is_list($value)) {
+                ksort($value);
+            }
+
+            return $value === [] ? null : $value;
+        }
+
+        if (in_array($value, ['true', 'false'], true)) {
+            return $value === 'true';
+        }
+
+        return $value === '' || $value === null ? null : (is_bool($value) ? $value : (string) $value);
+    }
+
+    private static function leaf(?string $key, $value)
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return null;
+        }
+        if (is_array($value)) {
+            if ($key === 'ids') {
+                return implode(', ', array_map(fn ($id) => is_numeric($id) ? (self::subitem((int) $id) ?? "#{$id}") : (string) $id, $value));
+            }
+
+            return implode(', ', array_map(fn ($item) => is_array($item) ? json_encode($item, JSON_UNESCAPED_UNICODE) : (string) (self::scalar($item) ?? ''), $value));
+        }
+        if ($key === 'type' && isset(self::TYPE_LABELS[$value])) {
+            return self::TYPE_LABELS[$value];
+        }
+        if ($key === 'field' && is_string($value)) {
+            $friendly = self::FIELD_LABELS[$value] ?? self::SETTINGS_LABELS[$value]
+                ?? (str_ends_with($value, '_id') ? (AuditResolver::MODEL_NAMES[Str::studly(Str::beforeLast($value, '_id'))] ?? $value) : $value);
+
+            // Con el nombre técnico al lado, dos campos que se llaman igual en español se distinguen («Proveedor (provider)» y «Proveedor (supplier_id)»)
+            return $friendly === $value ? $value : "{$friendly} ({$value})";
+        }
+        if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
+            $class = 'App\\Models\\' . Str::studly(Str::beforeLast($key, '_id'));
+            // Si el dato tiene su propio catálogo y el número ya no está ahí (los identificadores se renumeraron), no se le inventa nombre
+            $name = class_exists($class) ? (AuditResolver::labelsOf($class, [(int) $value])[(int) $value] ?? null) : self::subitem((int) $value);
+
+            return $name ? "{$name} (#{$value})" : "#{$value}";
+        }
+
+        return self::scalar($value);
+    }
+
+    /** Nombre de un elemento de cualquier catálogo (talla, color, tipo de bota…) por su identificador. */
+    private static function subitem(int $id): ?string
+    {
+        return AuditResolver::labelsOf(\App\Models\Subitem::class, [$id])[$id] ?? null;
+    }
+
+    private static function keyLabel($key): string
+    {
+        if (is_int($key)) {
+            return 'Elemento ' . ($key + 1);
+        }
+
+        $known = self::STRUCTURE_LABELS[$key] ?? self::SETTINGS_LABELS[$key] ?? self::DETAIL_LABELS[$key] ?? null;
+        if (! $known && str_ends_with($key, '_id')) {
+            $known = AuditResolver::MODEL_NAMES[Str::studly(Str::beforeLast($key, '_id'))] ?? null;
+        }
+
+        return $known ?? self::humanize($key);
+    }
+
+    /** Una llave técnica (`insert_values`) se lee «Insert values»; las que ya traen mayúsculas o acentos (nombres de opciones) se dejan. */
+    private static function humanize(string $key): string
+    {
+        return preg_match('/^[a-z0-9_]+$/', $key) ? ucfirst(str_replace('_', ' ', preg_replace('/_id$/', '', $key))) : $key;
+    }
+
+    /** @param  array{path: array<int, string>, kind: string, old: mixed, new: mixed, item?: bool}  $line */
+    private static function put(array $line, array &$changes): void
+    {
+        $path = self::free($line['path'], $changes);
+        $kind = $line['kind'];
+
+        if ($kind === 'added') {
+            self::nest($changes['new'], $path, $line['new'] ?? 'Agregado');
+        } elseif ($kind === 'removed') {
+            self::nest($changes['old'], $path, $line['old'] ?? 'Eliminado');
+        } else {
+            self::nest($changes['old'], $path, $line['old']);
+            self::nest($changes['new'], $path, $line['new']);
+        }
+    }
+
+    /** Guarda el valor dentro de un árbol por su camino: ['Formulario', 'ANCHO', 'Obligatorio'] → [Formulario => [ANCHO => [Obligatorio => valor]]]. */
+    private static function nest(array &$tree, array $path, $value): void
+    {
+        $last = array_pop($path);
+        $node = &$tree;
+        foreach ($path as $segment) {
+            if (! isset($node[$segment]) || ! is_array($node[$segment])) {
+                $node[$segment] = [];
+            }
+            $node = &$node[$segment];
+        }
+        $node[$last] = $value;
+    }
+
+    /** Si ese camino ya lo usa otro dato de este cambio (dos elementos con el mismo nombre), el último tramo lleva un número. */
+    private static function free(array $path, array $changes): array
+    {
+        $last = array_pop($path);
+        for ($n = 2, $name = $last; self::taken($changes, [...$path, $name]); $n++) {
+            $name = "{$last} ({$n})";
+        }
+
+        return [...$path, $name];
+    }
+
+    private static function taken(array $changes, array $path): bool
+    {
+        foreach (['old', 'new'] as $side) {
+            $node = $changes[$side];
+            foreach ($path as $segment) {
+                if (! is_array($node) || ! array_key_exists($segment, $node)) {
+                    continue 2;
+                }
+                $node = $node[$segment];
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /** Si el nombre ya está en uso en este cambio (dos elementos con la misma etiqueta), se le agrega un número. */
+    private static function unique(string $name, array $changes): string
+    {
+        $candidate = $name;
+        for ($n = 2; isset($changes['old'][$candidate]) || isset($changes['new'][$candidate]); $n++) {
+            $candidate = "{$name} ({$n})";
+        }
+
+        return $candidate;
+    }
+
+    /** @param  array<int, array{path: array<int, string>, kind: string, old: mixed, new: mixed, item?: bool}>  $lines */
+    private static function summary(array $lines): string
+    {
+        $added = array_values(array_filter($lines, fn ($line) => $line['kind'] === 'added' && ($line['item'] ?? false)));
+        $removed = array_values(array_filter($lines, fn ($line) => $line['kind'] === 'removed' && ($line['item'] ?? false)));
+        $other = count($lines) - count($added) - count($removed);
+        $parts = [];
+
+        if ($added) {
+            $parts[] = count($added) . ' agregado(s): ' . self::names($added);
+        }
+        if ($removed) {
+            $parts[] = count($removed) . ' eliminado(s): ' . self::names($removed);
+        }
+        if ($other) {
+            $parts[] = $other . ' dato(s) modificado(s)';
+        }
+
+        return implode(' · ', $parts);
+    }
+
+    private static function names(array $lines): string
+    {
+        $names = array_map(fn ($line) => end($line['path']), $lines);
+        $shown = implode(', ', array_slice($names, 0, self::MAX_NAMES));
+
+        return count($names) > self::MAX_NAMES ? $shown . ' y ' . (count($names) - self::MAX_NAMES) . ' más' : $shown;
     }
 
     private static function decode($value): array
