@@ -2,62 +2,80 @@
 
 namespace Database\Seeders;
 
-use Carbon\Carbon;
-use App\Models\BloodType;
-use App\Models\CompensationFund;
-use App\Models\DocumentType;
 use App\Models\Employee;
-use App\Models\Gender;
-use App\Models\HealthEntity;
-use App\Models\PensionFund;
 use App\Models\Permission;
 use App\Models\Person;
-use App\Models\Position;
-use App\Models\RiskManager;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class UserSeeder extends Seeder
 {
+    // Personas con usuario, por cédula. Sus empleados vienen de SIESA: si el empleado todavía no existe, se omite y el seeder se
+    // puede volver a correr cuando ya estén cargados.
+    private const DOCUMENTS = [
+        '1090416651', // Carlos Eduardo Laverde Contreras (Sistemas)
+        '1004845200', // Camilo Andrés Acacio Gutiérrez (Sistemas)
+        '1092940254', // María Zaray Cortez Castro (Sistemas)
+        '1093792527', // Lendy Thalia Peñaranda Ramírez
+        '88242589', // Yerzon Mauricio Villamizar Santiesteban
+        '37398470', // Nathali Peña Vergara
+        '1005061632', // Angi Daniela Pabón Suárez
+        '88218963', // Mario Zambrano Leal
+        '1090371099', // Edwin Yair Amaya Galván
+    ];
+
+    private const PARTICLES = ['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'DA', 'DI', 'VAN', 'VON'];
+
     public function run(): void
     {
-        $roles = Role::all();
-        $permissions = Permission::all();
+        foreach (self::DOCUMENTS as $document) {
+            $employee = Employee::whereHas('person', fn ($person) => $person->where('document', $document))->first();
 
-        $person = new Person();
-        $person->document_type_id = DocumentType::where('name', 'NO APLICA')->value('id');
-        $person->document = '0000000000';
-        $person->names = 'Super';
-        $person->last_names = 'Admin';
-        $person->email = 'superadmin@kanri.com';
-        $person->gender_id = Gender::where('name', 'NO APLICA')->value('id');
-        $person->birth_date = '1990-01-01';
-        $person->blood_type_id = BloodType::where('name', 'NO APLICA')->value('id');
-        $person->address = 'Dirección principal';
-        $person->phone = '0000000000';
-        $person->save();
+            if (! $employee || User::withTrashed()->where('employee_id', $employee->id)->exists()) {
+                continue;
+            }
 
-        $employee = new Employee();
-        $employee->person_id = $person->id;
-        $employee->position_id = Position::where('name', 'NO APLICA')->value('id');
-        $employee->risk_manager_id = RiskManager::where('name', 'NO APLICA')->value('id');
-        $employee->health_entity_id = HealthEntity::where('name', 'NO APLICA')->value('id');
-        $employee->pension_fund_id = PensionFund::where('name', 'NO APLICA')->value('id');
-        $employee->compensation_fund_id = CompensationFund::where('name', 'NO APLICA')->value('id');
-        $employee->start_date = Carbon::now();
-        $employee->end_date = null;
-        $employee->save();
+            $user = new User();
+            $user->employee_id = $employee->id;
+            $user->username = DB::select('CALL generate_username(?)', [$employee->person_id])[0]->username;
+            $user->password = Hash::make($this->password($employee->person));
+            $user->save();
 
-        $user = new User();
-        $user->employee_id = $employee->id;
-        $user->username = DB::select('CALL generate_username(?)', [$person->id])[0]->username;
-        $user->password = Hash::make('P4ssw0rd.');
-        $user->save();
+            if ($employee->position?->area->contains('name', 'SISTEMAS')) {
+                $user->syncRoles(Role::all());
+                $user->syncPermissions(Permission::all());
+            }
+        }
+    }
 
-        $user->syncRoles($roles);
-        $user->syncPermissions($permissions);
+    // Iniciales de los 2 primeros nombres y los 2 primeros apellidos (la primera en mayúscula) + cédula + punto
+    private function password(Person $person): string
+    {
+        return ucfirst(strtolower($this->initials($person->names).$this->initials($person->last_names))).$person->document.'.';
+    }
+
+    private function initials(string $text): string
+    {
+        $words = preg_split('/\s+/', trim(Str::upper(Str::ascii($text))), -1, PREG_SPLIT_NO_EMPTY);
+        $initials = '';
+        $taken = 0;
+
+        foreach ($words as $index => $word) {
+            if (in_array($word, self::PARTICLES, true) && $index < count($words) - 1) {
+                continue;
+            }
+
+            $initials .= $word[0];
+
+            if (++$taken === 2) {
+                break;
+            }
+        }
+
+        return $initials;
     }
 }

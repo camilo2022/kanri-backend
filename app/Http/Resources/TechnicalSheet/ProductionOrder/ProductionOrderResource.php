@@ -3,6 +3,7 @@
 namespace App\Http\Resources\TechnicalSheet\ProductionOrder;
 
 use App\Models\ProductionOrder;
+use App\Services\ProductionOrderCurveService;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
@@ -72,6 +73,8 @@ class ProductionOrderResource extends JsonResource
                 'pieces' => $this->pieces,
                 'rolls' => $rolls,
                 'reassignments' => $this->reassignments,
+                // Lote con movimientos o productividad: la pantalla no ofrece reasignarle curva (el Request tampoco lo permite)
+                'in_traceability' => app(ProductionOrderCurveService::class)->isStarted($this->id),
             ],
             'status_production_order' => ProductionOrder::statuses(),
         ];
