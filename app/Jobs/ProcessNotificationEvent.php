@@ -102,7 +102,7 @@ class ProcessNotificationEvent implements ShouldQueue
                         && NotificationConditionEvaluator::passesParameters($trigger->parameters ?? [], (array) ($alert->settings->parameters ?? []), $resolved['values']));
 
                 foreach ($alerts as $alert) {
-                    $notification_service->notify($alert, $resolved['context'], $resolved['root'], $this->photo['actor_id'], (bool) ($trigger->once_per_day ?? false));
+                    $notification_service->notify($alert, $resolved['context'], $resolved['root'], $this->photo['actor_id'], (bool) ($trigger->once_per_day ?? false), $resolved['path'] ?? null);
                 }
             }
         }

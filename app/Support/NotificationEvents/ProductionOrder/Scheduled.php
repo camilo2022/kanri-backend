@@ -36,10 +36,16 @@ class Scheduled extends ProductionOrderEventHandler
             return null;
         }
 
+        $context = $this->orderContext($production_order, $photo);
+        $collection_id = $production_order->technical_sheet?->collection_id;
+
         return [
             'root' => $production_order,
             'values' => [],
-            'context' => $this->orderContext($production_order, $photo) + [
+            'path' => $collection_id
+                ? '/management/production?collection='.$collection_id.'&search='.urlencode($context['reference'])
+                : $this->orderPath($production_order),
+            'context' => $context + [
                 'process' => $production_order_detail->model,
                 'scheduled' => ['date' => $date],
             ],

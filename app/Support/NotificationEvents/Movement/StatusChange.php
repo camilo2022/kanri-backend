@@ -22,6 +22,7 @@ class StatusChange extends MovementEventHandler
             'values' => [
                 'status' => $photo['changes']['status']['new'],
             ],
+            'path' => '/movements?movement='.$transfer['root']->id,
             'context' => $transfer['context'] + ['processes' => array_filter([$transfer['origin'], $transfer['destination']])],
         ];
     }

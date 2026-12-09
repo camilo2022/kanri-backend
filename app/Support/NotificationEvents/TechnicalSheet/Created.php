@@ -22,6 +22,7 @@ class Created extends NotificationEventHandler
             'values' => [
                 'origin' => $is_transformation ? 'transformation' : 'product',
             ],
+            'path' => '/products?product='.$technical_sheet->product_id.'&action=edit_technical_sheet',
             'context' => [
                 'technical_sheet' => $technical_sheet,
                 'origin' => $is_transformation ? $technical_sheet->model : null,

@@ -19,6 +19,7 @@ class StatusChange extends ProductionOrderEventHandler
             'values' => [
                 'status' => $photo['changes']['status']['new'],
             ],
+            'path' => $this->orderPath($production_order),
             'context' => $this->orderContext($production_order, $photo) + [
                 'change' => [
                     'old' => $this->label($photo['changes']['status']['old']),

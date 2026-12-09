@@ -17,6 +17,7 @@ class Created extends ProductionOrderEventHandler
         return [
             'root' => $production_order,
             'values' => [],
+            'path' => $this->orderPath($production_order),
             'context' => $this->orderContext($production_order, $photo),
         ];
     }
