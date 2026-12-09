@@ -66,6 +66,7 @@ use Illuminate\Support\Str;
  *     @OA\Property(property="production_place", type="string", enum={"BLESS", "SATELITE"}, description="BLESS = se confecciona en Bless; SATELITE = proveedor externo.", example="SATELITE"),
  *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Proveedor (taller satélite). Obligatorio si `production_place` es SATELITE.", example=340),
  *     @OA\Property(property="priority", type="string", description="Nivel de prioridad, de 1 (muy baja) a 5 (muy alta).", example="4"),
+ *     @OA\Property(property="in_traceability", type="boolean", description="Solo en `management/production/find`: true si el lote ya tiene movimientos o productividad; no se le puede reasignar curva ni usarlo de origen.", example=false),
  *     @OA\Property(
  *         property="settings",
  *         type="object",
@@ -239,7 +240,7 @@ class ManagementProductionController extends Controller
      *     path="/management/production/find/{id}",
      *     tags={"Management › Production"},
      *     summary="Obtener una colección con sus fichas y órdenes de producción para programar",
-     *     description="Sin `trademark_id` devuelve la colección y `tree` (marcas con sus tallas → categorías → subcategorías de las fichas que **no** están en Pendiente, con `technical_sheets_count`), con `technical_sheets` vacío; con `search` el árbol solo incluye lo que coincide. Con `trademark_id` (y opcionalmente `category_id` o `subcategory_id`) devuelve además esas fichas. Cada ficha trae su producto (marca con sus tallas, subcategoría y categoría), catálogos, fotos, productos asociados (STARA) y órdenes de producción con detalles, cantidades por talla, tela, color, proveedor y reasignaciones. Incluye los catálogos de estados de orden y de prioridad (criterios, reglas y niveles). `ready_references` agrupa por proceso de Gestión los lotes listos para programar: el proceso está En revisión o Aprobado en la ficha y no tiene fecha; después del primero, además tiene un ingreso aprobado al proceso. `unworked_dates` lista las fechas que ya pasaron sin que el lote se trabajara en el proceso (no se borran: la pantalla las muestra en rojo para reprogramar).",
+     *     description="Sin `trademark_id` devuelve la colección y `tree` (marcas con sus tallas → categorías → subcategorías de las fichas que **no** están en Pendiente, con `technical_sheets_count`), con `technical_sheets` vacío; con `search` el árbol solo incluye lo que coincide. Con `trademark_id` (y opcionalmente `category_id` o `subcategory_id`) devuelve además esas fichas. Cada ficha trae su producto (marca con sus tallas, subcategoría y categoría), catálogos, fotos, productos asociados (STARA) y órdenes de producción con detalles, cantidades por talla, tela, color, proveedor y reasignaciones; cada orden trae `in_traceability` (true si ya tiene movimientos o productividad: no se le puede reasignar curva ni usarla de origen). Incluye los catálogos de estados de orden y de prioridad (criterios, reglas y niveles). `ready_references` agrupa por proceso de Gestión los lotes listos para programar: el proceso está En revisión o Aprobado en la ficha y no tiene fecha; después del primero, además tiene un ingreso aprobado al proceso. `unworked_dates` lista las fechas que ya pasaron sin que el lote se trabajara en el proceso (no se borran: la pantalla las muestra en rojo para reprogramar).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
@@ -298,6 +299,15 @@ class ManagementProductionController extends Controller
                     ->with(['technical_sheet_details' => ['typology'], 'product' => ['trademark' => ['sizes', 'group'], 'subcategory' => ['category']], 'garment_type', 'wash_tone', 'boot_type', 'photo_d', 'photo_t', 'products', 'production_orders' => ['production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']])
                     ->get()
                 : collect();
+
+            // Lotes con movimientos o productividad: la pantalla no deja reasignarles curva (el Request también lo impide)
+            $started_orders = app(ProductionOrderCurveService::class)->startedAmong($technical_sheets->flatMap(fn ($technical_sheet) => $technical_sheet->production_orders->pluck('id'))->all());
+
+            foreach ($technical_sheets as $technical_sheet) {
+                foreach ($technical_sheet->production_orders as $production_order) {
+                    $production_order->in_traceability = in_array($production_order->id, $started_orders, true);
+                }
+            }
 
             $collection->setRelation('technical_sheets', $technical_sheets);
             $collection->tree = $tree;
