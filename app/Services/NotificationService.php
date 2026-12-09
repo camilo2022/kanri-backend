@@ -90,9 +90,9 @@ class NotificationService
      * disparador): 'technical_sheet', 'process', 'subprocess', 'operation', 'change', 'origin' y 'user' (quien hizo la
      * acción), como modelos o arreglos. Los ids de 'process', 'subprocess' y 'operation' sirven además para los
      * destinatarios que exigen el proceso del evento. $root es el registro al que se refiere el aviso y $actor_id quien
-     * hizo la acción (no recibe el aviso si la alerta tiene `exclude_actor`). Con `$once_per_day` no se repite el aviso a la misma persona por el mismo registro en el mismo día.
+     * hizo la acción (no recibe el aviso si la alerta tiene `exclude_actor`). Con `$once_per_day` no se repite el aviso a la misma persona por el mismo registro en el mismo día. `$path` es la pantalla a la que lleva el aviso (la fija cada disparador).
      */
-    public function notify(NotificationType $notification_type, array $context, ?Model $root = null, ?int $actor_id = null, bool $once_per_day = false): Collection
+    public function notify(NotificationType $notification_type, array $context, ?Model $root = null, ?int $actor_id = null, bool $once_per_day = false, ?string $path = null): Collection
     {
         if (blank($notification_type->settings->title ?? null) || blank($notification_type->settings->message ?? null)) {
             return collect();
@@ -116,6 +116,7 @@ class NotificationService
             $notification->user_id = $user->id;
             $notification->title = $notification_type->settings->title;
             $notification->message = $message;
+            $notification->path = $path;
             $notification->model_type = $root ? $root::class : null;
             $notification->model_id = $root?->getKey();
             $notification->status = Notification::PENDING;

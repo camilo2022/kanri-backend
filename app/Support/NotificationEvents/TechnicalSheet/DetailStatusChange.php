@@ -28,6 +28,7 @@ class DetailStatusChange extends NotificationEventHandler
             'values' => [
                 'status' => $photo['changes']['status']['new'],
             ],
+            'path' => '/products?product='.$technical_sheet->product_id.'&action=edit_technical_sheet',
             'context' => [
                 'technical_sheet' => $technical_sheet,
                 'process' => $detail->model,

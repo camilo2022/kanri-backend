@@ -26,6 +26,7 @@ class WithoutMovement extends NotificationEventHandler
         return [
             'root' => $movement,
             'values' => ['days' => $days],
+            'path' => '/movements?movement='.$movement->id,
             'context' => [
                 'production_order' => $production_order,
                 'technical_sheet' => $technical_sheet,

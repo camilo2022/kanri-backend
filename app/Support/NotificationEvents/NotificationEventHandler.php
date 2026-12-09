@@ -11,7 +11,9 @@ abstract class NotificationEventHandler
      * `fields` del disparador (para las condiciones) y el contexto de las variables del mensaje; `null` si el registro ya
      * no existe.
      *
-     * @return array{root: \Illuminate\Database\Eloquent\Model, values: array, context: array}|null
+     * Además devuelve `path`, la pantalla fija a la que lleva el aviso al tocarlo.
+     *
+     * @return array{root: \Illuminate\Database\Eloquent\Model, values: array, context: array, path: string}|null
      */
     abstract public function resolve(array $photo): ?array;
 

@@ -20,6 +20,7 @@ class UnitsSent extends MovementEventHandler
         return [
             'root' => $transfer['root'],
             'values' => [],
+            'path' => '/movements?movement='.$transfer['root']->id,
             'context' => $transfer['context'] + ['processes' => array_filter([$transfer['origin'], $transfer['destination']])],
         ];
     }
