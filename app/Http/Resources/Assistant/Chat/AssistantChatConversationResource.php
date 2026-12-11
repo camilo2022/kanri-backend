@@ -26,6 +26,7 @@ class AssistantChatConversationResource extends JsonResource
                         'available_until' => app(AssistantAttachmentService::class)->availableUntil($attachment['path'] ?? null),
                     ])
                     ->values(),
+                'clarification' => ($message->meta ?: [])['clarification'] ?? null,
                 'tables' => app(AssistantTableService::class)->summaryOf($message->meta),
                 'links' => app(AssistantLinkService::class)->summaryOf($message->meta, $request->user()),
                 'created_at' => $message->created_at,

@@ -20,6 +20,7 @@ use App\Http\Resources\Assistant\Chat\AssistantChatTableResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatUsageResource;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
+use App\Services\AssistantClarificationService;
 use App\Mcp\McpFailure;
 use App\Services\AssistantGuideService;
 use App\Services\AssistantTableService;
@@ -36,6 +37,7 @@ use Laravel\Ai\Models\Conversation;
  *
  *     @OA\Property(property="conversation_id", type="string", nullable=true, maxLength=64, description="Conversación a la que pertenece el mensaje. Vacío para empezar una nueva; si se envía, debe ser una conversación de quien escribe.", example=null),
  *     @OA\Property(property="message", type="string", maxLength=2000, description="Lo que la persona le escribe a Blessi. Obligatorio salvo que se envíen imágenes (entonces el texto por defecto es «¿Qué es esto?»).", example="¿Qué tengo programado hoy en corte?"),
+ *     @OA\Property(property="clarification_reply", type="boolean", nullable=true, description="true cuando el mensaje responde la tarjeta de aclaración que Blessi acaba de mostrar (la última respuesta de la conversación trae `clarification`). Esa respuesta no cuenta en el límite diario de mensajes ni se bloquea si el límite ya se alcanzó.", example=false),
  *     @OA\Property(property="context", type="string", nullable=true, maxLength=500, description="Datos de la pantalla que acompañan al mensaje (por ejemplo ids de proceso o fechas ISO de una tarjeta con opciones). Claude los recibe junto al mensaje, pero no se guardan en el historial ni se muestran: el mensaje queda solo con su texto.", example="proceso CORTE = id 918; fecha 2026-12-11"),
  *     @OA\Property(property="images", type="array", description="Imágenes (JPG, PNG, WebP o GIF, máximo 5 MB cada una). Si se envían adjuntos, la petición va como `multipart/form-data` (`images[]` y `files[]`) y el mensaje se responde siempre con Sonnet. Los adjuntos no se guardan: se borran al terminar el turno.", @OA\Items(type="string", format="binary")),
  *     @OA\Property(property="files", type="array", description="Archivos: PDF (máximo 10 MB cada uno y 20 páginas sumando todos los PDF del mensaje; los escaneados se permiten) o Excel/CSV (`.xlsx`, `.xls`, `.csv`, máximo 2 MB, 2.000 filas en total y 30 columnas; se leen todas las hojas con datos y se convierten a texto). Entre imágenes y archivos, máximo 3 adjuntos por mensaje.", @OA\Items(type="string", format="binary")),
@@ -145,6 +147,16 @@ use Laravel\Ai\Models\Conversation;
  *         @OA\Property(property="available", type="boolean"),
  *         @OA\Property(property="available_until", type="string", format="date", nullable=true, example="2026-12-18")
  *     )),
+ *     @OA\Property(property="clarification", type="object", nullable=true, description="Aclaración que pidió Blessi (herramienta ask_clarification): tarjeta de 1 a 3 preguntas con opciones. Si es la última respuesta de la conversación y la persona aún no contesta, está pendiente.",
+ *         @OA\Property(property="intro", type="string", example="Para darte el dato exacto, dime esto:"),
+ *         @OA\Property(property="questions", type="array", @OA\Items(type="object",
+ *             @OA\Property(property="question", type="string", example="¿La curva en total o por lote?"),
+ *             @OA\Property(property="chip", type="string", example="Curva"),
+ *             @OA\Property(property="multiple", type="boolean"),
+ *             @OA\Property(property="default", type="integer", description="Posición (desde 0) de la opción por defecto.", example=0),
+ *             @OA\Property(property="options", type="array", @OA\Items(type="object", @OA\Property(property="label", type="string", example="Total"), @OA\Property(property="description", type="string", nullable=true)))
+ *         ))
+ *     ),
  *     @OA\Property(property="tables", type="array", @OA\Items(ref="#/components/schemas/AssistantChatTableSummary")),
  *     @OA\Property(property="links", type="array", description="Documentos y fotos que Blessi mostró, con la dirección generada al abrir la conversación.", @OA\Items(ref="#/components/schemas/AssistantChatLink")),
  *     @OA\Property(property="created_at", type="string", format="date-time")
@@ -317,7 +329,9 @@ class AssistantChatController extends Controller
         $conversation_id = $request->input('conversation_id');
         $is_new = ! $conversation_id;
 
-        if ($service->limitReached($user)) {
+        $free = $request->boolean('clarification_reply') && $conversation_id && app(AssistantClarificationService::class)->pending($conversation_id);
+
+        if (! $free && $service->limitReached($user)) {
             $usage = $service->usage($user);
 
             return response()->json([
@@ -349,7 +363,7 @@ class AssistantChatController extends Controller
 
             $service->putRun($run_id, ['user_id' => $user->id, 'conversation_id' => $conversation_id, 'status' => 'queued']);
 
-            RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $text, $is_new, $request->input('model'), $images, $request->input('context'));
+            RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $text, $is_new, $request->input('model'), $images, $request->input('context'), $free);
 
             return response()->json([
                 'data' => ['conversation_id' => $conversation_id, 'run_id' => $run_id, 'channel' => 'App.Models.User.'.$user->id],

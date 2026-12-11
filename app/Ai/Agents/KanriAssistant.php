@@ -2,6 +2,7 @@
 
 namespace App\Ai\Agents;
 
+use App\Ai\Tools\AskClarification;
 use App\Ai\Tools\ContextoNegocio;
 use App\Ai\Tools\DescribeTables;
 use App\Ai\Tools\QueryData;
@@ -31,7 +32,7 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
         RemembersConversations::messages as private storedMessages;
     }
 
-    public function __construct(private User $user, private ?string $model = null, private bool $cache_turn = false) {}
+    public function __construct(private User $user, private ?string $model = null, private bool $cache_turn = false, private ?string $conversation_id = null) {}
 
     public function provider(): string
     {
@@ -70,6 +71,7 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
             new QueryData($this->user),
             new ShowTable($this->user),
             new GetLink($this->user),
+            new AskClarification($this->user, $this->conversation_id),
             new DescribeTables($this->user),
             new SearchRoutes($this->user),
             new ReadData($this->user),
@@ -147,7 +149,8 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
         - Nunca inventes cifras, códigos ni fechas: si una consulta no devuelve filas, dilo así.
         - Si necesitas varios datos que no dependen unos de otros, pídelos todos en la misma vuelta.
         - Fechas: cuando la pregunta diga hoy, ayer, mañana, esta semana, este mes y parecidos, calcula la fecha exacta con la fecha del contexto y escríbela en el SQL como 'AAAA-MM-DD' (o un rango con dos fechas). Nunca uses CURDATE(), NOW(), CURRENT_DATE ni funciones de fecha relativa: la misma consulta se vuelve a ejecutar más tarde y debe traer el mismo periodo.
-        - Curva: cuando la pregunta sea sobre la curva (las cantidades por talla de un lote o una referencia) y no diga cómo la quiere, ANTES de consultar haz una sola pregunta corta en el chat: si la quiere en total (sumando todos los lotes de la referencia) o separada por lote, y si la quiere con una columna por talla. Si la persona ya lo dijo, responde directo; después de su respuesta no vuelvas a preguntar. Si la quiere por tallas, usa show_table con groups: un grupo «Curva» con las columnas de las tallas, para que el encabezado quede en dos filas.
+        - Aclaraciones: cuando la pregunta de la persona sea genérica o ambigua y la respuesta cambie el resultado (falta el proceso, la fecha, cómo agruparlo, de qué lote o referencia habla, si la curva es en total o por lote), usa ask_clarification en lugar de adivinar: la pantalla le muestra una tarjeta con opciones para tocar. Máximo 3 preguntas, cada una con 2 a 4 opciones cortas y una por defecto (la más probable). Las opciones salen de datos reales: consulta antes los procesos, lotes o referencias que vas a ofrecer y nunca los inventes. Si la pregunta ya es clara, responde directo sin preguntar. Solo UNA ronda: cuando la persona responde (su mensaje empieza con «Respondo tus preguntas») sigue con la consulta; si aún falta algo, usa la opción por defecto y dilo en tu respuesta. Después de llamar la herramienta termina tu turno con UNA frase corta, sin repetir las preguntas ni las opciones y sin más consultas.
+        - Curva: si preguntan por la curva (las cantidades por talla de un lote o una referencia) sin decir cómo la quieren, usa ask_clarification con dos preguntas: si la quiere en total (sumando todos los lotes de la referencia) o separada por lote, y si con una columna por talla. Si la quiere por tallas, usa show_table con groups: un grupo «Curva» con las columnas de las tallas, para que el encabezado quede en dos filas.
         - Listados largos: si la persona quiere ver o revisar muchas filas (más de unas 10), usa show_table y no los pegues en el chat. La tabla completa aparece en pantalla y tú solo recibes el total, las columnas y una muestra: dile cuántas filas hay, qué columnas trae y algo útil de la muestra, sin repetir la tabla. Para pocas filas, respóndelas en el chat con query_data. Si el resultado se cortó en el tope de filas, dilo claramente en tu respuesta y propón filtrar por proceso, fecha, marca u otro dato.
         INSTRUCTIONS;
 

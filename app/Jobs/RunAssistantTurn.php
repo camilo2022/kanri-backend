@@ -7,6 +7,7 @@ use App\Events\AssistantReplyReady;
 use App\Models\User;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
+use App\Services\AssistantClarificationService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
 use App\Support\AuditOrigin;
@@ -36,7 +37,8 @@ class RunAssistantTurn implements ShouldQueue
         public bool $is_new,
         public ?string $model = null,
         public array $attachments = [],
-        public ?string $context = null
+        public ?string $context = null,
+        public bool $free = false
     ) {
         $this->onConnection(config('assistant_chat.queue_connection'));
         $this->onQueue(config('assistant_chat.queue'));
@@ -61,6 +63,7 @@ class RunAssistantTurn implements ShouldQueue
         app()->instance(AuditOrigin::CHAT, true);
         app(AssistantLinkService::class)->discard($user);
         app(AssistantTableService::class)->discard($user);
+        app(AssistantClarificationService::class)->discard($user);
 
         $attachments = app(AssistantAttachmentService::class);
 
@@ -75,7 +78,7 @@ class RunAssistantTurn implements ShouldQueue
             $with_files = $files !== [];
 
             // Con adjuntos (imágenes o archivos) siempre se usa el modelo fijo de config (Sonnet), aunque la persona haya elegido otro
-            $response = (new KanriAssistant($user, $with_files ? config('assistant_chat.image_model') : $this->model, $with_files))
+            $response = (new KanriAssistant($user, $with_files ? config('assistant_chat.image_model') : $this->model, $with_files, $this->conversation_id))
                 ->continue($this->conversation_id, $user)
                 ->prompt($this->prompt(), attachments: $files);
 
@@ -84,7 +87,7 @@ class RunAssistantTurn implements ShouldQueue
             $service->logResponse($user, $response, $with_files
                 ? ['adjuntos' => collect($this->attachments)->map(fn (array $item) => array_filter(['tipo' => $item['kind'], 'kb' => (int) round($item['size'] / 1024), 'paginas' => $item['pages'] ?? null, 'hojas' => $item['sheets'] ?? null, 'filas' => $item['rows'] ?? null]))->all()]
                 : []);
-            $service->countMessage($user);
+            $this->free || $service->countMessage($user);
             $attachments->link($this->conversation_id, $this->attachments);
 
             $text = trim((string) $response->text);
@@ -96,11 +99,13 @@ class RunAssistantTurn implements ShouldQueue
 
             $tables = app(AssistantTableService::class)->attach($user, $this->conversation_id);
             $links = app(AssistantLinkService::class)->attach($user, $this->conversation_id);
+            $clarification = app(AssistantClarificationService::class)->attach($user, $this->conversation_id);
 
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
                 'reply' => ['type' => 'text', 'text' => $text]
-                    + ($tables || $links ? ['message_id' => ($tables ?? $links)['message_id']] : [])
+                    + ($tables || $links || $clarification ? ['message_id' => ($tables ?? $links ?? $clarification)['message_id']] : [])
+                    + ($clarification ? ['clarification' => $clarification['clarification']] : [])
                     + ($tables ? ['tables' => $tables['tables']] : [])
                     + ($links ? ['links' => $links['links']] : []),
                 'usage' => $service->usage($user),
