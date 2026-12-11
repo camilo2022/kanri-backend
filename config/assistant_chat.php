@@ -52,8 +52,7 @@ return [
     'table_sample_rows' => 20,
     'table_minutes' => 20,
 
-    // Enlaces a documentos y fotos (herramienta get_link): minutos que vale la firma de un PDF y máximo por respuesta.
-    'link_minutes' => 30,
+    // Enlaces a documentos y fotos (herramienta get_link): máximo por respuesta.
     'link_max_per_answer' => 6,
 
     // Precios por millón de tokens (USD) para estimar el costo en el log `ai`.

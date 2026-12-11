@@ -17,7 +17,7 @@ use Laravel\Ai\Models\Conversation;
  * dirección: al abrir la conversación se genera una nueva, con la firma vigente y revisando el permiso otra vez.
  *
  * La búsqueda de la referencia y del lote es la misma de App\Mcp\Tools\Pdf\GetPdfLinkTool (duplicada a propósito para no tocar el
- * MCP): si una cambia, hay que cambiar la otra. Las rutas de los PDF son las que ya existen, pero con firma temporal.
+ * MCP): si una cambia, hay que cambiar la otra. Los PDF usan los mismos métodos de firma permanente que los códigos QR (technicalSheetPdfUrl, pdfUrl, processPdfUrl).
  */
 class AssistantLinkService
 {
@@ -44,9 +44,9 @@ class AssistantLinkService
     }
 
     /**
-     * Busca el documento o la foto y arma su enlace (los PDF con firma temporal).
+     * Busca el documento o la foto y arma su enlace (los PDF con la firma permanente de siempre).
      *
-     * @return array{type: string, kind: string, label: string, reference: string, lot: ?string, file_name: ?string, url: string, expires_at: ?string}
+     * @return array{type: string, kind: string, label: string, reference: string, lot: ?string, file_name: ?string, url: string}
      */
     public function resolve(User $user, string $type, string $reference, ?string $lot = null): array
     {
@@ -65,7 +65,6 @@ class AssistantLinkService
         }
 
         $document = self::DOCUMENTS[$type];
-        $expires_at = now()->addMinutes(config('assistant_chat.link_minutes'));
 
         if ($document['kind'] === 'photo') {
             $file = $type === 'photo_front' ? $technical_sheet->photo_d : $technical_sheet->photo_t;
@@ -74,7 +73,7 @@ class AssistantLinkService
                 throw McpFailure::notFound("La referencia {$code} no tiene ".mb_strtolower($document['label']).' en Kanri.');
             }
 
-            return $this->link($type, $document, $code, null, null, $file->path, null);
+            return $this->link($type, $document, $code, null, null, $file->path);
         }
 
         if ($type === 'process_sheet') {
@@ -82,9 +81,7 @@ class AssistantLinkService
                 throw McpFailure::notFound("La referencia {$code} no tiene ficha de procesos para descargar.");
             }
 
-            $file_name = $technical_sheet::processPdfName($product->code).'.pdf';
-
-            return $this->link($type, $document, $code, null, $file_name, URL::temporarySignedRoute('technical_sheets.process_pdf', $expires_at, ['uuid' => $technical_sheet->uuid, 'name' => $file_name]), $expires_at);
+            return $this->link($type, $document, $code, null, $technical_sheet::processPdfName($product->code).'.pdf', $technical_sheet::processPdfUrl($technical_sheet->uuid, $product->code));
         }
 
         $lots = $technical_sheet->production_orders()->orderBy('cut')->pluck('cut')->all();
@@ -105,13 +102,13 @@ class AssistantLinkService
 
         if ($type === 'technical_sheet') {
             $file_name = $production_order->technicalSheetPdfName().'.pdf';
-            $url = URL::temporarySignedRoute('technical_sheets.pdf', $expires_at, ['uuid' => $production_order->uuid, 'name' => $file_name]);
+            $url = $production_order->technicalSheetPdfUrl();
         } else {
             $file_name = $production_order->pdfName().'.pdf';
-            $url = URL::temporarySignedRoute('production_orders.technical_sheets.pdf', $expires_at, ['uuid' => $production_order->uuid, 'name' => $file_name]);
+            $url = $production_order->pdfUrl();
         }
 
-        return $this->link($type, $document, $code, $production_order->cut, $file_name, $url, $expires_at);
+        return $this->link($type, $document, $code, $production_order->cut, $file_name, $url);
     }
 
     /**
@@ -201,14 +198,13 @@ class AssistantLinkService
                     'lot' => $saved['lot'],
                     'file_name' => null,
                     'url' => null,
-                    'expires_at' => null,
                     'error' => $failure->payload['message'] ?? 'Ya no se puede abrir este documento.',
                 ];
             }
         }, $meta['links'] ?? []);
     }
 
-    private function link(string $type, array $document, string $code, ?string $lot, ?string $file_name, string $url, $expires_at): array
+    private function link(string $type, array $document, string $code, ?string $lot, ?string $file_name, string $url): array
     {
         return [
             'type' => $type,
@@ -219,7 +215,6 @@ class AssistantLinkService
             'lot' => $lot,
             'file_name' => $file_name,
             'url' => $url,
-            'expires_at' => $expires_at?->toIso8601String(),
         ];
     }
 

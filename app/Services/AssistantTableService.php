@@ -148,6 +148,19 @@ class AssistantTableService
     }
 
     /**
+     * Descarta las tablas anotadas de un turno anterior que no llegó a terminar (y borra sus filas), para que no se peguen a la
+     * respuesta de este.
+     */
+    public function discard(User $user): void
+    {
+        foreach ($this->registered($user) as $table) {
+            $this->forget($table['token']);
+        }
+
+        Cache::forget('ai_run_tables:'.$user->id);
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     public function registered(User $user): array
