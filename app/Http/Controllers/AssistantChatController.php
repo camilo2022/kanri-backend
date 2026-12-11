@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\RunAssistantTurn;
+use App\Http\Requests\Assistant\Chat\AssistantChatAttachmentRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatConversationAllRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatConversationFindRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatMessageStoreRequest;
@@ -35,7 +36,9 @@ use Laravel\Ai\Models\Conversation;
  *
  *     @OA\Property(property="conversation_id", type="string", nullable=true, maxLength=64, description="Conversación a la que pertenece el mensaje. Vacío para empezar una nueva; si se envía, debe ser una conversación de quien escribe.", example=null),
  *     @OA\Property(property="message", type="string", maxLength=2000, description="Lo que la persona le escribe a Blessi. Obligatorio salvo que se envíen imágenes (entonces el texto por defecto es «¿Qué es esto?»).", example="¿Qué tengo programado hoy en corte?"),
- *     @OA\Property(property="images", type="array", description="Hasta 3 imágenes (JPG, PNG, WebP o GIF, máximo 5 MB cada una). Si se envían, la petición va como `multipart/form-data` (`images[]`) y el mensaje se responde siempre con Sonnet. Las imágenes no se guardan: se borran al terminar el turno.", @OA\Items(type="string", format="binary")),
+ *     @OA\Property(property="context", type="string", nullable=true, maxLength=500, description="Datos de la pantalla que acompañan al mensaje (por ejemplo ids de proceso o fechas ISO de una tarjeta con opciones). Claude los recibe junto al mensaje, pero no se guardan en el historial ni se muestran: el mensaje queda solo con su texto.", example="proceso CORTE = id 918; fecha 2026-12-11"),
+ *     @OA\Property(property="images", type="array", description="Imágenes (JPG, PNG, WebP o GIF, máximo 5 MB cada una). Si se envían adjuntos, la petición va como `multipart/form-data` (`images[]` y `files[]`) y el mensaje se responde siempre con Sonnet. Los adjuntos no se guardan: se borran al terminar el turno.", @OA\Items(type="string", format="binary")),
+ *     @OA\Property(property="files", type="array", description="Archivos: PDF (máximo 10 MB cada uno y 20 páginas sumando todos los PDF del mensaje; los escaneados se permiten) o Excel/CSV (`.xlsx`, `.xls`, `.csv`, máximo 2 MB, 2.000 filas en total y 30 columnas; se leen todas las hojas con datos y se convierten a texto). Entre imágenes y archivos, máximo 3 adjuntos por mensaje.", @OA\Items(type="string", format="binary")),
  *     @OA\Property(property="model", type="string", nullable=true, enum={"claude-sonnet-5-5", "claude-haiku-5-5"}, description="Modelo con el que se responde este mensaje (Sonnet o Haiku). Vacío usa el modelo por defecto.", example="claude-haiku-5-5")
  * )
  *
@@ -72,6 +75,10 @@ use Laravel\Ai\Models\Conversation;
  *
  *     @OA\Property(property="title", type="string"),
  *     @OA\Property(property="columns", type="array", @OA\Items(type="string")),
+ *     @OA\Property(property="groups", type="array", description="Columnas con un título común: la tabla se dibuja con el encabezado en dos filas (el título del grupo arriba y las columnas debajo; las demás columnas ocupan las dos filas) y las columnas de un grupo se muestran juntas.", @OA\Items(type="object",
+ *         @OA\Property(property="title", type="string", example="Curva"),
+ *         @OA\Property(property="columns", type="array", @OA\Items(type="string"), example={"T06","T08","T10"})
+ *     )),
  *     @OA\Property(property="rows", type="array", @OA\Items(type="array", @OA\Items(type="object"))),
  *     @OA\Property(property="total", type="integer", description="Filas de esta carga."),
  *     @OA\Property(property="truncated", type="boolean"),
@@ -132,6 +139,12 @@ use Laravel\Ai\Models\Conversation;
  *     @OA\Property(property="id", type="string"),
  *     @OA\Property(property="role", type="string", enum={"user","assistant"}),
  *     @OA\Property(property="text", type="string"),
+ *     @OA\Property(property="attachments", type="array", description="Adjuntos que la persona envió con el mensaje. Se pueden ver (`GET /assistant/chat/messages/{message_id}/attachments/{index}`) mientras `available` sea verdadero, hasta `available_until`.", @OA\Items(type="object",
+ *         @OA\Property(property="kind", type="string", enum={"image","pdf","excel"}),
+ *         @OA\Property(property="name", type="string", example="lista.xlsx"),
+ *         @OA\Property(property="available", type="boolean"),
+ *         @OA\Property(property="available_until", type="string", format="date", nullable=true, example="2026-12-18")
+ *     )),
  *     @OA\Property(property="tables", type="array", @OA\Items(ref="#/components/schemas/AssistantChatTableSummary")),
  *     @OA\Property(property="links", type="array", description="Documentos y fotos que Blessi mostró, con la dirección generada al abrir la conversación.", @OA\Items(ref="#/components/schemas/AssistantChatLink")),
  *     @OA\Property(property="created_at", type="string", format="date-time")
@@ -239,7 +252,30 @@ use Laravel\Ai\Models\Conversation;
  *     @OA\Property(property="icon", type="string", example="calendar"),
  *     @OA\Property(property="title", type="string", example="Programación del día"),
  *     @OA\Property(property="description", type="string", example="Mira qué lotes hay programados hoy."),
- *     @OA\Property(property="question", type="string", example="¿Qué hay programado hoy en corte?")
+ *     @OA\Property(property="question", type="string", example="¿Qué hay programado hoy en corte?", description="Pregunta lista para enviar (se usa cuando la tarjeta no trae `flow`)."),
+ *     @OA\Property(property="flow", type="object", nullable=true, description="Opciones que la pantalla muestra antes de enviar, sin pasar por Claude. `template` lleva `{clave}` donde va el `text` de la opción elegida en cada paso (`steps[].key`). Tipos de paso: `choice` (opciones; `depends_on` filtra las opciones por `process` del paso indicado), `date` (opciones con `text`, `from` y `to`; la opción `custom` abre un calendario y su texto se arma con `custom_text`) y `text` (cuadro de texto validado con `pattern`; `error` es el mensaje).",
+ *         @OA\Property(property="template", type="string", example="¿Qué hay programado en {proceso} para {fecha}, agrupado por {agrupar}?"),
+ *         @OA\Property(property="steps", type="array", @OA\Items(type="object",
+ *             @OA\Property(property="key", type="string", example="proceso"),
+ *             @OA\Property(property="type", type="string", enum={"choice","date","text"}),
+ *             @OA\Property(property="label", type="string", example="Proceso"),
+ *             @OA\Property(property="default", type="string", nullable=true, example="hoy"),
+ *             @OA\Property(property="depends_on", type="string", nullable=true),
+ *             @OA\Property(property="options", type="array", @OA\Items(type="object",
+ *                 @OA\Property(property="value", type="string", example="918"),
+ *                 @OA\Property(property="label", type="string", example="CORTE"),
+ *                 @OA\Property(property="text", type="string", example="CORTE (proceso 918)"),
+ *                 @OA\Property(property="process", type="string", nullable=true),
+ *                 @OA\Property(property="from", type="string", format="date", nullable=true),
+ *                 @OA\Property(property="to", type="string", format="date", nullable=true),
+ *                 @OA\Property(property="custom", type="boolean", nullable=true)
+ *             )),
+ *             @OA\Property(property="custom_text", type="string", nullable=true, example="el {fecha_larga} ({fecha_iso})"),
+ *             @OA\Property(property="placeholder", type="string", nullable=true),
+ *             @OA\Property(property="pattern", type="string", nullable=true),
+ *             @OA\Property(property="error", type="string", nullable=true)
+ *         ))
+ *     )
  * )
  *
  * @OA\Schema(
@@ -305,15 +341,15 @@ class AssistantChatController extends Controller
         $text = trim((string) $request->input('message')) ?: '¿Qué es esto?';
 
         try {
-            $images = app(AssistantAttachmentService::class)->store($request->file('images', []));
-
             if ($is_new) {
                 $conversation_id = $service->startConversation($user, $text);
             }
 
+            $images = app(AssistantAttachmentService::class)->store($user->id, $conversation_id, $request->file('images', []), $request->file('files', []));
+
             $service->putRun($run_id, ['user_id' => $user->id, 'conversation_id' => $conversation_id, 'status' => 'queued']);
 
-            RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $text, $is_new, $request->input('model'), $images);
+            RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $text, $is_new, $request->input('model'), $images, $request->input('context'));
 
             return response()->json([
                 'data' => ['conversation_id' => $conversation_id, 'run_id' => $run_id, 'channel' => 'App.Models.User.'.$user->id],
@@ -405,6 +441,53 @@ class AssistantChatController extends Controller
             );
         } catch (McpFailure $e) {
             return $this->errorResponse(['message' => $e->getMessage()], ($e->payload['type'] ?? null) === 'permission' ? 403 : 422);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/assistant/chat/messages/{message_id}/attachments/{index}",
+     *     tags={"Assistant › Chat"},
+     *     summary="Ver un adjunto enviado a Blessi",
+     *     description="Devuelve el archivo (imagen, PDF o Excel/CSV) que la persona adjuntó en uno de sus mensajes. Los adjuntos se guardan en una carpeta privada durante `ASSISTANT_CHAT_ATTACHMENT_DAYS` días (7 por defecto) y después se borran: pasado ese tiempo responde 404. Solo el dueño de la conversación puede verlo.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="message_id", in="path", required=true, description="Id del mensaje de la persona.", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="index", in="path", required=true, description="Posición del adjunto dentro del mensaje (desde 0).", @OA\Schema(type="integer", minimum=0, maximum=2)),
+     *
+     *     @OA\Response(response=200, description="Archivo del adjunto", @OA\MediaType(mediaType="application/octet-stream", @OA\Schema(type="string", format="binary"))),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=404, description="El adjunto ya no está disponible o no existe"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function attachment(AssistantChatAttachmentRequest $request, $message_id, $index)
+    {
+        try {
+            $user = $request->user();
+            $conversation = Conversation::query()
+                ->where('participant_type', Conversation::participantType($user))
+                ->where('participant_id', Conversation::participantKey($user))
+                ->whereHas('messages', fn ($query) => $query->whereKey($message_id))
+                ->first();
+            $message = $conversation?->messages()->where('role', 'user')->find($message_id);
+            $stored = collect($message?->attachments)->values()->get($request->integer('index'));
+            $path = $stored ? app(AssistantAttachmentService::class)->resolve($user->id, $conversation->id, $stored['path'] ?? null) : null;
+
+            if (! $path) {
+                return $this->errorResponse(['message' => 'El adjunto ya no está disponible.'], 404);
+            }
+
+            return response()->file($path, ['Cache-Control' => 'private, no-store']);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [

@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Services\AssistantAttachmentService;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+
+class CleanAssistantAttachments extends Command
+{
+    protected $signature = 'assistant:clean-attachments';
+
+    protected $description = 'Borra los adjuntos guardados del chat de Blessi que ya cumplieron sus días de vida';
+
+    public function handle(AssistantAttachmentService $attachments): int
+    {
+        $result = $attachments->purgeExpired();
+
+        Log::channel('ai')->info('adjuntos guardados', [
+            'mb_guardados' => $result['stored_mb'],
+            'mb_borrados' => $result['deleted_mb'],
+        ]);
+        $this->info("MB borrados: {$result['deleted_mb']} · MB guardados: {$result['stored_mb']}");
+
+        return self::SUCCESS;
+    }
+}

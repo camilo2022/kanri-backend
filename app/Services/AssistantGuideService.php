@@ -108,11 +108,147 @@ class AssistantGuideService
                     'title' => $definition['titulo'],
                     'description' => $definition['descripcion'],
                     'question' => $question,
+                    'flow' => $this->flowFor($definition, $processes),
                 ];
             }
         }
 
         return array_slice(array_merge($suggestions, config('assistant_chat.suggestions_always')), 0, $max);
+    }
+
+    /**
+     * Opciones que la pantalla muestra al hacer clic en la tarjeta, sin pasar por Claude: los pasos que declara la guía
+     * (`pasos`) con sus opciones reales (procesos y puestos de la persona, fechas, agrupaciones) y la plantilla de la
+     * pregunta. Null si la tarjeta no declara pasos o la persona no tiene los procesos que necesita.
+     *
+     * @return array{template: string, steps: array<int, array<string, mixed>>}|null
+     */
+    private function flowFor(array $definition, Collection $processes): ?array
+    {
+        $keys = array_values(array_filter(array_map('trim', explode(',', $definition['pasos'] ?? ''))));
+
+        if (! $keys || empty($definition['plantilla'])) {
+            return null;
+        }
+
+        if (array_intersect($keys, ['proceso', 'puesto']) && $processes->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'intro' => $definition['intro'] ?? null,
+            'template' => $definition['plantilla'],
+            'variants' => empty($definition['plantilla_puesto']) ? [] : [
+                ['if' => ['key' => 'subproceso', 'not' => 'todo'], 'template' => $definition['plantilla_puesto']],
+            ],
+            'steps' => array_map(fn (string $key) => $this->step($key, $processes), $keys),
+        ];
+    }
+
+    private function step(string $key, Collection $processes): array
+    {
+        return match ($key) {
+            'proceso' => [
+                'key' => 'proceso',
+                'type' => 'choice',
+                'chip' => 'Proceso',
+                'label' => 'Proceso',
+                'question' => '¿De qué proceso?',
+                'required' => true,
+                'options' => $processes->map(fn (Process $process) => [
+                    'value' => (string) $process->id,
+                    'label' => $process->name,
+                    'text' => $process->name,
+                    'context' => "proceso {$process->name} = id {$process->id}",
+                ])->values()->all(),
+            ],
+            'subproceso' => [
+                'key' => 'subproceso',
+                'type' => 'choice',
+                'chip' => 'Subproceso',
+                'label' => 'Subproceso',
+                'question' => '¿De qué subproceso de {proceso}?',
+                'depends_on' => 'proceso',
+                'default' => 'todo',
+                'options' => array_merge(
+                    [['value' => 'todo', 'label' => 'Todo el proceso', 'text' => 'todo el proceso', 'process' => '*', 'recommended' => true]],
+                    $processes->flatMap(fn (Process $process) => $process->subprocesses->map(function ($subprocess) use ($process) {
+                        $name = mb_strtolower($subprocess->name);
+                        $text = str_contains($name, mb_strtolower($process->name)) ? $subprocess->name : "{$subprocess->name} de {$process->name}";
+
+                        return [
+                            'value' => (string) $subprocess->id,
+                            'label' => $subprocess->name,
+                            'process' => (string) $process->id,
+                            'text' => $text,
+                            'context' => "puesto {$text} = id {$subprocess->id}",
+                        ];
+                    }))->values()->all()
+                ),
+            ],
+            'fecha' => [
+                'key' => 'fecha',
+                'type' => 'date',
+                'chip' => 'Fecha',
+                'label' => 'Fecha',
+                'question' => '¿De qué día?',
+                'default' => 'hoy',
+                'options' => $this->dateOptions(),
+                'custom_text' => 'el {fecha_larga}',
+                'custom_context' => 'fecha {fecha_iso}',
+            ],
+            'agrupar' => [
+                'key' => 'agrupar',
+                'type' => 'choice',
+                'chip' => 'Agrupar por',
+                'label' => 'Agrupar por',
+                'question' => '¿Cómo lo agrupo?',
+                'default' => 'lote',
+                'visible_if' => ['key' => 'subproceso', 'value' => 'todo'],
+                'options' => [
+                    ['value' => 'lote', 'label' => 'Lote', 'text' => 'lote', 'recommended' => true],
+                    ['value' => 'referencia', 'label' => 'Referencia', 'text' => 'referencia (sumando sus lotes)', 'description' => 'Suma los lotes de cada referencia'],
+                    ['value' => 'marca', 'label' => 'Marca', 'text' => 'marca'],
+                ],
+            ],
+            'lote' => [
+                'key' => 'lote',
+                'type' => 'text',
+                'chip' => 'Lote',
+                'label' => 'Código del lote',
+                'question' => '¿Qué lote quieres consultar?',
+                'placeholder' => 'Ej. BL172051-A',
+                'pattern' => '^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$',
+                'error' => 'Escribe el código como BL172051-A (referencia, guion y corte). Si no sabes el corte, escribe solo la referencia.',
+            ],
+        };
+    }
+
+    /**
+     * Hoy, Mañana, Ayer y Esta semana (lunes a domingo) con la fecha de Bogotá, en palabras y en formato AAAA-MM-DD; «Elegir
+     * fecha» (custom) la arma cada pantalla con el formato de `custom_text`.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function dateOptions(): array
+    {
+        $today = now(config('assistant_chat.timezone'))->locale('es');
+        $long = fn ($date) => $date->translatedFormat('j \\d\\e F \\d\\e Y');
+        $day = fn (string $word, $date) => "{$word}, {$long($date)}";
+        $start = $today->copy()->startOfWeek();
+        $end = $today->copy()->endOfWeek();
+        $same_month = $start->format('Y-m') === $end->format('Y-m');
+        $week_words = $same_month
+            ? "del {$start->format('j')} al {$long($end)}"
+            : "del {$start->translatedFormat('j \\d\\e F')} al {$long($end)}";
+
+        return [
+            ['value' => 'hoy', 'label' => 'Hoy', 'recommended' => true, 'text' => $day('hoy', $today), 'context' => "fecha {$today->format('Y-m-d')}", 'from' => $today->format('Y-m-d'), 'to' => $today->format('Y-m-d')],
+            ['value' => 'ayer', 'label' => 'Ayer', 'text' => $day('ayer', $today->copy()->subDay()), 'context' => "fecha {$today->copy()->subDay()->format('Y-m-d')}", 'from' => $today->copy()->subDay()->format('Y-m-d'), 'to' => $today->copy()->subDay()->format('Y-m-d')],
+            ['value' => 'manana', 'label' => 'Mañana', 'text' => $day('mañana', $today->copy()->addDay()), 'context' => "fecha {$today->copy()->addDay()->format('Y-m-d')}", 'from' => $today->copy()->addDay()->format('Y-m-d'), 'to' => $today->copy()->addDay()->format('Y-m-d')],
+            ['value' => 'semana', 'label' => 'Esta semana', 'text' => "esta semana, {$week_words}", 'context' => "desde {$start->format('Y-m-d')} hasta {$end->format('Y-m-d')}", 'from' => $start->format('Y-m-d'), 'to' => $end->format('Y-m-d')],
+            ['value' => 'custom', 'label' => 'Elegir fecha', 'custom' => true],
+        ];
     }
 
     private function fillSuggestion(array $definition, Collection $processes): ?string

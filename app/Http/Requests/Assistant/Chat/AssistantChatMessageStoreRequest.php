@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests\Assistant\Chat;
 
+use App\Models\File;
+use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
+use App\Services\AssistantSpreadsheetService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -33,10 +36,13 @@ class AssistantChatMessageStoreRequest extends FormRequest
     {
         return [
             'conversation_id' => ['nullable', 'string', 'max:64'],
-            'message' => ['required_without:images', 'nullable', 'string', 'max:2000'],
+            'message' => ['required_without_all:images,files', 'nullable', 'string', 'max:2000'],
+            'context' => ['nullable', 'string', 'max:500'],
             'model' => ['nullable', 'string', 'in:'.implode(',', array_keys(config('assistant_chat.models')))],
-            'images' => ['nullable', 'array', 'max:'.config('assistant_chat.image_max_count')],
-            'images.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.config('assistant_chat.image_max_kb')],
+            'images' => ['nullable', 'array', 'max:'.config('assistant_chat.attachment_max_count')],
+            'images.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.config('assistant_chat.image_max_kb'), 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
+            'files' => ['nullable', 'array', 'max:'.config('assistant_chat.attachment_max_count')],
+            'files.*' => ['file', 'mimes:pdf,xlsx,xls,csv,txt', 'max:'.config('assistant_chat.pdf_max_kb')],
         ];
     }
 
@@ -44,6 +50,7 @@ class AssistantChatMessageStoreRequest extends FormRequest
     {
         $validator->after(function (Validator $validator) {
             $conversation_id = $this->input('conversation_id');
+            $this->validateAttachments($validator);
 
             if ($conversation_id && ! $validator->errors()->has('conversation_id') && ! (new AssistantChatService())->ownsConversation($this->user(), $conversation_id)) {
                 $validator->errors()->add('conversation_id', 'La conversación no existe.');
@@ -51,14 +58,69 @@ class AssistantChatMessageStoreRequest extends FormRequest
         });
     }
 
+    /**
+     * Máximo de adjuntos por mensaje (imágenes y archivos juntos) y de páginas sumando todos los PDF del mensaje.
+     */
+    private function validateAttachments(Validator $validator): void
+    {
+        if ($validator->errors()->has('images') || $validator->errors()->has('files')) {
+            return;
+        }
+
+        $max = config('assistant_chat.attachment_max_count');
+
+        if (count($this->file('images', [])) + count($this->file('files', [])) > $max) {
+            $validator->errors()->add('files', "Máximo {$max} adjuntos por mensaje (imágenes y archivos juntos).");
+
+            return;
+        }
+
+        $pages = 0;
+
+        foreach ($this->file('files', []) as $file) {
+            $extension = strtolower($file->getClientOriginalExtension());
+
+            if ($extension === 'pdf') {
+                $pages += app(AssistantAttachmentService::class)->pages($file->getRealPath()) ?? 0;
+
+                continue;
+            }
+
+            if (! in_array($extension, ['xlsx', 'xls', 'csv'], true)) {
+                $validator->errors()->add('files', "«{$file->getClientOriginalName()}» no es un archivo permitido (PDF, Excel o CSV).");
+
+                continue;
+            }
+
+            if ($file->getSize() > config('assistant_chat.excel_max_kb') * 1024) {
+                $validator->errors()->add('files', "«{$file->getClientOriginalName()}» pesa más de ".(config('assistant_chat.excel_max_kb') / 1024).' MB.');
+
+                continue;
+            }
+
+            try {
+                app(AssistantSpreadsheetService::class)->convert($file->getRealPath(), $file->getClientOriginalName());
+            } catch (\InvalidArgumentException $e) {
+                $validator->errors()->add('files', $e->getMessage());
+            }
+        }
+
+        if ($pages > config('assistant_chat.pdf_max_pages')) {
+            $validator->errors()->add('files', "Los PDF suman {$pages} páginas y el máximo es ".config('assistant_chat.pdf_max_pages').' por mensaje.');
+        }
+    }
+
     public function attributes(): array
     {
         return [
             'conversation_id' => 'Conversación',
             'message' => 'Mensaje',
+            'context' => 'Datos de la pantalla',
             'model' => 'Modelo',
             'images' => 'Imágenes',
             'images.*' => 'Imagen',
+            'files' => 'Archivos',
+            'files.*' => 'Archivo',
         ];
     }
 }

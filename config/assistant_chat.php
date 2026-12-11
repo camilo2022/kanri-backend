@@ -32,15 +32,16 @@ return [
     'max_tokens' => 8000,
 
     // Segundos máximos que se espera a la API de Claude en cada llamada del turno.
-    'timeout_seconds' => 60,
+    'timeout_seconds' => 90,
 
     // Cola de los turnos de Blessi (worker propio, separado de `notification`), tiempo máximo del job (menor que el
     // retry_after de la cola) y vida del bloqueo de una respuesta a la vez por persona (un poco más que el job).
     'queue' => 'assistant',
-    'job_timeout_seconds' => 75,
-    'lock_seconds' => 100,
+    'queue_connection' => 'database-assistant',
+    'job_timeout_seconds' => 110,
+    'lock_seconds' => 140,
 
-    'messages_per_day' => (int) env('ASSISTANT_CHAT_MESSAGES_PER_DAY', 50),
+    'messages_per_day' => (int) env('ASSISTANT_CHAT_MESSAGES_PER_DAY', 100),
     'timezone' => 'America/Bogota',
     'max_rows' => 50,
     'run_ttl_minutes' => 10,
@@ -55,11 +56,21 @@ return [
     // Enlaces a documentos y fotos (herramienta get_link): máximo por respuesta.
     'link_max_per_answer' => 6,
 
-    // Imágenes que la persona adjunta: máximo por mensaje, tamaño en KB, modelo fijo cuando el mensaje lleva imagen (debe estar en
-    // `prices`) y minutos después de los cuales la limpieza programada borra los archivos temporales que quedaron de más.
-    'image_max_count' => 3,
+    // Adjuntos que la persona envía: máximo por mensaje (imágenes y archivos juntos), tamaño de cada imagen y de cada PDF en KB,
+    // páginas máximas sumando los PDF de un mensaje, modelo fijo cuando el mensaje lleva adjuntos (debe estar en `prices`) y
+    // minutos después de los cuales la limpieza programada borra los archivos temporales que quedaron de más.
+    'attachment_max_count' => 3,
     'image_max_kb' => 5120,
+    'pdf_max_kb' => 10240,
+    'pdf_max_pages' => 20,
+    'excel_max_kb' => 2048,
+    'excel_max_rows' => 2000,
+    'excel_max_columns' => 30,
     'image_model' => env('ASSISTANT_CHAT_IMAGE_MODEL', 'claude-sonnet-5-5'),
+    // Días que se guardan los adjuntos para poder verlos en pantalla: la tarea diaria borra las carpetas de fecha vencidas.
+    'attachment_days' => (int) env('ASSISTANT_CHAT_ATTACHMENT_DAYS', 7),
+
+    // Minutos que viven las tablas en caché (ds_chat_*) y los restos huérfanos antes de que la limpieza por hora los borre.
     'temp_clean_minutes' => 60,
 
     // Precios por millón de tokens (USD) para estimar el costo en el log `ai`.

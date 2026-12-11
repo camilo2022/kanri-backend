@@ -142,6 +142,7 @@ Route::prefix('/assistant')->group(function () {
             Route::get('/usage/me', 'usage')->middleware(['auth:sanctum']);
             Route::get('/runs/{run_id}', 'run')->middleware(['auth:sanctum']);
             Route::get('/messages/{message_id}/tables/{index}', 'table')->middleware(['auth:sanctum']);
+            Route::get('/messages/{message_id}/attachments/{index}', 'attachment')->middleware(['auth:sanctum']);
         });
     });
     Route::prefix('/key')->group(function () {
