@@ -43,6 +43,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Conexión propia del asistente (misma tabla jobs, cola assistant): su retry_after es mayor que el job del chat (110 s) y no
+        // afecta a la conexión database de las notificaciones
+        'database-assistant' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => 'assistant',
+            'retry_after' => (int) env('DB_QUEUE_ASSISTANT_RETRY_AFTER', 150),
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

@@ -13,6 +13,7 @@ use App\Support\AuditOrigin;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
 use Laravel\Ai\Models\Conversation;
 use Throwable;
@@ -23,7 +24,7 @@ class RunAssistantTurn implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 75;
+    public int $timeout = 110;
 
     public bool $failOnTimeout = true;
 
@@ -34,8 +35,10 @@ class RunAssistantTurn implements ShouldQueue
         public string $message,
         public bool $is_new,
         public ?string $model = null,
-        public array $images = []
+        public array $attachments = [],
+        public ?string $context = null
     ) {
+        $this->onConnection(config('assistant_chat.queue_connection'));
         $this->onQueue(config('assistant_chat.queue'));
         $this->timeout = config('assistant_chat.job_timeout_seconds');
     }
@@ -46,12 +49,12 @@ class RunAssistantTurn implements ShouldQueue
         $user = User::find($this->user_id);
 
         if (! $user) {
-            app(AssistantAttachmentService::class)->delete($this->images);
+            app(AssistantAttachmentService::class)->delete($this->attachments);
 
             return;
         }
 
-        $run =$service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
+        $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
 
         $service->putRun($this->run_id, array_merge($run, ['status' => 'running']));
 
@@ -59,19 +62,30 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantLinkService::class)->discard($user);
         app(AssistantTableService::class)->discard($user);
 
+        $attachments = app(AssistantAttachmentService::class);
+
         try {
-            $attachments = collect($this->images)->map(fn (array $image) => Image::fromPath($image['path'])->as($image['name']))->all();
-            $with_images = $attachments !== [];
+            $files = collect($this->attachments)
+                ->map(fn (array $item) => match (true) {
+                    $item['kind'] === 'image' => Image::fromPath($item['path'])->as($item['name']),
+                    $item['kind'] === 'excel' => Document::fromPath($attachments->excelTextFile($item))->as($item['name'].'.txt'),
+                    default => Document::fromPath($item['path'])->as($item['name']),
+                })
+                ->all();
+            $with_files = $files !== [];
 
-            // Con imágenes siempre se usa el modelo fijo de config (Sonnet), aunque la persona haya elegido otro
-            $response = (new KanriAssistant($user, $with_images ? config('assistant_chat.image_model') : $this->model, $with_images))
+            // Con adjuntos (imágenes o archivos) siempre se usa el modelo fijo de config (Sonnet), aunque la persona haya elegido otro
+            $response = (new KanriAssistant($user, $with_files ? config('assistant_chat.image_model') : $this->model, $with_files))
                 ->continue($this->conversation_id, $user)
-                ->prompt($this->message, attachments: $attachments);
+                ->prompt($this->prompt(), attachments: $files);
 
-            $service->logResponse($user, $response, $with_images
-                ? ['adjuntos' => collect($this->images)->map(fn (array $image) => ['tipo' => 'imagen', 'kb' => (int) round($image['size'] / 1024)])->all()]
+            $service->cleanUserMessage($this->conversation_id, $this->message);
+
+            $service->logResponse($user, $response, $with_files
+                ? ['adjuntos' => collect($this->attachments)->map(fn (array $item) => array_filter(['tipo' => $item['kind'], 'kb' => (int) round($item['size'] / 1024), 'paginas' => $item['pages'] ?? null, 'hojas' => $item['sheets'] ?? null, 'filas' => $item['rows'] ?? null]))->all()]
                 : []);
             $service->countMessage($user);
+            $attachments->link($this->conversation_id, $this->attachments);
 
             $text = trim((string) $response->text);
 
@@ -95,16 +109,25 @@ class RunAssistantTurn implements ShouldQueue
             $this->markFailed($e, $service, $user);
         } finally {
             app()->forgetInstance(AuditOrigin::CHAT);
-            app(AssistantAttachmentService::class)->delete($this->images);
         }
 
         $this->finish($user, $service);
     }
 
+    /**
+     * Mensaje de la persona más, si la pantalla los mandó, los datos internos (ids, fechas ISO) que ayudan a consultar sin
+     * errores. Claude no debe nombrarlos: quien pregunta nunca ve ids.
+     */
+    private function prompt(): string
+    {
+        return $this->context
+            ? $this->message."\n\n[Datos de la pantalla para consultar con precisión; no los menciones ni los repitas: {$this->context}]"
+            : $this->message;
+    }
+
     public function failed(?Throwable $exception): void
     {
         $service = new AssistantChatService();
-        app(AssistantAttachmentService::class)->delete($this->images);
 
         if ($user = User::find($this->user_id)) {
             if ($exception && ! in_array($service->findRun($this->run_id)['status'] ?? null, ['done', 'failed'], true)) {

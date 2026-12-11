@@ -112,6 +112,24 @@ class AssistantChatService
         );
     }
 
+    /**
+     * Deja el mensaje de la persona con su texto limpio: lo que se guardó incluye los datos internos de la pantalla (ver
+     * RunAssistantTurn::prompt) y no deben verse ni reenviarse en el historial.
+     */
+    public function cleanUserMessage(string $conversation_id, string $message): void
+    {
+        $record = Conversation::query()->find($conversation_id)?->messages()
+            ->where('role', 'user')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($record && $record->content !== $message) {
+            $record->content = $message;
+            $record->save();
+        }
+    }
+
     public function ownsConversation(User $user, string $conversation_id): bool
     {
         return resolve(ConversationStore::class)->conversationBelongsTo(

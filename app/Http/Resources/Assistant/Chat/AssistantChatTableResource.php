@@ -11,6 +11,7 @@ class AssistantChatTableResource extends JsonResource
         return [
             'title' => $this->resource['title'],
             'columns' => $this->resource['columns'],
+            'groups' => $this->resource['groups'],
             'rows' => $this->resource['rows'],
             'total' => $this->resource['total'],
             'truncated' => $this->resource['truncated'],

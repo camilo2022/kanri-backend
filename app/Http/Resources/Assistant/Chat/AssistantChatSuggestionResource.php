@@ -14,6 +14,7 @@ class AssistantChatSuggestionResource extends JsonResource
                 'title' => $suggestion['title'],
                 'description' => $suggestion['description'],
                 'question' => $suggestion['question'],
+                'flow' => $suggestion['flow'] ?? null,
             ])->values(),
         ];
     }

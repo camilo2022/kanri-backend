@@ -202,6 +202,7 @@ class AssistantTableService
                 'title' => $table['title'],
                 'sql' => $table['sql'],
                 'include_deleted' => $table['include_deleted'],
+                'groups' => $table['groups'] ?? [],
                 'total' => $table['row_count'],
                 'truncated' => $table['truncated'],
                 'answered_at' => $answered_at,
@@ -216,6 +217,37 @@ class AssistantTableService
         $message->save();
 
         return ['message_id' => $message->id, 'tables' => $this->summary($saved)];
+    }
+
+    /**
+     * Grupos de columnas con título común que pidió Claude, dejando solo los válidos: columnas que existen en el resultado,
+     * dos o más por grupo y sin repetir una columna en dos grupos.
+     *
+     * @param  array<int, mixed>  $groups
+     * @param  array<int, string>  $columns
+     * @return array<int, array{title: string, columns: array<int, string>}>
+     */
+    public function groupsFor(array $groups, array $columns): array
+    {
+        $used = [];
+        $valid = [];
+
+        foreach ($groups as $group) {
+            $title = trim((string) ($group['title'] ?? ''));
+            $names = array_values(array_unique(array_filter(
+                (array) ($group['columns'] ?? []),
+                fn ($name) => is_string($name) && in_array($name, $columns, true) && ! in_array($name, $used, true)
+            )));
+
+            if ($title === '' || count($names) < 2) {
+                continue;
+            }
+
+            $used = array_merge($used, $names);
+            $valid[] = ['title' => mb_substr($title, 0, 60), 'columns' => $names];
+        }
+
+        return $valid;
     }
 
     /**
@@ -278,6 +310,7 @@ class AssistantTableService
         return [
             'title' => $saved['title'],
             'columns' => $data['columns'],
+            'groups' => $saved['groups'] ?? [],
             'rows' => $data['rows'],
             'total' => $data['row_count'],
             'truncated' => $data['truncated'],
