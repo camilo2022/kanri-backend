@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Ai\Agents\KanriAssistant;
 use App\Events\AssistantReplyReady;
 use App\Models\User;
+use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
@@ -12,6 +13,7 @@ use App\Support\AuditOrigin;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
+use Laravel\Ai\Files\Image;
 use Laravel\Ai\Models\Conversation;
 use Throwable;
 
@@ -31,7 +33,8 @@ class RunAssistantTurn implements ShouldQueue
         public string $conversation_id,
         public string $message,
         public bool $is_new,
-        public ?string $model = null
+        public ?string $model = null,
+        public array $images = []
     ) {
         $this->onQueue(config('assistant_chat.queue'));
         $this->timeout = config('assistant_chat.job_timeout_seconds');
@@ -40,8 +43,15 @@ class RunAssistantTurn implements ShouldQueue
     public function handle(): void
     {
         $service = new AssistantChatService();
-        $user = User::findOrFail($this->user_id);
-        $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
+        $user = User::find($this->user_id);
+
+        if (! $user) {
+            app(AssistantAttachmentService::class)->delete($this->images);
+
+            return;
+        }
+
+        $run =$service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
 
         $service->putRun($this->run_id, array_merge($run, ['status' => 'running']));
 
@@ -50,11 +60,17 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantTableService::class)->discard($user);
 
         try {
-            $response = (new KanriAssistant($user, $this->model))
-                ->continue($this->conversation_id, $user)
-                ->prompt($this->message);
+            $attachments = collect($this->images)->map(fn (array $image) => Image::fromPath($image['path'])->as($image['name']))->all();
+            $with_images = $attachments !== [];
 
-            $service->logResponse($user, $response);
+            // Con imágenes siempre se usa el modelo fijo de config (Sonnet), aunque la persona haya elegido otro
+            $response = (new KanriAssistant($user, $with_images ? config('assistant_chat.image_model') : $this->model, $with_images))
+                ->continue($this->conversation_id, $user)
+                ->prompt($this->message, attachments: $attachments);
+
+            $service->logResponse($user, $response, $with_images
+                ? ['adjuntos' => collect($this->images)->map(fn (array $image) => ['tipo' => 'imagen', 'kb' => (int) round($image['size'] / 1024)])->all()]
+                : []);
             $service->countMessage($user);
 
             $text = trim((string) $response->text);
@@ -79,6 +95,7 @@ class RunAssistantTurn implements ShouldQueue
             $this->markFailed($e, $service, $user);
         } finally {
             app()->forgetInstance(AuditOrigin::CHAT);
+            app(AssistantAttachmentService::class)->delete($this->images);
         }
 
         $this->finish($user, $service);
@@ -87,6 +104,7 @@ class RunAssistantTurn implements ShouldQueue
     public function failed(?Throwable $exception): void
     {
         $service = new AssistantChatService();
+        app(AssistantAttachmentService::class)->delete($this->images);
 
         if ($user = User::find($this->user_id)) {
             if ($exception && ! in_array($service->findRun($this->run_id)['status'] ?? null, ['done', 'failed'], true)) {

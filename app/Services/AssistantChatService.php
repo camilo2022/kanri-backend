@@ -121,7 +121,7 @@ class AssistantChatService
         );
     }
 
-    public function logResponse(User $user, AgentResponse $response): void
+    public function logResponse(User $user, AgentResponse $response, array $extra = []): void
     {
         $usage = $response->usage;
         $model = $response->meta->model ?? config('assistant_chat.model');
@@ -135,7 +135,7 @@ class AssistantChatService
             'cache_read_tokens' => $usage->cacheReadInputTokens ?? 0,
             'cache_write_tokens' => $usage->cacheWriteInputTokens ?? 0,
             'cost_usd' => $this->estimateCost($model, $usage),
-        ]);
+        ] + $extra);
     }
 
     public function logTool(User $user, string $tool, array $parameters, ?int $rows, string $type, int $milliseconds, array $extra = []): void

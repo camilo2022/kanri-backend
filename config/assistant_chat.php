@@ -55,6 +55,13 @@ return [
     // Enlaces a documentos y fotos (herramienta get_link): máximo por respuesta.
     'link_max_per_answer' => 6,
 
+    // Imágenes que la persona adjunta: máximo por mensaje, tamaño en KB, modelo fijo cuando el mensaje lleva imagen (debe estar en
+    // `prices`) y minutos después de los cuales la limpieza programada borra los archivos temporales que quedaron de más.
+    'image_max_count' => 3,
+    'image_max_kb' => 5120,
+    'image_model' => env('ASSISTANT_CHAT_IMAGE_MODEL', 'claude-sonnet-5-5'),
+    'temp_clean_minutes' => 60,
+
     // Precios por millón de tokens (USD) para estimar el costo en el log `ai`.
     'prices' => [
         'claude-sonnet-5-5' => ['in' => 2.00, 'out' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50],
