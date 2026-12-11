@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Exceptions\InsufficientCreditsException;
+use Laravel\Ai\Exceptions\ProviderConnectionException;
+use Laravel\Ai\Exceptions\ProviderOverloadedException;
+use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Models\Conversation;
+use Laravel\Ai\Responses\AgentResponse;
+
+class AssistantChatService
+{
+    public function putRun(string $run_id, array $data): void
+    {
+        Cache::put('ai_run:'.$run_id, $data, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
+    }
+
+    public function findRun(string $run_id): ?array
+    {
+        return Cache::get('ai_run:'.$run_id);
+    }
+
+    /**
+     * Una respuesta a la vez por persona: el bloqueo vence solo, así nadie queda bloqueado si el worker se cae.
+     */
+    public function acquireRun(User $user, string $run_id): bool
+    {
+        return Cache::add('ai_run_lock:'.$user->id, $run_id, config('assistant_chat.lock_seconds'));
+    }
+
+    public function releaseRun(User $user, string $run_id): void
+    {
+        if (Cache::get('ai_run_lock:'.$user->id) === $run_id) {
+            Cache::forget('ai_run_lock:'.$user->id);
+        }
+    }
+
+    public function usage(User $user): array
+    {
+        return [
+            'used' => min(RateLimiter::attempts($this->limiterKey($user)), config('assistant_chat.messages_per_day')),
+            'limit' => config('assistant_chat.messages_per_day'),
+            'resets_at' => $this->resetsAt()->toIso8601String(),
+        ];
+    }
+
+    public function limitReached(User $user): bool
+    {
+        return RateLimiter::attempts($this->limiterKey($user)) >= config('assistant_chat.messages_per_day');
+    }
+
+    public function countMessage(User $user): void
+    {
+        RateLimiter::hit($this->limiterKey($user), max(now()->diffInSeconds($this->resetsAt()), 1));
+    }
+
+    public function emptyReplyText(): string
+    {
+        return 'Perdón, no puedo contestar esa pregunta o no tengo esa información. Intenta decirlo de otra forma o consúltalo directamente en Kanri.';
+    }
+
+    public function limitText(): string
+    {
+        return 'Llegaste a tu tope de '.config('assistant_chat.messages_per_day').' mensajes de hoy. Se reinicia a las 12:00 a. m.';
+    }
+
+    /**
+     * Mensaje para la persona y código HTTP según el error de la API de Claude. El detalle real va al log `ai`, nunca a la persona.
+     *
+     * @return array{0: string, 1: int}
+     */
+    public function apiError(\Throwable $e): array
+    {
+        return match (true) {
+            $e instanceof InsufficientCreditsException => ['El asistente alcanzó el cupo de la empresa. Avísale a un administrador.', 503],
+            $e instanceof ProviderOverloadedException, $e instanceof RateLimitedException, $e instanceof ProviderConnectionException => ['El asistente está ocupado, intenta en un minuto.', 503],
+            default => ['No pude obtener la respuesta en este momento. Intenta de nuevo.', 500],
+        };
+    }
+
+    private function limiterKey(User $user): string
+    {
+        return 'ai-chat:'.$user->id;
+    }
+
+    private function resetsAt()
+    {
+        return now(config('assistant_chat.timezone'))->addDay()->startOfDay();
+    }
+
+    public function titleFrom(string $message): string
+    {
+        $sentence = preg_split('/(?<=[.?!])\s|\R/u', trim($message))[0];
+        $sentence = ltrim($sentence, '¿¡ ');
+
+        return Str::limit($sentence, config('assistant_chat.title_max_length'), '…', preserveWords: true);
+    }
+
+    public function startConversation(User $user, string $message): string
+    {
+        return resolve(ConversationStore::class)->storeConversation(
+            Conversation::participantType($user),
+            Conversation::participantKey($user),
+            $this->titleFrom($message)
+        );
+    }
+
+    public function ownsConversation(User $user, string $conversation_id): bool
+    {
+        return resolve(ConversationStore::class)->conversationBelongsTo(
+            $conversation_id,
+            Conversation::participantType($user),
+            Conversation::participantKey($user)
+        );
+    }
+
+    public function logResponse(User $user, AgentResponse $response): void
+    {
+        $usage = $response->usage;
+        $model = $response->meta->model ?? config('assistant_chat.model');
+
+        Log::channel('ai')->info('respuesta', [
+            'user_id' => $user->id,
+            'username' => $user->username,
+            'model' => $model,
+            'input_tokens' => $usage->uncachedInputTokens(),
+            'output_tokens' => $usage->outputTokens,
+            'cache_read_tokens' => $usage->cacheReadInputTokens ?? 0,
+            'cache_write_tokens' => $usage->cacheWriteInputTokens ?? 0,
+            'cost_usd' => $this->estimateCost($model, $usage),
+        ]);
+    }
+
+    public function logTool(User $user, string $tool, array $parameters, ?int $rows, string $type, int $milliseconds, array $extra = []): void
+    {
+        Log::channel('ai')->info('herramienta', array_merge([
+            'user_id' => $user->id,
+            'username' => $user->username,
+            'tool' => $tool,
+            'parameters' => $parameters,
+            'rows' => $rows,
+            'ok' => $type === 'ok',
+            'type' => $type,
+            'ms' => $milliseconds,
+        ], $extra));
+    }
+
+    public function logFailure(User $user, \Throwable $e): void
+    {
+        Log::channel('ai')->error('fallo', [
+            'user_id' => $user->id,
+            'username' => $user->username,
+            'error' => class_basename($e).': '.$e->getMessage(),
+        ]);
+    }
+
+    public function estimateCost(string $model, $usage): ?float
+    {
+        $prices = config("assistant_chat.prices.{$model}");
+
+        if (! $prices) {
+            return null;
+        }
+
+        $cost = ($usage->uncachedInputTokens() * $prices['in']
+            + $usage->outputTokens * $prices['out']
+            + ($usage->cacheReadInputTokens ?? 0) * $prices['cache_read']
+            + ($usage->cacheWriteInputTokens ?? 0) * $prices['cache_write']) / 1_000_000;
+
+        return round($cost, 6);
+    }
+}
