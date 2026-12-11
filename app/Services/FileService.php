@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\Format;
@@ -14,6 +15,8 @@ class FileService
 {
     public function save($model, $file, $file_type_id, $file_subtype_id, $disk = 'public', $folder = 'files')
     {
+        $folder = $this->record_folder($model, $folder);
+
         if (str_starts_with($file->getMimeType(), 'image/')) {
             $file = $this->process_image($file);
         }
@@ -73,6 +76,8 @@ class FileService
     // A diferencia de save, siempre crea un archivo nuevo: un registro puede tener varios del mismo subtipo y settings dice a qué pertenece cada uno
     public function add($model, $file, $file_type_id, $file_subtype_id, array $settings, $disk = 'public', $folder = 'files', ?string $file_name = null)
     {
+        $folder = $this->record_folder($model, $folder);
+
         if (str_starts_with($file->getMimeType(), 'image/')) {
             $file = $this->process_image($file);
         }
@@ -115,6 +120,29 @@ class FileService
         ]);
     }
 
+    // Cada registro tiene su carpeta dentro de la del tipo: {tipo}/{id del registro}/archivo
+    public function record_folder($model, string $folder): string
+    {
+        return $folder.'/'.$model->id;
+    }
+
+    // Copia el registro de archivo a otro modelo con su propio archivo físico en la carpeta de ese modelo, para que reemplazar o borrar uno no deje sin archivo al otro
+    public function replicate(File $file, $model, string $name, $disk = 'public'): File
+    {
+        $original = $file->getRawOriginal('path');
+        $folder = $this->record_folder($model, explode('/', $original)[0]);
+        $path = $folder.'/'.Str::random(40).($file->extension ? '.'.$file->extension : '');
+
+        $new_file = $file->replicate();
+        $new_file->model_id = $model->id;
+        $new_file->model_type = get_class($model);
+        $new_file->name = $name;
+        $new_file->path = Storage::disk($disk)->exists($original) && Storage::disk($disk)->copy($original, $path) ? $path : $original;
+        $new_file->save();
+
+        return $new_file;
+    }
+
     public function remove(File $file, $disk = 'public')
     {
         Storage::disk($disk)->delete($file->getRawOriginal('path'));
@@ -123,6 +151,8 @@ class FileService
 
     public function save_document($model, $file, $file_type_id, $file_subtype_id, $disk = 'public', $folder = 'files')
     {
+        $folder = $this->record_folder($model, $folder);
+
         if (str_starts_with($file->getMimeType(), 'image/')) {
             $file = $this->process_image($file);
         }
