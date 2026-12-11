@@ -339,14 +339,7 @@ class TransformationController extends Controller
                 $original_file = File::find($request->input('technical_sheet.photo_d.id'));
 
                 if ($original_file) {
-                    $new_file = $original_file->replicate();
-
-                    $new_file->model_id = $technical_sheet->id;
-                    $new_file->model_type = TechnicalSheet::class;
-
-                    $new_file->name = $request->input('product.code') . '-D';
-
-                    $new_file->save();
+                    app(FileService::class)->replicate($original_file, $technical_sheet, $request->input('product.code') . '-D');
                 }
             }
 
@@ -363,14 +356,7 @@ class TransformationController extends Controller
                 $original_file = File::find($request->input('technical_sheet.photo_t.id'));
 
                 if ($original_file) {
-                    $new_file = $original_file->replicate();
-
-                    $new_file->model_id = $technical_sheet->id;
-                    $new_file->model_type = TechnicalSheet::class;
-
-                    $new_file->name = $request->input('product.code') . '-T';
-
-                    $new_file->save();
+                    app(FileService::class)->replicate($original_file, $technical_sheet, $request->input('product.code') . '-T');
                 }
             }
 
