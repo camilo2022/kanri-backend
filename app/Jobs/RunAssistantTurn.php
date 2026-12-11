@@ -47,6 +47,7 @@ class RunAssistantTurn implements ShouldQueue
 
         app()->instance(AuditOrigin::CHAT, true);
         app(AssistantLinkService::class)->discard($user);
+        app(AssistantTableService::class)->discard($user);
 
         try {
             $response = (new KanriAssistant($user, $this->model))

@@ -24,7 +24,7 @@ class GetLink implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Le muestra a la persona un botón para abrir un documento de Kanri o una foto de una referencia: la ficha técnica de un lote (technical_sheet), la ficha de procesos de una referencia (process_sheet), la orden de producción de un lote (production_order), la foto delantera (photo_front) o la trasera (photo_back). Úsala siempre que la persona pida un PDF, una ficha, una orden o una foto para ver o descargar: el documento nunca se pide con read_data ni se pega en el chat. Tú no ves la dirección: el botón o la foto aparecen en la pantalla debajo de tu respuesta y tú solo confirmas lo que se muestra (por ejemplo «Ahí tienes la ficha técnica del lote ZA462046-A»). Kanri genera el PDF cuando la persona hace clic y el enlace vale 30 minutos: si pasa ese tiempo o lo pide otra vez, vuelve a llamar esta herramienta. La referencia puede venir con su lote (BO001-A) o separada en reference y lot; la ficha de procesos y las fotos no llevan lote. Si la referencia tiene varios lotes y no dijo cuál, pregúntaselo. Puedes pedir varios documentos en la misma vuelta (por ejemplo las dos fotos).';
+        return 'Le muestra a la persona un botón para abrir un documento de Kanri o una foto de una referencia: la ficha técnica de un lote (technical_sheet), la ficha de procesos de una referencia (process_sheet), la orden de producción de un lote (production_order), la foto delantera (photo_front) o la trasera (photo_back). Úsala siempre que la persona pida un PDF, una ficha, una orden o una foto para ver o descargar: el documento nunca se pide con read_data ni se pega en el chat. Tú no ves la dirección: el botón o la foto aparecen en la pantalla debajo de tu respuesta y tú solo confirmas lo que se muestra (por ejemplo «Ahí tienes la ficha técnica del lote ZA462046-A»). Kanri genera el PDF cuando la persona hace clic. Si lo pide otra vez, vuelve a llamar esta herramienta. La referencia puede venir con su lote (BO001-A) o separada en reference y lot; la ficha de procesos y las fotos no llevan lote. Si la referencia tiene varios lotes y no dijo cuál, pregúntaselo. Puedes pedir varios documentos en la misma vuelta (por ejemplo las dos fotos).';
     }
 
     public function schema(JsonSchema $schema): array
@@ -56,7 +56,7 @@ class GetLink implements Tool
                 'reference' => $link['reference'],
                 'message' => $link['kind'] === 'photo'
                     ? 'La foto ya se muestra en la pantalla debajo de tu respuesta. Dile a la persona qué ve, sin pegar ninguna dirección.'
-                    : 'El botón para abrir el PDF ya está en la pantalla debajo de tu respuesta (el enlace vale '.config('assistant_chat.link_minutes').' minutos). Dile a la persona qué documento es, sin pegar ninguna dirección.',
+                    : 'El botón para abrir el PDF ya está en la pantalla debajo de tu respuesta. Dile a la persona qué documento es, sin pegar ninguna dirección.',
             ];
         });
     }

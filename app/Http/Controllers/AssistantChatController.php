@@ -145,8 +145,7 @@ use Laravel\Ai\Models\Conversation;
  *     @OA\Property(property="reference", type="string", description="Referencia con su lote cuando aplica.", example="ZA462046-A"),
  *     @OA\Property(property="lot", type="string", nullable=true, example="A"),
  *     @OA\Property(property="file_name", type="string", nullable=true, example="TS-ZA462046-A.pdf"),
- *     @OA\Property(property="url", type="string", nullable=true, description="Los PDF llevan firma temporal (30 minutos); las fotos, la dirección pública del almacenamiento. null si ya no hay permiso o dato (ver `error`)."),
- *     @OA\Property(property="expires_at", type="string", format="date-time", nullable=true),
+ *     @OA\Property(property="url", type="string", nullable=true, description="Los PDF llevan la firma permanente de siempre (sin vencimiento, como los códigos QR); las fotos, la dirección pública del almacenamiento. null si ya no hay permiso o dato (ver `error`)."),
  *     @OA\Property(property="error", type="string", nullable=true, example="No tienes permiso para ver este documento en Kanri. Pídeselo a un administrador.")
  * )
  *
