@@ -106,6 +106,7 @@ return array(
     'Laravel\\Pail\\' => array($vendorDir . '/laravel/pail/src'),
     'Laravel\\Mcp\\Server\\' => array($vendorDir . '/laravel/mcp/src/Server'),
     'Laravel\\Mcp\\' => array($vendorDir . '/laravel/mcp/src'),
+    'Laravel\\Ai\\' => array($vendorDir . '/laravel/ai/src'),
     'L5Swagger\\' => array($vendorDir . '/darkaonline/l5-swagger/src'),
     'Intervention\\Image\\' => array($vendorDir . '/intervention/image/src'),
     'Intervention\\Gif\\' => array($vendorDir . '/intervention/gif/src'),

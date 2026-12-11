@@ -1,0 +1,46 @@
+# Mapa de datos de Kanri (para armar consultas cuando ninguna guía cubre la pregunta)
+
+Nunca muestres estos nombres a la persona: son solo para armar el SQL.
+
+## Catálogos
+- Todos los catálogos viven en `subitems` (id, item_id, name, description, settings JSON). El nombre de cada catálogo está en `items`.
+  Para un catálogo se une por su NOMBRE, nunca por un número: `JOIN items i ON i.id = s.item_id AND i.name = 'Marcas'`.
+- Catálogos: Áreas, Cargos, Géneros, Categorías, Subcategorías, Grupos, Subgrupos, Marcas, Tallas, Tipos de Prenda,
+  Tipos de Bota, Tipos de Cotilla, Tipos de Trasero, Tipos de Pretina, Colores, Tonos de Lavado, Procesos, Subprocesos,
+  Operaciones, Tipos de Proveedores, Tipos de Insumo, Insumos, Colección, Piezas, Proveedores, Tipologias, Reglas.
+- Relaciones entre catálogos: `model_has_subitems (model_type, model_id, subitem_id)`. `model_type` lleva la clase con
+  barra doble en el SQL ('App\\Models\\Trademark'). Esa tabla mezcla muchos catálogos: filtra SIEMPRE por el nombre del
+  catálogo de destino (subitem_id) uniendo con items.
+  - Marca (Trademark) → su Grupo. Talla (Size) → su Marca. Subcategoría (Subcategory) → su Categoría.
+  - Cargo (Position) → su Área. Subproceso (Subprocess) → su Proceso. Operación (Operation) → su Subproceso.
+  - Insumo (Supply) → su Tipo de Insumo. Proveedor (Supplier) → su Tipo de Proveedor.
+  - Orden de producción (ProductionOrder) → su Color (catálogo Colores).
+
+## Producto y ficha
+- `products` (code = la referencia, trademark_id → Marcas, subcategory_id → Subcategorías).
+- `technical_sheets` (product_id → products; collection_id → Colección; garment_type_id → Tipos de Prenda; subgroup_id → Subgrupos;
+  wash_tone_id → Tonos de Lavado; color_id → Colores; boot_type_id, yoke_type_id, back_type_id, waistband_type_id → sus tipos).
+  status: Pendiente, En revision, Aprobado.
+- `technical_sheet_details`: estado de la ficha por proceso, subproceso u operación (technical_sheet_id, model_type, model_id, status).
+
+## Producción
+- `production_orders` = el lote (technical_sheet_id → technical_sheets; cut = el corte; production_place BLESS o SATELITE;
+  status Pendiente o Aprobado; supplier_id → Proveedores). Código de lote = products.code + '-' + production_orders.cut.
+- `production_order_details` (production_order_id; model_type Piece, Process, Supply o Product; model_id; destination NACIONAL,
+  MEDELLIN o STARA; settings JSON). `production_order_detail_quantities` (production_order_detail_id, size_id → Tallas, quantity).
+- `movements` (model_type Process, model_id = el proceso, production_order_detail_id; status Ingreso, Salida o Movimiento)
+  → `movement_details` (movement_id; status Pendiente, Aprobado o Cancelado) → `movement_detail_quantities`
+  (movement_detail_id, size_id, quantity).
+- `productivity` (turno: model_type Process, model_id, date, start_time, end_time) → `productivity_details`
+  (productivity_id, model_type Process o Subprocess, model_id, production_order_id, start, end, settings JSON)
+  → `productivity_detail_models` (model_type Employee o Stop: quién trabajó o la parada).
+
+## Personas
+- `employees` (person_id → people; position_id → Cargos; start_date, end_date: sin end_date = activo)
+  → `people` (names, last_names, document, gender_id → Géneros).
+- Los datos personales sensibles (documento, teléfono, correo, dirección) no se muestran en el chat.
+- Ubicación: `countries`, `departments`, `cities`.
+
+## Reglas para consultar con el mapa
+- Los registros eliminados (deleted_at) ya vienen excluidos. Escribe siempre solo las columnas necesarias y usa LIMIT.
+- Los valores de JSON se leen con JSON_UNQUOTE(JSON_EXTRACT(settings, '$.campo')).

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountTypeController;
 use App\Http\Controllers\AreaController;
+use App\Http\Controllers\AssistantChatController;
 use App\Mcp\Http\Controllers\AssistantKeyController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AuthController;
@@ -132,6 +133,17 @@ Route::prefix('/auth')->group(function () {
 });
 
 Route::prefix('/assistant')->group(function () {
+    Route::prefix('/chat')->group(function () {
+        Route::controller(AssistantChatController::class)->group(function () {
+            Route::get('/conversations', 'conversations')->middleware(['auth:sanctum']);
+            Route::get('/conversations/{id}', 'conversation')->middleware(['auth:sanctum']);
+            Route::post('/messages', 'message')->middleware(['auth:sanctum']);
+            Route::get('/suggestions', 'suggestions')->middleware(['auth:sanctum']);
+            Route::get('/usage/me', 'usage')->middleware(['auth:sanctum']);
+            Route::get('/runs/{run_id}', 'run')->middleware(['auth:sanctum']);
+            Route::get('/messages/{message_id}/tables/{index}', 'table')->middleware(['auth:sanctum']);
+        });
+    });
     Route::prefix('/key')->group(function () {
         Route::controller(AssistantKeyController::class)->group(function () {
             Route::post('/store', 'store')->middleware(['auth:sanctum']);

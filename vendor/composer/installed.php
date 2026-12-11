@@ -3,7 +3,7 @@
         'name' => 'laravel/laravel',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '8e33b2559d00dd15a7857024d5cabb4f4bcbad50',
+        'reference' => '581a3c607168cf76185ab833d971eb693782fc02',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -568,6 +568,15 @@
                 0 => '*',
             ),
         ),
+        'laravel/ai' => array(
+            'pretty_version' => 'v1.6.0',
+            'version' => '1.6.0.0',
+            'reference' => '1cd801e39fb580684173cdfa10f76f86eba84f3d',
+            'type' => 'library',
+            'install_path' => __DIR__ . '/../laravel/ai',
+            'aliases' => array(),
+            'dev_requirement' => false,
+        ),
         'laravel/framework' => array(
             'pretty_version' => 'v12.62.0',
             'version' => '12.62.0.0',
@@ -580,7 +589,7 @@
         'laravel/laravel' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '8e33b2559d00dd15a7857024d5cabb4f4bcbad50',
+            'reference' => '581a3c607168cf76185ab833d971eb693782fc02',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
