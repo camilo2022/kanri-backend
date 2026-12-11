@@ -33,8 +33,10 @@ class AssistantChatMessageStoreRequest extends FormRequest
     {
         return [
             'conversation_id' => ['nullable', 'string', 'max:64'],
-            'message' => ['required', 'string', 'max:2000'],
+            'message' => ['required_without:images', 'nullable', 'string', 'max:2000'],
             'model' => ['nullable', 'string', 'in:'.implode(',', array_keys(config('assistant_chat.models')))],
+            'images' => ['nullable', 'array', 'max:'.config('assistant_chat.image_max_count')],
+            'images.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.config('assistant_chat.image_max_kb')],
         ];
     }
 
@@ -55,6 +57,8 @@ class AssistantChatMessageStoreRequest extends FormRequest
             'conversation_id' => 'Conversación',
             'message' => 'Mensaje',
             'model' => 'Modelo',
+            'images' => 'Imágenes',
+            'images.*' => 'Imagen',
         ];
     }
 }

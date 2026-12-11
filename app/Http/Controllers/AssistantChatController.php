@@ -17,6 +17,7 @@ use App\Http\Resources\Assistant\Chat\AssistantChatRunResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatSuggestionResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatTableResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatUsageResource;
+use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
 use App\Mcp\McpFailure;
 use App\Services\AssistantGuideService;
@@ -33,7 +34,8 @@ use Laravel\Ai\Models\Conversation;
  *     required={"message"},
  *
  *     @OA\Property(property="conversation_id", type="string", nullable=true, maxLength=64, description="Conversación a la que pertenece el mensaje. Vacío para empezar una nueva; si se envía, debe ser una conversación de quien escribe.", example=null),
- *     @OA\Property(property="message", type="string", maxLength=2000, description="Lo que la persona le escribe a Blessi.", example="¿Qué tengo programado hoy en corte?"),
+ *     @OA\Property(property="message", type="string", maxLength=2000, description="Lo que la persona le escribe a Blessi. Obligatorio salvo que se envíen imágenes (entonces el texto por defecto es «¿Qué es esto?»).", example="¿Qué tengo programado hoy en corte?"),
+ *     @OA\Property(property="images", type="array", description="Hasta 3 imágenes (JPG, PNG, WebP o GIF, máximo 5 MB cada una). Si se envían, la petición va como `multipart/form-data` (`images[]`) y el mensaje se responde siempre con Sonnet. Las imágenes no se guardan: se borran al terminar el turno.", @OA\Items(type="string", format="binary")),
  *     @OA\Property(property="model", type="string", nullable=true, enum={"claude-sonnet-5-5", "claude-haiku-5-5"}, description="Modelo con el que se responde este mensaje (Sonnet o Haiku). Vacío usa el modelo por defecto.", example="claude-haiku-5-5")
  * )
  *
@@ -299,14 +301,19 @@ class AssistantChatController extends Controller
             return $this->errorResponse(['message' => 'Blessi todavía está respondiendo tu mensaje anterior. Espera un momento.'], 409);
         }
 
+        $images = [];
+        $text = trim((string) $request->input('message')) ?: '¿Qué es esto?';
+
         try {
+            $images = app(AssistantAttachmentService::class)->store($request->file('images', []));
+
             if ($is_new) {
-                $conversation_id = $service->startConversation($user, $request->input('message'));
+                $conversation_id = $service->startConversation($user, $text);
             }
 
             $service->putRun($run_id, ['user_id' => $user->id, 'conversation_id' => $conversation_id, 'status' => 'queued']);
 
-            RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $request->input('message'), $is_new, $request->input('model'));
+            RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $text, $is_new, $request->input('model'), $images);
 
             return response()->json([
                 'data' => ['conversation_id' => $conversation_id, 'run_id' => $run_id, 'channel' => 'App.Models.User.'.$user->id],
@@ -314,6 +321,7 @@ class AssistantChatController extends Controller
                 'error' => false,
             ], 202);
         } catch (\Throwable $e) {
+            app(AssistantAttachmentService::class)->delete($images);
             $service->releaseRun($user, $run_id);
 
             if ($is_new && $conversation_id) {
@@ -546,7 +554,7 @@ class AssistantChatController extends Controller
                 ->findOrFail($id);
 
             $messages = $conversation->messages()
-                ->select(['id', 'role', 'content', 'meta', 'created_at'])
+                ->select(['id', 'role', 'content', 'attachments', 'meta', 'created_at'])
                 ->whereIn('role', ['user', 'assistant'])
                 ->where('status', 'completed')
                 ->where('content', '!=', '')

@@ -17,6 +17,9 @@ class AssistantChatConversationResource extends JsonResource
                 'id' => $message->id,
                 'role' => $message->role,
                 'text' => $message->content,
+                'attachments' => collect(is_string($message->attachments) ? json_decode($message->attachments, true) : $message->attachments)
+                    ->map(fn ($attachment) => ['kind' => 'image', 'name' => $attachment['name'] ?? 'Imagen'])
+                    ->values(),
                 'tables' => app(AssistantTableService::class)->summaryOf($message->meta),
                 'links' => app(AssistantLinkService::class)->summaryOf($message->meta, $request->user()),
                 'created_at' => $message->created_at,
