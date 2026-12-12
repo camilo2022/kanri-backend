@@ -5,6 +5,7 @@ namespace App\Ai\Tools\Concerns;
 use App\Mcp\McpFailure;
 use App\Models\User;
 use App\Services\AssistantChatService;
+use App\Services\AssistantTurnClock;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -16,6 +17,14 @@ trait RunsAssistantTool
      */
     protected function execute(User $user, string $tool, array $parameters, callable $callback, array $extra = []): string
     {
+        $clock = app(AssistantTurnClock::class);
+
+        if ($clock->toolsClosed()) {
+            Log::channel('ai')->warning('corte_herramientas', ['tool' => $tool, 'segundos' => round($clock->elapsed(), 1)]);
+
+            return json_encode(['ok' => false, 'type' => 'time', 'message' => 'Se acabó el tiempo para consultar. Responde ya con lo que tienes y, si quedó incompleto, dile a la persona que acote la pregunta (un proceso, una fecha, menos referencias).'], JSON_UNESCAPED_UNICODE);
+        }
+
         $start = microtime(true);
 
         try {

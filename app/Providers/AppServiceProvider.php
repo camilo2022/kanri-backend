@@ -12,6 +12,7 @@ use App\Models\TechnicalSheetDetail;
 use App\Observers\MovementDetailObserver;
 use App\Observers\NotificationObserver;
 use App\Policies\ReportPolicy;
+use App\Services\AssistantTurnClock;
 use App\Services\NotificationRecorder;
 use App\Support\ApiValidator;
 use App\Support\ValidationMessages;
@@ -34,6 +35,9 @@ class AppServiceProvider extends ServiceProvider
         Passport::ignoreRoutes();
 
         $this->app->singleton(NotificationRecorder::class);
+
+        // Un reloj por job: el worker reutiliza el contenedor y `scoped` se limpia entre jobs
+        $this->app->scoped(AssistantTurnClock::class);
     }
 
     public function boot(): void

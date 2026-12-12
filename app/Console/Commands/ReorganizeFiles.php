@@ -30,6 +30,7 @@ class ReorganizeFiles extends Command
         $moved = 0;
         $skipped = 0;
         $missing = [];
+        $without_model = [];
         $shared = 0;
 
         File::disableAuditing();
@@ -59,6 +60,13 @@ class ReorganizeFiles extends Command
             $copied = true;
 
             foreach ($group as $file) {
+                if (empty($file['model_id'])) {
+                    $without_model[] = $file['id'];
+                    $copied = false;
+
+                    continue;
+                }
+
                 $target = $files->record_folder((object) ['id' => $file['model_id']], $parts[0]).'/'.$parts[1];
 
                 if ($dry) {
@@ -86,7 +94,11 @@ class ReorganizeFiles extends Command
 
         File::enableAuditing();
 
-        $this->info(($dry ? 'PRUEBA (no se movió nada). ' : '')."Movidos: {$moved} · Saltados (ya organizados u otra estructura): {$skipped} · Compartidos con copia por registro: {$shared} · Archivo físico no encontrado: ".count($missing));
+        $this->info(($dry ? 'PRUEBA (no se movió nada). ' : '')."Movidos: {$moved} · Saltados (ya organizados u otra estructura): {$skipped} · Compartidos con copia por registro: {$shared} · Archivo físico no encontrado: ".count($missing).' · Sin registro dueño (model_id vacío, no se tocaron): '.count($without_model));
+
+        if ($without_model) {
+            $this->warn('Ids de files sin model_id (se dejaron donde estaban): '.implode(', ', array_slice($without_model, 0, 50)).(count($without_model) > 50 ? ' …' : ''));
+        }
 
         if ($missing) {
             $this->warn('Ids de files sin archivo físico: '.implode(', ', array_slice($missing, 0, 50)).(count($missing) > 50 ? ' …' : ''));

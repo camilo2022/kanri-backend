@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\AssistantAttachmentException;
+use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -98,12 +99,21 @@ class AssistantChatService
     {
         return match (true) {
             $e instanceof AssistantAttachmentException => [$e->getMessage(), 422],
+            $e instanceof AssistantTurnTimeoutException, $this->timedOut($e) => ['La consulta tomó demasiado tiempo. Intenta acotarla: un proceso, una fecha o menos referencias.', 504],
             $e instanceof InsufficientCreditsException => ['El asistente alcanzó el cupo de la empresa. Avísale a un administrador.', 503],
             $e instanceof ProviderOverloadedException, $e instanceof RateLimitedException, $e instanceof ProviderConnectionException => ['El asistente está ocupado, intenta en un minuto.', 503],
             $this->rejectedAttachment($e) === 'password' => ['Uno de los PDF está protegido con contraseña. Quítale la protección (o ábrelo e imprímelo como un PDF nuevo) y vuelve a enviarlo.', 422],
             $this->rejectedAttachment($e) === 'file' => ['No pude leer uno de los archivos adjuntos. Revisa que no esté protegido ni dañado.', 422],
             default => ['No pude obtener la respuesta en este momento. Intenta de nuevo.', 500],
         };
+    }
+
+    /**
+     * ¿La llamada a Claude se cortó por tiempo (cURL error 28)?
+     */
+    private function timedOut(\Throwable $e): bool
+    {
+        return $e instanceof ProviderConnectionException && str_contains((string) $e->getPrevious()?->getMessage(), 'timed out');
     }
 
     /**
@@ -133,6 +143,29 @@ class AssistantChatService
     private function resetsAt()
     {
         return now(config('assistant_chat.timezone'))->addDay()->startOfDay();
+    }
+
+    /**
+     * Borra las conversaciones que nunca tuvieron una respuesta de Blessi (el primer turno falló) y llevan más de 24 horas sin
+     * movimiento, con sus mensajes a medias y sus carpetas de adjuntos. Una conversación con al menos una respuesta no se toca.
+     */
+    public function purgeEmptyConversations(): int
+    {
+        $count = 0;
+
+        Conversation::query()
+            ->where('participant_type', Conversation::participantType(new User()))
+            ->where('updated_at', '<', now()->subDay())
+            ->whereDoesntHave('messages', fn ($messages) => $messages->where('role', 'assistant')->where('status', 'completed'))
+            ->get()
+            ->each(function (Conversation $conversation) use (&$count) {
+                app(AssistantAttachmentService::class)->purgeConversation((int) $conversation->participant_id, $conversation->id);
+                $conversation->messages()->delete();
+                $conversation->delete();
+                $count++;
+            });
+
+        return $count;
     }
 
     public function titleFrom(string $message): string

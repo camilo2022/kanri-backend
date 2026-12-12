@@ -13,6 +13,7 @@ use App\Http\Requests\Assistant\Chat\AssistantChatTableRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatUsageRequest;
 use App\Http\Resources\Assistant\Chat\AssistantChatConversationCollection;
 use App\Http\Resources\Assistant\Chat\AssistantChatConversationResource;
+use App\Http\Resources\Assistant\Chat\AssistantChatQueuedResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatReplyResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatRunResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatSuggestionResource;
@@ -24,6 +25,7 @@ use App\Services\AssistantClarificationService;
 use App\Mcp\McpFailure;
 use App\Services\AssistantGuideService;
 use App\Services\AssistantTableService;
+use App\Support\FailedTurnFilter;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Str;
@@ -33,14 +35,13 @@ use Laravel\Ai\Models\Conversation;
  * @OA\Schema(
  *     schema="AssistantChatMessageRequest",
  *     type="object",
- *     required={"message"},
  *
  *     @OA\Property(property="conversation_id", type="string", nullable=true, maxLength=64, description="Conversación a la que pertenece el mensaje. Vacío para empezar una nueva; si se envía, debe ser una conversación de quien escribe.", example=null),
- *     @OA\Property(property="message", type="string", maxLength=2000, description="Lo que la persona le escribe a Blessi. Obligatorio salvo que se envíen imágenes (entonces el texto por defecto es «¿Qué es esto?»).", example="¿Qué tengo programado hoy en corte?"),
+ *     @OA\Property(property="message", type="string", maxLength=2000, description="Lo que la persona le escribe a Blessi. Obligatorio salvo que se envíen adjuntos (imágenes o archivos); sin texto el mensaje es «¿Qué es esto?».", example="¿Qué tengo programado hoy en corte?"),
  *     @OA\Property(property="clarification_reply", type="boolean", nullable=true, description="true cuando el mensaje responde la tarjeta de aclaración que Blessi acaba de mostrar (la última respuesta de la conversación trae `clarification`). Esa respuesta no cuenta en el límite diario de mensajes ni se bloquea si el límite ya se alcanzó.", example=false),
  *     @OA\Property(property="context", type="string", nullable=true, maxLength=500, description="Datos de la pantalla que acompañan al mensaje (por ejemplo ids de proceso o fechas ISO de una tarjeta con opciones). Claude los recibe junto al mensaje, pero no se guardan en el historial ni se muestran: el mensaje queda solo con su texto.", example="proceso CORTE = id 918; fecha 2026-12-11"),
- *     @OA\Property(property="images", type="array", description="Imágenes (JPG, PNG, WebP o GIF, máximo 5 MB cada una). Si se envían adjuntos, la petición va como `multipart/form-data` (`images[]` y `files[]`) y el mensaje se responde siempre con Sonnet. Los adjuntos no se guardan: se borran al terminar el turno.", @OA\Items(type="string", format="binary")),
- *     @OA\Property(property="files", type="array", description="Archivos: PDF (máximo 10 MB cada uno y 20 páginas sumando todos los PDF del mensaje; los escaneados se permiten) o Excel/CSV (`.xlsx`, `.xls`, `.csv`, máximo 2 MB, 2.000 filas en total y 30 columnas; se leen todas las hojas con datos y se convierten a texto). Entre imágenes y archivos, máximo 3 adjuntos por mensaje.", @OA\Items(type="string", format="binary")),
+ *     @OA\Property(property="images", type="array", description="Imágenes (JPG, PNG, WebP o GIF, máximo 5 MB cada una y 6.000 px por lado). Si se envían adjuntos, la petición va como `multipart/form-data` (`images[]` y `files[]`) y el mensaje se responde siempre con Sonnet. Máximo 3 adjuntos por mensaje entre imágenes y archivos y 15 MB en total (valores en `config/assistant_chat.php`). Los adjuntos se guardan 7 días: se pueden volver a ver con `GET /assistant/chat/messages/{message_id}/attachments/{index}`.", @OA\Items(type="string", format="binary")),
+ *     @OA\Property(property="files", type="array", description="Archivos: PDF (máximo 10 MB cada uno y 20 páginas sumando todos los PDF del mensaje; los escaneados se permiten) o Excel/CSV (`.xlsx`, `.xls`, `.csv`, máximo 2 MB, 2.000 filas en total y 30 columnas; se leen todas las hojas con datos y se convierten a texto). Un PDF con contraseña para abrirlo, o que no se pueda leer (no se logra contar sus páginas), se rechaza con 422 y un mensaje para mostrar; uno con solo restricciones (copiar, imprimir) se acepta. El tipo se decide por el contenido del archivo, no por su nombre; un `.csv` solo se acepta si el contenido es texto, y los `.txt`, `.json` y otros textos se rechazan con 422. Entre imágenes y archivos, máximo 3 adjuntos por mensaje y 15 MB en total.", @OA\Items(type="string", format="binary")),
  *     @OA\Property(property="model", type="string", nullable=true, enum={"claude-sonnet-5-5", "claude-haiku-5-5"}, description="Modelo con el que se responde este mensaje (Sonnet o Haiku). Vacío usa el modelo por defecto.", example="claude-haiku-5-5")
  * )
  *
@@ -52,12 +53,41 @@ use Laravel\Ai\Models\Conversation;
  *     @OA\Property(
  *         property="reply",
  *         type="object",
- *         @OA\Property(property="type", type="string", enum={"text"}, description="Forma en la que la interfaz pinta la respuesta.", example="text"),
+ *         @OA\Property(property="type", type="string", enum={"text","limit"}, description="`text`: respuesta normal. `limit`: la persona llegó al tope de mensajes de hoy (solo en la respuesta 429, con `resets_at`).", example="text"),
  *         @OA\Property(property="text", type="string", description="Texto de la respuesta de Blessi.", example="Hola, soy Blessi. ¿En qué te ayudo hoy?"),
+ *         @OA\Property(property="resets_at", type="string", format="date-time", nullable=true, description="Solo con `type = limit`: cuándo se reinicia el contador (medianoche, hora de Colombia)."),
+ *         @OA\Property(property="clarification", ref="#/components/schemas/AssistantChatClarification", nullable=true, description="Tarjeta de preguntas con opciones que Blessi pide antes de responder (solo si la pidió)."),
  *         @OA\Property(property="message_id", type="string", description="Mensaje de Blessi que lleva las tablas (solo si mostró alguna).", example="0198f2c4-7a3e-7d1b-9c55-3d2f8a6b1e41"),
  *         @OA\Property(property="tables", type="array", description="Tablas que Blessi mostró en esta respuesta (máximo 3).", @OA\Items(ref="#/components/schemas/AssistantChatTableSummary")),
  *         @OA\Property(property="links", type="array", description="Documentos y fotos que Blessi mostró en esta respuesta (máximo 6).", @OA\Items(ref="#/components/schemas/AssistantChatLink"))
- *     )
+ *     ),
+ *     @OA\Property(property="usage", ref="#/components/schemas/AssistantChatUsage", nullable=true)
+ * )
+ *
+ * @OA\Schema(
+ *     schema="AssistantChatClarification",
+ *     type="object",
+ *     description="Aclaración que pide Blessi (herramienta `ask_clarification`): de 1 a 3 preguntas con 2 a 4 opciones. Se responde enviando un mensaje con `clarification_reply = true`.",
+ *
+ *     @OA\Property(property="intro", type="string", example="Para darte el dato exacto, dime esto:"),
+ *     @OA\Property(property="questions", type="array", @OA\Items(type="object",
+ *         @OA\Property(property="question", type="string", example="¿La curva en total o por lote?"),
+ *         @OA\Property(property="chip", type="string", example="Curva"),
+ *         @OA\Property(property="multiple", type="boolean"),
+ *         @OA\Property(property="default", type="integer", description="Posición (desde 0) de la opción por defecto.", example=0),
+ *         @OA\Property(property="options", type="array", @OA\Items(type="object", @OA\Property(property="label", type="string", example="Total"), @OA\Property(property="description", type="string", nullable=true)))
+ *     ))
+ * )
+ *
+ * @OA\Schema(
+ *     schema="AssistantChatLimitResponse",
+ *     type="object",
+ *     description="Respuesta 429 cuando la persona llegó al tope de mensajes de hoy (el tope se configura con `ASSISTANT_CHAT_MESSAGES_PER_DAY`).",
+ *     example={"data": {"conversation_id": null, "reply": {"type": "limit", "text": "Llegaste al tope de consultas de hoy. Se reinicia a la medianoche.", "resets_at": "2026-12-13T00:00:00-05:00"}, "usage": {"used": 100, "limit": 100, "resets_at": "2026-12-13T00:00:00-05:00"}}, "message": "Llegaste al tope de consultas de hoy. Se reinicia a la medianoche.", "error": true},
+ *
+ *     @OA\Property(property="data", ref="#/components/schemas/AssistantChatReply"),
+ *     @OA\Property(property="message", type="string"),
+ *     @OA\Property(property="error", type="boolean", example=true)
  * )
  *
  * @OA\Schema(
@@ -200,7 +230,7 @@ use Laravel\Ai\Models\Conversation;
  *     type="object",
  *
  *     @OA\Property(property="used", type="integer", example=4),
- *     @OA\Property(property="limit", type="integer", example=30),
+ *     @OA\Property(property="limit", type="integer", description="Mensajes por día por persona (se configura con `ASSISTANT_CHAT_MESSAGES_PER_DAY`).", example=100),
  *     @OA\Property(property="resets_at", type="string", format="date-time", description="Medianoche, hora de Colombia.")
  * )
  *
@@ -236,14 +266,18 @@ use Laravel\Ai\Models\Conversation;
  *     type="object",
  *
  *     @OA\Property(property="run_id", type="string"),
- *     @OA\Property(property="conversation_id", type="string"),
- *     @OA\Property(property="status", type="string", enum={"queued","running","done","failed"}),
- *     @OA\Property(property="reply", type="object", nullable=true,
+ *     @OA\Property(property="conversation_id", type="string", description="Conversación del turno. Viene siempre (también en `queued`, `running` y `failed`): guárdala apenas llegue el 202 para que «Reintentar» use la misma conversación."),
+ *     @OA\Property(property="status", type="string", enum={"queued","running","done","failed"}, description="`queued`: espera en la cola (la pantalla muestra «En cola, ya casi…»). `running`: Blessi está respondiendo. `done`: hay `reply`. `failed`: hay `error.message` para mostrar con «Reintentar»."),
+ *     @OA\Property(property="reply", type="object", nullable=true, description="Solo con `status = done`.",
  *         @OA\Property(property="type", type="string", example="text"),
- *         @OA\Property(property="text", type="string")
+ *         @OA\Property(property="text", type="string"),
+ *         @OA\Property(property="message_id", type="string", description="Mensaje de Blessi que lleva las tablas, los enlaces o la aclaración (solo si hay alguno)."),
+ *         @OA\Property(property="tables", type="array", @OA\Items(ref="#/components/schemas/AssistantChatTableSummary")),
+ *         @OA\Property(property="links", type="array", @OA\Items(ref="#/components/schemas/AssistantChatLink")),
+ *         @OA\Property(property="clarification", ref="#/components/schemas/AssistantChatClarification", nullable=true)
  *     ),
  *     @OA\Property(property="usage", ref="#/components/schemas/AssistantChatUsage", nullable=true),
- *     @OA\Property(property="error", type="object", nullable=true,
+ *     @OA\Property(property="error", type="object", nullable=true, description="Solo con `status = failed`. Ejemplos: «La consulta tomó demasiado tiempo. Intenta acotarla: un proceso, una fecha o menos referencias.», «Uno de los PDF está protegido con contraseña…», «El asistente está ocupado, intenta en un minuto.»",
  *         @OA\Property(property="message", type="string")
  *     )
  * )
@@ -308,17 +342,20 @@ class AssistantChatController extends Controller
      *     path="/assistant/chat/messages",
      *     tags={"Assistant › Chat"},
      *     summary="Enviar un mensaje a Blessi",
-     *     description="Recibe lo que la persona escribe, guarda la conversación a nombre de quien escribe y encola la respuesta de Blessi, que redacta Claude con la clave de la empresa. Responde 202 con `conversation_id` y `run_id`; la respuesta se recibe por el evento `assistant.reply` del canal privado del usuario o consultando `GET /assistant/chat/runs/{run_id}`. Solo se atiende un mensaje a la vez por persona.",
+     *     description="Recibe lo que la persona escribe, guarda la conversación a nombre de quien escribe y encola la respuesta de Blessi, que redacta Claude con la clave de la empresa. Responde 202 con `conversation_id` y `run_id`; la respuesta se recibe por el evento `assistant.reply` del canal privado del usuario o consultando `GET /assistant/chat/runs/{run_id}`. Solo se atiende un mensaje a la vez por persona: mientras haya un turno en cola o respondiendo, otro envío recibe 409. Con adjuntos (`images[]`, `files[]`) la petición es `multipart/form-data`; los límites (3 adjuntos, 5 MB por imagen, 10 MB y 20 páginas por PDF, 2 MB por Excel, 15 MB en total) están en la descripción de cada campo.",
      *     security={{"sanctum":{}}},
      *
-     *     @OA\RequestBody(required=true, @OA\JsonContent(ref="#/components/schemas/AssistantChatMessageRequest")),
+     *     @OA\RequestBody(required=true,
+     *         @OA\JsonContent(ref="#/components/schemas/AssistantChatMessageRequest"),
+     *         @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/AssistantChatMessageRequest"))
+     *     ),
      *
-     *     @OA\Response(response=202, description="Mensaje recibido; la respuesta se prepara en segundo plano", @OA\JsonContent(ref="#/components/schemas/AssistantChatQueuedResponse")),
-     *     @OA\Response(response=409, description="Blessi todavía está respondiendo el mensaje anterior."),
+     *     @OA\Response(response=202, description="Mensaje recibido; la respuesta se prepara en segundo plano. Guarda de inmediato el `conversation_id`.", @OA\JsonContent(ref="#/components/schemas/AssistantChatQueuedResponse")),
+     *     @OA\Response(response=409, description="Blessi todavía está respondiendo (o tiene en cola) el mensaje anterior de esta persona.", @OA\JsonContent(example={"message": "Blessi todavía está respondiendo tu mensaje anterior. Espera un momento.", "error": true})),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
-     *     @OA\Response(response=422, description="Error de validación", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
-     *     @OA\Response(response=429, description="Llegó al tope de mensajes de hoy. Trae `data.reply.type = limit`, el texto y `resets_at`."),
+     *     @OA\Response(response=422, description="Error de validación. Los adjuntos devuelven el texto listo para mostrar en `errors.files` o `errors.images`: más páginas de las permitidas («Los PDF suman 25 páginas y el máximo es 20 por mensaje.»), PDF cuyas páginas no se pueden contar («No pude leer cuántas páginas tiene «x.pdf»…»), PDF con contraseña para abrirlo (««x.pdf» está protegido con contraseña…»), adjuntos que suman más del tope total («Los adjuntos suman más de 15 MB por mensaje…»), Excel con demasiadas filas o columnas, o una conversación que no existe.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse", example={"message": "Error de validación.", "errors": {"files": {"«informe.pdf» está protegido con contraseña. Quítale la protección (o ábrelo e imprímelo como un PDF nuevo) y vuelve a enviarlo."}}, "error": true})),
+     *     @OA\Response(response=429, description="Llegó al tope de mensajes de hoy. Trae `data.reply.type = limit`, el texto y `resets_at`. Responder una aclaración (`clarification_reply = true`) no cuenta ni se bloquea por el tope.", @OA\JsonContent(ref="#/components/schemas/AssistantChatLimitResponse")),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
@@ -359,17 +396,17 @@ class AssistantChatController extends Controller
                 $conversation_id = $service->startConversation($user, $text);
             }
 
-            $images = app(AssistantAttachmentService::class)->store($user->id, $conversation_id, $request->file('images', []), $request->file('files', []));
+            $images = app(AssistantAttachmentService::class)->store($user->id, $conversation_id, $request->file('images', []), $request->file('files', []), $request->prepared);
 
             $service->putRun($run_id, ['user_id' => $user->id, 'conversation_id' => $conversation_id, 'status' => 'queued']);
 
             RunAssistantTurn::dispatch($run_id, $user->id, $conversation_id, $text, $is_new, $request->input('model'), $images, $request->input('context'), $free);
 
-            return response()->json([
-                'data' => ['conversation_id' => $conversation_id, 'run_id' => $run_id, 'channel' => 'App.Models.User.'.$user->id],
-                'message' => $this->getMessage('Success'),
-                'error' => false,
-            ], 202);
+            return $this->successResponse(
+                new AssistantChatQueuedResource(['conversation_id' => $conversation_id, 'run_id' => $run_id, 'channel' => 'App.Models.User.'.$user->id]),
+                $this->getMessage('Success'),
+                202
+            );
         } catch (\Throwable $e) {
             app(AssistantAttachmentService::class)->delete($images);
             $service->releaseRun($user, $run_id);
@@ -389,7 +426,7 @@ class AssistantChatController extends Controller
      *     path="/assistant/chat/runs/{run_id}",
      *     tags={"Assistant › Chat"},
      *     summary="Consultar la respuesta de Blessi a un mensaje",
-     *     description="Devuelve el estado (`queued`, `running`, `done` o `failed`) de la respuesta que Blessi prepara en segundo plano y, al terminar, el texto o el mensaje de error. Solo la persona que envió el mensaje puede consultarla; el estado dura 10 minutos.",
+     *     description="Devuelve el estado (`queued`, `running`, `done` o `failed`) de la respuesta que Blessi prepara en segundo plano y, al terminar, el texto o el mensaje de error. Solo la persona que envió el mensaje puede consultarla; el estado dura 10 minutos. `conversation_id` viene en todos los estados, también en `failed`. Se consulta cada 2 s mientras no sea `done` o `failed`.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="run_id", in="path", required=true, @OA\Schema(type="string")),
@@ -518,7 +555,7 @@ class AssistantChatController extends Controller
      *     path="/assistant/chat/suggestions",
      *     tags={"Assistant › Chat"},
      *     summary="Preguntas sugeridas para quien consulta",
-     *     description="Devuelve hasta 3 preguntas sugeridas que a esta persona sí le van a funcionar: salen de las guías de negocio, solo si tiene permiso para leer lo que piden, y se llenan con uno de sus procesos asignados (al azar). Siempre cierra con una pregunta general.",
+     *     description="Devuelve hasta 3 preguntas sugeridas que a esta persona sí le van a funcionar: salen de las guías de negocio, solo si tiene permiso para leer lo que piden, y se llenan con uno de sus procesos asignados (al azar). Siempre cierra con una pregunta general. Cada tarjeta puede traer `flow`: los pasos (`steps`) y sus opciones, que la pantalla muestra antes de enviar, sin pasar por Claude (0 tokens); `template` y las opciones elegidas arman la pregunta, y los datos internos (ids, fechas) viajan en el campo `context` de `POST /assistant/chat/messages`.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Response(response=200, description="Sugerencias cargadas", @OA\JsonContent(ref="#/components/schemas/AssistantChatSuggestionsResponse")),
@@ -584,7 +621,7 @@ class AssistantChatController extends Controller
      *     path="/assistant/chat/conversations",
      *     tags={"Assistant › Chat"},
      *     summary="Listar mis conversaciones con Blessi",
-     *     description="Devuelve, de la más reciente a la más antigua, solo las conversaciones de quien consulta.",
+     *     description="Devuelve, de la más reciente a la más antigua, solo las conversaciones de quien consulta que tienen al menos una respuesta de Blessi. Una conversación cuyo primer mensaje falló no aparece (se borra sola a las 24 horas), aunque la conversación activa en pantalla sigue abierta por su id.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
@@ -603,6 +640,7 @@ class AssistantChatController extends Controller
             $conversations = Conversation::query()
                 ->where('participant_type', Conversation::participantType($request->user()))
                 ->where('participant_id', Conversation::participantKey($request->user()))
+                ->whereHas('messages', fn ($messages) => $messages->where('role', 'assistant')->where('status', 'completed')->where('content', '!=', ''))
                 ->orderByDesc('updated_at')
                 ->paginate($request->integer('per_page', 30));
 
@@ -627,7 +665,7 @@ class AssistantChatController extends Controller
      *     path="/assistant/chat/conversations/{id}",
      *     tags={"Assistant › Chat"},
      *     summary="Abrir una conversación con Blessi",
-     *     description="Devuelve los mensajes visibles (de la persona y de Blessi), del más antiguo al más reciente. Solo abre conversaciones propias.",
+     *     description="Devuelve los mensajes visibles (de la persona y de Blessi), del más antiguo al más reciente, sin los turnos que fallaron (la respuesta a medias ni la pregunta que la originó). Cada mensaje trae sus adjuntos (`available` y `available_until`), tablas, enlaces y la aclaración pendiente. Solo abre conversaciones propias; una conversación sin respuestas se abre igual, con la lista de mensajes vacía.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
@@ -650,12 +688,11 @@ class AssistantChatController extends Controller
                 ->where('participant_id', Conversation::participantKey($request->user()))
                 ->findOrFail($id);
 
-            $messages = $conversation->messages()
-                ->select(['id', 'role', 'content', 'attachments', 'meta', 'created_at'])
+            $messages = FailedTurnFilter::apply($conversation->messages())
+                ->select(['agent_conversation_messages.id', 'role', 'content', 'attachments', 'meta', 'created_at'])
                 ->whereIn('role', ['user', 'assistant'])
-                ->where('status', 'completed')
                 ->where('content', '!=', '')
-                ->orderBy('id')
+                ->orderBy('agent_conversation_messages.id')
                 ->paginate($request->integer('per_page', 100));
 
             return $this->successResponse(

@@ -10,11 +10,17 @@ use App\Ai\Tools\ReadData;
 use App\Ai\Tools\SearchRoutes;
 use App\Ai\Tools\GetLink;
 use App\Ai\Tools\ShowTable;
+use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
+use App\Services\AssistantTurnClock;
+use App\Support\CompletedConversationStore;
 use App\Services\AssistantGuideService;
+use Closure;
+use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Concerns\RemembersConversations;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasMiddleware;
 use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations as RemembersConversationsContract;
@@ -23,14 +29,13 @@ use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\PendingStep;
 use Laravel\Ai\Promptable;
 
 #[CacheToolDefinitions]
-class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersConversationsContract
+class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasTools, RemembersConversationsContract
 {
-    use Promptable, RemembersConversations {
-        RemembersConversations::messages as private storedMessages;
-    }
+    use Promptable, RemembersConversations;
 
     public function __construct(private User $user, private ?string $model = null, private bool $cache_turn = false, private ?string $conversation_id = null, private string $run_id = '') {}
 
@@ -56,7 +61,28 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
 
     public function timeout(): int
     {
-        return config('assistant_chat.timeout_seconds');
+        return config('assistant_chat.call_timeout_seconds');
+    }
+
+    /**
+     * Antes de cada paso (llamada a Claude) fija su tiempo máximo según lo que queda del presupuesto del turno; si ya no cabe
+     * otra llamada, el turno termina con un aviso útil en vez de dejar que el worker lo corte.
+     */
+    public function middleware(): array
+    {
+        return [
+            function (PendingStep $step, Closure $next) {
+                $clock = app(AssistantTurnClock::class);
+
+                if (! $clock->hasTimeForCall()) {
+                    Log::channel('ai')->warning('presupuesto_vencido', ['paso' => $step->number, 'segundos' => round($clock->elapsed(), 1)]);
+
+                    throw new AssistantTurnTimeoutException('Se agotó el tiempo del turno.');
+                }
+
+                return $next(new PendingStep(...[...get_object_vars($step), 'timeout' => $clock->callTimeout()]));
+            },
+        ];
     }
 
     protected function maxConversationMessages(): int
@@ -80,11 +106,17 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
 
     /**
      * Del historial solo se reenvía el texto de la persona y la respuesta final de Blessi: los pasos y resultados de
-     * herramientas quedan guardados en la conversación, pero no se vuelven a enviar a Claude.
+     * herramientas quedan guardados en la conversación, pero no se vuelven a enviar a Claude. Los turnos que fallaron (la
+     * respuesta a medias y la pregunta que la originó) tampoco se envían: al reintentar, Claude no recibe la pregunta repetida.
      */
     public function messages(): iterable
     {
-        return collect($this->storedMessages())
+        if (! $this->currentConversation()) {
+            return [];
+        }
+
+        return (new CompletedConversationStore(config('ai.conversations.connection')))
+            ->getLatestConversationMessages($this->currentConversation(), $this->maxConversationMessages())
             ->reject(fn (Message $message) => $message instanceof ToolResultMessage
                 || ($message instanceof AssistantMessage && ($message->toolCalls->isNotEmpty() || blank($message->content))))
             ->map(fn (Message $message) => match (true) {

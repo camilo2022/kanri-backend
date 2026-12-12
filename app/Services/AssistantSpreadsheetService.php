@@ -23,9 +23,9 @@ class AssistantSpreadsheetService
      *
      * @throws \InvalidArgumentException con un mensaje listo para mostrar a la persona
      */
-    public function convert(string $path, string $name): array
+    public function convert(string $path, string $name, ?string $extension = null): array
     {
-        $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $extension = $extension ?: strtolower(pathinfo($name, PATHINFO_EXTENSION));
         $sheets = $extension === 'csv' ? $this->readCsv($path) : $this->readWorkbook($path, $extension);
 
         $sheets = array_values(array_filter($sheets, fn (array $sheet) => $sheet['data'] !== []));
@@ -131,15 +131,26 @@ class AssistantSpreadsheetService
     }
 
     /**
-     * El valor como se ve en Excel: con su formato de número o fecha y, en las fórmulas, el resultado.
+     * El valor como se ve en Excel: con su formato de número o fecha y, en las fórmulas, el resultado que Excel dejó guardado en
+     * el archivo. Solo se recalcula si falta; si la función no está soportada la celda queda con «(fórmula sin valor)» y el
+     * archivo se lee igual.
      */
     private function display(Cell $cell): string
     {
+        if ($cell->isFormula()) {
+            $cached = $cell->getOldCalculatedValue();
+
+            if ($cached !== null) {
+                $value = NumberFormat::toFormattedString($cached, $cell->getStyle()->getNumberFormat()->getFormatCode());
+
+                return trim(preg_replace('/\s+/', ' ', (string) $value));
+            }
+        }
+
         try {
             $value = $cell->getFormattedValue();
         } catch (\Throwable) {
-            $cached = $cell->getOldCalculatedValue();
-            $value = $cached === null ? '' : NumberFormat::toFormattedString($cached, $cell->getStyle()->getNumberFormat()->getFormatCode());
+            $value = '(fórmula sin valor)';
         }
 
         return trim(preg_replace('/\s+/', ' ', (string) $value));

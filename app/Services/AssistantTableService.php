@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mcp\McpFailure;
 use App\Mcp\Support\SqlGate;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -73,6 +74,12 @@ class AssistantTableService
         }
 
         fclose($handle);
+
+        if ($count === 0) {
+            $this->forget($token);
+
+            return ['token' => null, 'columns' => [], 'row_count' => 0, 'truncated' => false];
+        }
 
         file_put_contents($this->path($token).'.json', json_encode([
             'columns' => $columns,
@@ -291,7 +298,7 @@ class AssistantTableService
         $saved = ($message->meta ?: [])['tables'][$index] ?? null;
 
         if (! $saved) {
-            abort(404);
+            throw new ModelNotFoundException('La tabla de este mensaje ya no está disponible.');
         }
 
         $key = "ai_table:{$message_id}:{$index}";
@@ -301,8 +308,12 @@ class AssistantTableService
 
         if (! $data) {
             $created = $this->create($user, $saved['sql'], $saved['include_deleted']);
-            Cache::put($key, $created['token'], now()->addMinutes(config('assistant_chat.table_minutes')));
-            $data = $this->read($created['token'], $user);
+
+            if ($created['token']) {
+                Cache::put($key, $created['token'], now()->addMinutes(config('assistant_chat.table_minutes')));
+            }
+
+            $data = $created['token'] ? $this->read($created['token'], $user) : ['columns' => [], 'rows' => [], 'row_count' => 0, 'truncated' => false];
             $refreshed = true;
         }
 

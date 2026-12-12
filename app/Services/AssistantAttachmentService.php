@@ -51,11 +51,15 @@ class AssistantAttachmentService
      * Guarda los adjuntos subidos y devuelve de cada uno su ruta absoluta y relativa a storage/app, el nombre original, el
      * tipo (image, pdf o excel) y sus datos (páginas, hojas, filas).
      *
+     * `$prepared` trae, por posición de cada archivo de `$files`, lo que la validación de la petición ya averiguó (tipo real,
+     * extensión real, páginas del PDF o texto convertido del Excel) para no volver a abrir el archivo.
+     *
      * @param  array<int, UploadedFile>  $images
      * @param  array<int, UploadedFile>  $files
-     * @return array<int, array{path: string, relative: string, name: string, size: int, kind: string, pages: ?int}>
+     * @param  array<int, array<string, mixed>>  $prepared
+     * @return array<int, array{path: string, relative: string, name: string, size: int, kind: string, ext: string, pages: ?int}>
      */
-    public function store(int $user_id, string $conversation_id, array $images, array $files = []): array
+    public function store(int $user_id, string $conversation_id, array $images, array $files = [], array $prepared = []): array
     {
         if (! $images && ! $files) {
             return [];
@@ -74,10 +78,12 @@ class AssistantAttachmentService
                 $stored[] = $this->image($file, $folder);
             }
 
-            foreach ($files as $file) {
-                $stored[] = strtolower($file->getClientOriginalExtension()) === 'pdf'
-                    ? $this->move($file, $folder, 'pdf', 'pdf')
-                    : $this->spreadsheet($file, $folder);
+            foreach ($files as $index => $file) {
+                $info = $prepared[$index] ?? $this->detect($file) ?? throw new \InvalidArgumentException("«{$file->getClientOriginalName()}» no es un archivo permitido (PDF, Excel o CSV).");
+
+                $stored[] = $info['kind'] === 'pdf'
+                    ? $this->move($file, $folder, 'pdf', 'pdf', $info['pages'] ?? null)
+                    : $this->spreadsheet($file, $folder, $info);
             }
         } catch (\Throwable $e) {
             $this->delete($stored);
@@ -121,40 +127,85 @@ class AssistantAttachmentService
     }
 
     /**
-     * Excel o CSV: se guarda el original (la pantalla lo muestra). El texto que lee Claude se arma al enviar el turno
-     * (`excelText`) y los datos de lo leído se anotan aquí para el registro de costos.
+     * Qué es de verdad un archivo (PDF o Excel/CSV), por su contenido y no por su nombre: un `.xlsx` renombrado a `.pdf` es un
+     * Excel. Un CSV solo se acepta si el contenido es texto Y la extensión declarada es `.csv` (así no entran `.txt`, `.json`
+     * u otros archivos de texto). Devuelve null si no es nada de eso.
+     *
+     * @return array{kind: string, ext: string}|null
      */
-    private function spreadsheet(UploadedFile $file, string $folder): array
+    public function detect(UploadedFile $file): ?array
     {
-        $extension = strtolower($file->getClientOriginalExtension());
-        $converted = app(AssistantSpreadsheetService::class)->convert($file->getRealPath(), $file->getClientOriginalName());
-        $item = $this->move($file, $folder, 'excel', $extension);
+        $handle = @fopen($file->getRealPath(), 'rb');
+
+        if (! $handle) {
+            return null;
+        }
+
+        $head = (string) fread($handle, 4096);
+        fclose($handle);
+
+        if (str_contains(substr($head, 0, 1024), '%PDF-')) {
+            return ['kind' => 'pdf', 'ext' => 'pdf'];
+        }
+
+        if (str_starts_with($head, "PK\x03\x04")) {
+            $zip = new \ZipArchive();
+            $xlsx = $zip->open($file->getRealPath()) === true && $zip->locateName('xl/workbook.xml') !== false;
+            $zip->close();
+
+            return $xlsx ? ['kind' => 'excel', 'ext' => 'xlsx'] : null;
+        }
+
+        if (str_starts_with($head, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) {
+            return ['kind' => 'excel', 'ext' => 'xls'];
+        }
+
+        if (strtolower($file->getClientOriginalExtension()) === 'csv' && $head !== '' && ! preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $head)) {
+            return ['kind' => 'excel', 'ext' => 'csv'];
+        }
+
+        return null;
+    }
+
+    /**
+     * Excel o CSV: se guarda el original (la pantalla lo muestra) y, junto a él, el texto que lee Claude (`<archivo>.txt`),
+     * ya convertido en la validación de la petición para no abrir el archivo otra vez. Los datos de lo leído se anotan para
+     * el registro de costos.
+     */
+    private function spreadsheet(UploadedFile $file, string $folder, array $info): array
+    {
+        $converted = $info['converted'] ?? app(AssistantSpreadsheetService::class)->convert($file->getRealPath(), $file->getClientOriginalName(), $info['ext']);
+        $item = $this->move($file, $folder, 'excel', $info['ext']);
+        file_put_contents($item['path'].'.txt', $converted['text']);
 
         return $item + ['sheets' => count($converted['sheets']), 'rows' => $converted['rows']];
     }
 
     /**
-     * Texto que se le envía a Claude de un Excel o CSV guardado: se escribe junto al original (misma carpeta de fecha, así
-     * lo borra la limpieza diaria) y se devuelve su ruta. Se envía como archivo y no en base64 porque el SDK guarda en la
-     * base de datos lo que recibe: un archivo guarda solo su ruta, un texto largo desbordaría la columna.
+     * Texto que se le envía a Claude de un Excel o CSV guardado: el archivo `<archivo>.txt` que ya se escribió al guardar (misma
+     * carpeta de fecha, así lo borra la limpieza diaria); si no está, se convierte de nuevo. Se envía como archivo y no en base64
+     * porque el SDK guarda en la base de datos lo que recibe: un archivo guarda solo su ruta, un texto largo desbordaría la columna.
      */
     public function excelTextFile(array $item): string
     {
         $path = $item['path'].'.txt';
-        file_put_contents($path, app(AssistantSpreadsheetService::class)->convert($item['path'], $item['name'])['text']);
+
+        if (! is_file($path)) {
+            file_put_contents($path, app(AssistantSpreadsheetService::class)->convert($item['path'], $item['name'], $item['ext'] ?? null)['text']);
+        }
 
         return $path;
     }
 
-    private function move(UploadedFile $file, string $folder, string $kind, string $extension): array
+    private function move(UploadedFile $file, string $folder, string $kind, string $extension, ?int $pages = null): array
     {
         $name = Str::uuid().'.'.$extension;
         $file->move($folder, $name);
 
-        return $this->item($folder.DIRECTORY_SEPARATOR.$name, $file->getClientOriginalName(), $kind);
+        return $this->item($folder.DIRECTORY_SEPARATOR.$name, $file->getClientOriginalName(), $kind, $pages);
     }
 
-    private function item(string $path, string $original_name, string $kind): array
+    private function item(string $path, string $original_name, string $kind, ?int $pages = null): array
     {
         return [
             'path' => $path,
@@ -162,7 +213,8 @@ class AssistantAttachmentService
             'name' => Str::limit($original_name, 120, ''),
             'size' => filesize($path),
             'kind' => $kind,
-            'pages' => $kind === 'pdf' ? $this->pages($path) : null,
+            'ext' => strtolower(pathinfo($path, PATHINFO_EXTENSION)),
+            'pages' => $kind === 'pdf' ? ($pages ?? $this->pages($path)) : null,
         ];
     }
 
@@ -354,6 +406,8 @@ class AssistantAttachmentService
                 'name' => $item['name'],
                 'path' => $item['relative'],
                 'mime' => null,
+                'kind' => $item['kind'],
+                'ext' => $item['ext'] ?? strtolower(pathinfo($item['relative'], PATHINFO_EXTENSION)),
             ])
             ->values()
             ->all();
@@ -399,8 +453,8 @@ class AssistantAttachmentService
     public function delete(array $items): void
     {
         foreach ($items as $item) {
-            if (is_file($item['path'])) {
-                @unlink($item['path']);
+            foreach ([$item['path'], $item['path'].'.txt'] as $file) {
+                is_file($file) && @unlink($file);
             }
         }
     }

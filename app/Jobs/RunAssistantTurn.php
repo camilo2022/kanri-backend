@@ -5,11 +5,13 @@ namespace App\Jobs;
 use App\Ai\Agents\KanriAssistant;
 use App\Events\AssistantReplyReady;
 use App\Exceptions\AssistantAttachmentException;
+use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
 use App\Services\AssistantClarificationService;
 use App\Services\AssistantLinkService;
+use App\Services\AssistantTurnClock;
 use App\Services\AssistantTableService;
 use App\Support\AuditOrigin;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +19,6 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
-use Laravel\Ai\Models\Conversation;
 use Throwable;
 
 class RunAssistantTurn implements ShouldQueue
@@ -48,6 +49,8 @@ class RunAssistantTurn implements ShouldQueue
 
     public function handle(): void
     {
+        app(AssistantTurnClock::class)->start();
+
         $service = new AssistantChatService();
         $user = User::find($this->user_id);
 
@@ -88,9 +91,9 @@ class RunAssistantTurn implements ShouldQueue
 
             $service->cleanUserMessage($this->conversation_id, $this->message);
 
-            $service->logResponse($user, $response, $with_files
+            $service->logResponse($user, $response, ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1), 'pasos' => $response->steps->count()] + ($with_files
                 ? ['adjuntos' => collect($this->attachments)->map(fn (array $item) => array_filter(['tipo' => $item['kind'], 'kb' => (int) round($item['size'] / 1024), 'paginas' => $item['pages'] ?? null, 'hojas' => $item['sheets'] ?? null, 'filas' => $item['rows'] ?? null]))->all()]
-                : []);
+                : []));
             $this->free || $service->countMessage($user);
             $attachments->link($this->conversation_id, $this->attachments);
 
@@ -151,13 +154,13 @@ class RunAssistantTurn implements ShouldQueue
     {
         $service->logFailure($user, $e);
 
+        if ($e instanceof AssistantTurnTimeoutException) {
+            Log::channel('ai')->warning('turno_cortado', ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1)]);
+        }
+
         app(AssistantTableService::class)->discard($this->run_id);
         app(AssistantLinkService::class)->discard($this->run_id);
         app(AssistantClarificationService::class)->discard($this->run_id);
-
-        if ($this->is_new) {
-            Conversation::query()->whereKey($this->conversation_id)->doesntHave('messages')->delete();
-        }
 
         [$text, $code] = $service->apiError($e);
         $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
