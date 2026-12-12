@@ -67,19 +67,19 @@ class AssistantClarificationService
      *
      * @param  array{intro: string, questions: array<int, array<string, mixed>>}  $clarification
      */
-    public function register(User $user, array $clarification): void
+    public function register(string $run_id, array $clarification): void
     {
-        Cache::put('ai_run_clarify:'.$user->id, $clarification, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
+        Cache::put('ai_run_clarify:'.$run_id, $clarification, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
     }
 
-    public function registered(User $user): ?array
+    public function registered(string $run_id): ?array
     {
-        return Cache::get('ai_run_clarify:'.$user->id);
+        return Cache::get('ai_run_clarify:'.$run_id);
     }
 
-    public function discard(User $user): void
+    public function discard(string $run_id): void
     {
-        Cache::forget('ai_run_clarify:'.$user->id);
+        Cache::forget('ai_run_clarify:'.$run_id);
     }
 
     /**
@@ -88,10 +88,10 @@ class AssistantClarificationService
      *
      * @return array{message_id: string, clarification: array<string, mixed>}|null
      */
-    public function attach(User $user, string $conversation_id): ?array
+    public function attach(string $run_id, string $conversation_id): ?array
     {
-        $clarification = $this->registered($user);
-        $this->discard($user);
+        $clarification = $this->registered($run_id);
+        $this->discard($run_id);
 
         if (! $clarification) {
             return null;

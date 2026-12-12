@@ -32,7 +32,7 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
         RemembersConversations::messages as private storedMessages;
     }
 
-    public function __construct(private User $user, private ?string $model = null, private bool $cache_turn = false, private ?string $conversation_id = null) {}
+    public function __construct(private User $user, private ?string $model = null, private bool $cache_turn = false, private ?string $conversation_id = null, private string $run_id = '') {}
 
     public function provider(): string
     {
@@ -69,9 +69,9 @@ class KanriAssistant implements Agent, HasProviderOptions, HasTools, RemembersCo
         return [
             new ContextoNegocio($this->user),
             new QueryData($this->user),
-            new ShowTable($this->user),
-            new GetLink($this->user),
-            new AskClarification($this->user, $this->conversation_id),
+            new ShowTable($this->user, $this->run_id),
+            new GetLink($this->user, $this->run_id),
+            new AskClarification($this->user, $this->run_id, $this->conversation_id),
             new DescribeTables($this->user),
             new SearchRoutes($this->user),
             new ReadData($this->user),

@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Exceptions\AssistantAttachmentException;
 use App\Models\User;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -28,17 +30,33 @@ class AssistantChatService
     }
 
     /**
-     * Una respuesta a la vez por persona: el bloqueo vence solo, así nadie queda bloqueado si el worker se cae.
+     * Un turno activo a la vez por persona: se registra el `run_id` y dura lo que dure el turno completo, cola incluida. Si el
+     * turno registrado ya terminó (`done` o `failed`) pero no soltó el bloqueo, se toma su lugar. El vencimiento (`lock_seconds`)
+     * es solo la red de seguridad por si el worker se cae.
      */
     public function acquireRun(User $user, string $run_id): bool
     {
-        return Cache::add('ai_run_lock:'.$user->id, $run_id, config('assistant_chat.lock_seconds'));
+        $key = 'ai_run_active:'.$user->id;
+
+        if (! Cache::add($key, $run_id, config('assistant_chat.lock_seconds'))) {
+            $status = ($this->findRun((string) Cache::get($key)) ?? [])['status'] ?? null;
+
+            if (! in_array($status, ['done', 'failed'], true)) {
+                return false;
+            }
+
+            Cache::put($key, $run_id, config('assistant_chat.lock_seconds'));
+        }
+
+        $this->putRun($run_id, ['user_id' => $user->id, 'status' => 'queued']);
+
+        return true;
     }
 
     public function releaseRun(User $user, string $run_id): void
     {
-        if (Cache::get('ai_run_lock:'.$user->id) === $run_id) {
-            Cache::forget('ai_run_lock:'.$user->id);
+        if (Cache::get('ai_run_active:'.$user->id) === $run_id) {
+            Cache::forget('ai_run_active:'.$user->id);
         }
     }
 
@@ -79,9 +97,31 @@ class AssistantChatService
     public function apiError(\Throwable $e): array
     {
         return match (true) {
+            $e instanceof AssistantAttachmentException => [$e->getMessage(), 422],
             $e instanceof InsufficientCreditsException => ['El asistente alcanzó el cupo de la empresa. Avísale a un administrador.', 503],
             $e instanceof ProviderOverloadedException, $e instanceof RateLimitedException, $e instanceof ProviderConnectionException => ['El asistente está ocupado, intenta en un minuto.', 503],
+            $this->rejectedAttachment($e) === 'password' => ['Uno de los PDF está protegido con contraseña. Quítale la protección (o ábrelo e imprímelo como un PDF nuevo) y vuelve a enviarlo.', 422],
+            $this->rejectedAttachment($e) === 'file' => ['No pude leer uno de los archivos adjuntos. Revisa que no esté protegido ni dañado.', 422],
             default => ['No pude obtener la respuesta en este momento. Intenta de nuevo.', 500],
+        };
+    }
+
+    /**
+     * La API responde 400 cuando no acepta un adjunto (PDF con contraseña, imagen o documento dañado). Devuelve 'password',
+     * 'file' o null si el error es otro.
+     */
+    private function rejectedAttachment(\Throwable $e): ?string
+    {
+        if (! $e instanceof RequestException || $e->response?->status() !== 400) {
+            return null;
+        }
+
+        $body = $e->response->body();
+
+        return match (true) {
+            str_contains($body, 'password protected') => 'password',
+            (bool) preg_match('/\b(pdf|document|image|media_type|base64)\b/i', $body) => 'file',
+            default => null,
         };
     }
 

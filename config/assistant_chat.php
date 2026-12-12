@@ -35,11 +35,12 @@ return [
     'timeout_seconds' => 90,
 
     // Cola de los turnos de Blessi (worker propio, separado de `notification`), tiempo máximo del job (menor que el
-    // retry_after de la cola) y vida del bloqueo de una respuesta a la vez por persona (un poco más que el job).
+    // retry_after de la cola) y vencimiento de seguridad del turno activo de cada persona (un turno a la vez, cola incluida; se
+    // suelta al terminar el turno y solo vence si el worker se cae). Debe igualar el tope total de espera de la pantalla.
     'queue' => 'assistant',
     'queue_connection' => 'database-assistant',
     'job_timeout_seconds' => 110,
-    'lock_seconds' => 140,
+    'lock_seconds' => 300,
 
     'messages_per_day' => (int) env('ASSISTANT_CHAT_MESSAGES_PER_DAY', 100),
     'timezone' => 'America/Bogota',
@@ -57,12 +58,14 @@ return [
     'link_max_per_answer' => 6,
 
     // Adjuntos que la persona envía: máximo por mensaje (imágenes y archivos juntos), tamaño de cada imagen y de cada PDF en KB,
-    // páginas máximas sumando los PDF de un mensaje, modelo fijo cuando el mensaje lleva adjuntos (debe estar en `prices`) y
+    // páginas máximas sumando los PDF de un mensaje, KB máximos sumando todos los adjuntos de un mensaje (la API de Claude
+    // rechaza peticiones de más de 32 MB y el base64 pesa un tercio más), modelo fijo cuando el mensaje lleva adjuntos (debe estar en `prices`) y
     // minutos después de los cuales la limpieza programada borra los archivos temporales que quedaron de más.
     'attachment_max_count' => 3,
     'image_max_kb' => 5120,
     'pdf_max_kb' => 10240,
     'pdf_max_pages' => 20,
+    'attachment_max_total_kb' => (int) env('ASSISTANT_CHAT_ATTACHMENT_MAX_TOTAL_KB', 15360),
     'excel_max_kb' => 2048,
     'excel_max_rows' => 2000,
     'excel_max_columns' => 30,

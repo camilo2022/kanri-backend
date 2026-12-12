@@ -15,7 +15,7 @@ class ShowTable implements Tool
 {
     use RunsAssistantTool;
 
-    public function __construct(private User $user) {}
+    public function __construct(private User $user, private string $run_id) {}
 
     public function name(): string
     {
@@ -51,14 +51,14 @@ class ShowTable implements Tool
         $service = app(AssistantTableService::class);
 
         return $this->execute($this->user, 'show_table', ['sql' => $sql, 'title' => $title], function () use ($service, $sql, $title, $include_deleted, $groups) {
-            if (count($service->registered($this->user)) >= config('assistant_chat.table_max_per_answer')) {
+            if (count($service->registered($this->run_id)) >= config('assistant_chat.table_max_per_answer')) {
                 throw new McpFailure(['ok' => false, 'type' => 'limit', 'message' => 'Ya mostraste '.config('assistant_chat.table_max_per_answer').' tablas en esta respuesta. Resume el resto con texto o pídele a la persona que lo pregunte aparte.']);
             }
 
             $table = $service->create($this->user, $sql, $include_deleted);
 
             if ($table['row_count']) {
-                $service->register($this->user, ['token' => $table['token'], 'title' => $title, 'sql' => $sql, 'include_deleted' => $include_deleted, 'groups' => $service->groupsFor($groups, $table['columns']), 'row_count' => $table['row_count'], 'truncated' => $table['truncated']]);
+                $service->register($this->run_id, ['token' => $table['token'], 'title' => $title, 'sql' => $sql, 'include_deleted' => $include_deleted, 'groups' => $service->groupsFor($groups, $table['columns']), 'row_count' => $table['row_count'], 'truncated' => $table['truncated']]);
             }
 
             $max = number_format(config('assistant_chat.table_max_rows'), 0, ',', '.');

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Ai\Agents\KanriAssistant;
 use App\Events\AssistantReplyReady;
+use App\Exceptions\AssistantAttachmentException;
 use App\Models\User;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
@@ -61,13 +62,16 @@ class RunAssistantTurn implements ShouldQueue
         $service->putRun($this->run_id, array_merge($run, ['status' => 'running']));
 
         app()->instance(AuditOrigin::CHAT, true);
-        app(AssistantLinkService::class)->discard($user);
-        app(AssistantTableService::class)->discard($user);
-        app(AssistantClarificationService::class)->discard($user);
 
         $attachments = app(AssistantAttachmentService::class);
 
         try {
+            if ($error = $attachments->limitsError($this->attachments)) {
+                $attachments->delete($this->attachments);
+
+                throw new AssistantAttachmentException($error);
+            }
+
             $files = collect($this->attachments)
                 ->map(fn (array $item) => match (true) {
                     $item['kind'] === 'image' => Image::fromPath($item['path'])->as($item['name']),
@@ -78,7 +82,7 @@ class RunAssistantTurn implements ShouldQueue
             $with_files = $files !== [];
 
             // Con adjuntos (imágenes o archivos) siempre se usa el modelo fijo de config (Sonnet), aunque la persona haya elegido otro
-            $response = (new KanriAssistant($user, $with_files ? config('assistant_chat.image_model') : $this->model, $with_files, $this->conversation_id))
+            $response = (new KanriAssistant($user, $with_files ? config('assistant_chat.image_model') : $this->model, $with_files, $this->conversation_id, $this->run_id))
                 ->continue($this->conversation_id, $user)
                 ->prompt($this->prompt(), attachments: $files);
 
@@ -97,9 +101,9 @@ class RunAssistantTurn implements ShouldQueue
                 $text = $service->emptyReplyText();
             }
 
-            $tables = app(AssistantTableService::class)->attach($user, $this->conversation_id);
-            $links = app(AssistantLinkService::class)->attach($user, $this->conversation_id);
-            $clarification = app(AssistantClarificationService::class)->attach($user, $this->conversation_id);
+            $tables = app(AssistantTableService::class)->attach($this->run_id, $this->conversation_id);
+            $links = app(AssistantLinkService::class)->attach($this->run_id, $this->conversation_id);
+            $clarification = app(AssistantClarificationService::class)->attach($this->run_id, $this->conversation_id);
 
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
@@ -146,6 +150,10 @@ class RunAssistantTurn implements ShouldQueue
     private function markFailed(Throwable $e, AssistantChatService $service, User $user): void
     {
         $service->logFailure($user, $e);
+
+        app(AssistantTableService::class)->discard($this->run_id);
+        app(AssistantLinkService::class)->discard($this->run_id);
+        app(AssistantClarificationService::class)->discard($this->run_id);
 
         if ($this->is_new) {
             Conversation::query()->whereKey($this->conversation_id)->doesntHave('messages')->delete();
