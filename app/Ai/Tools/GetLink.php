@@ -15,7 +15,7 @@ class GetLink implements Tool
 {
     use RunsAssistantTool;
 
-    public function __construct(private User $user) {}
+    public function __construct(private User $user, private string $run_id) {}
 
     public function name(): string
     {
@@ -42,13 +42,13 @@ class GetLink implements Tool
         $service = app(AssistantLinkService::class);
 
         return $this->execute($this->user, 'get_link', $parameters, function () use ($service, $parameters) {
-            if (count($service->registered($this->user)) >= config('assistant_chat.link_max_per_answer')) {
+            if (count($service->registered($this->run_id)) >= config('assistant_chat.link_max_per_answer')) {
                 throw new McpFailure(['ok' => false, 'type' => 'limit', 'message' => 'Ya mostraste '.config('assistant_chat.link_max_per_answer').' enlaces en esta respuesta. Dile a la persona que pida el resto aparte.']);
             }
 
             $link = $service->resolve($this->user, $parameters['type'], $parameters['reference'], $parameters['lot']);
 
-            $service->register($this->user, ['type' => $link['type'], 'reference' => $link['code'], 'lot' => $link['lot']]);
+            $service->register($this->run_id, ['type' => $link['type'], 'reference' => $link['code'], 'lot' => $link['lot']]);
 
             return [
                 'ok' => true,

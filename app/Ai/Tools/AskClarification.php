@@ -15,7 +15,7 @@ class AskClarification implements Tool
 {
     use RunsAssistantTool;
 
-    public function __construct(private User $user, private ?string $conversation_id = null) {}
+    public function __construct(private User $user, private string $run_id, private ?string $conversation_id = null) {}
 
     public function name(): string
     {
@@ -55,7 +55,7 @@ class AskClarification implements Tool
                 throw new McpFailure(['ok' => false, 'type' => 'limit', 'message' => 'Ya hiciste una ronda de aclaración en esta conversación. No vuelvas a preguntar: usa la opción por defecto, responde con lo que tienes y dile a la persona qué supusiste.']);
             }
 
-            $service->register($this->user, $service->normalize($intro, $questions));
+            $service->register($this->run_id, $service->normalize($intro, $questions));
 
             return [
                 'ok' => true,

@@ -11,6 +11,9 @@ use Intervention\Image\Format;
 use Intervention\Image\ImageManager;
 use Laravel\Ai\Models\Conversation;
 use setasign\Fpdi\Fpdi;
+use Smalot\PdfParser\Config;
+use Smalot\PdfParser\Element\ElementBoolean;
+use Smalot\PdfParser\Parser;
 
 /**
  * Adjuntos del chat (imágenes, PDF y Excel/CSV). Se guardan una sola vez, en una carpeta privada (fuera de public) con la
@@ -164,18 +167,158 @@ class AssistantAttachmentService
     }
 
     /**
-     * Páginas de un PDF, o null si no se pudo contar (por ejemplo, formatos con referencias cruzadas comprimidas).
+     * Páginas de un PDF, o null si no se pudo contar. FPDI no abre los PDF con referencias cruzadas comprimidas (Word, Chrome,
+     * escáneres), así que el segundo intento los lee con smalot/pdfparser. Un null nunca debe tratarse como 0 páginas.
      */
     public function pages(string $path): ?int
     {
         try {
-            return (new Fpdi())->setSourceFile($path);
+            return (new Fpdi())->setSourceFile($path) ?: null;
         } catch (\Throwable) {
-            $raw = (string) @file_get_contents($path);
-            $count = preg_match_all('/\/Type\s*\/Page(?![s\w])/', $raw);
-
-            return $count ?: null;
         }
+
+        try {
+            return count((new Parser([], $this->parserConfig()))->parseFile($path)->getPages()) ?: null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function parserConfig(): Config
+    {
+        $config = new Config();
+        $config->setIgnoreEncryption(true);
+
+        return $config;
+    }
+
+    /**
+     * Indica si el PDF pide contraseña para abrirse (la API de Claude lo rechaza). Los PDF con solo restricciones (copiar,
+     * imprimir) se abren con la contraseña vacía y la API los acepta, así que no cuentan. Se comprueba la contraseña vacía
+     * contra /U como indica la especificación (revisiones 2 a 4, RC4 y AES de 128 bits). Si no se puede comprobar (AES de
+     * 256 bits o estructura rara) devuelve false y el error de la API se traduce en `AssistantChatService::apiError`.
+     */
+    public function needsPassword(string $path): bool
+    {
+        $raw = (string) @file_get_contents($path);
+
+        if (! str_contains($raw, '/Encrypt')) {
+            return false;
+        }
+
+        try {
+            $encrypt = (new Parser([], $this->parserConfig()))->parseContent($raw)->getTrailer()->get('Encrypt');
+            $revision = (int) $encrypt->get('R')->getContent();
+
+            if (! in_array($revision, [2, 3, 4], true) || ! preg_match('/\/ID\s*\[\s*<([0-9a-fA-F]+)>/', $raw, $id)) {
+                return false;
+            }
+
+            $user = $encrypt->get('U')->getContent();
+            $length = $revision === 2 ? 5 : intdiv((int) ($encrypt->get('Length')->getContent() ?: 40), 8);
+            $pad = hex2bin('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A');
+            $first_id = hex2bin($id[1]);
+            $metadata = $encrypt->get('EncryptMetadata');
+            $without_metadata = $revision >= 4 && $metadata instanceof ElementBoolean && $metadata->getContent() === false;
+
+            $hash = md5($pad.substr($encrypt->get('O')->getContent(), 0, 32).pack('V', (int) $encrypt->get('P')->getContent() & 0xFFFFFFFF).$first_id.($without_metadata ? "\xFF\xFF\xFF\xFF" : ''), true);
+
+            for ($i = 0; $revision >= 3 && $i < 50; $i++) {
+                $hash = md5(substr($hash, 0, $length), true);
+            }
+
+            $key = substr($hash, 0, $length);
+
+            if ($revision === 2) {
+                return $this->rc4($key, $pad) !== $user;
+            }
+
+            $check = $this->rc4($key, md5($pad.$first_id, true));
+
+            for ($i = 1; $i <= 19; $i++) {
+                $check = $this->rc4(implode('', array_map(fn (string $byte) => chr(ord($byte) ^ $i), str_split($key))), $check);
+            }
+
+            return substr($check, 0, 16) !== substr($user, 0, 16);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function rc4(string $key, string $data): string
+    {
+        $state = range(0, 255);
+        $j = 0;
+        $length = strlen($key);
+
+        for ($i = 0; $i < 256; $i++) {
+            $j = ($j + $state[$i] + ord($key[$i % $length])) & 255;
+            [$state[$i], $state[$j]] = [$state[$j], $state[$i]];
+        }
+
+        $i = $j = 0;
+        $out = '';
+
+        for ($k = 0, $size = strlen($data); $k < $size; $k++) {
+            $i = ($i + 1) & 255;
+            $j = ($j + $state[$i]) & 255;
+            [$state[$i], $state[$j]] = [$state[$j], $state[$i]];
+            $out .= $data[$k] ^ chr($state[($state[$i] + $state[$j]) & 255]);
+        }
+
+        return $out;
+    }
+
+    public function passwordMessage(string $name): string
+    {
+        return "«{$name}» está protegido con contraseña. Quítale la protección (o ábrelo e imprímelo como un PDF nuevo) y vuelve a enviarlo.";
+    }
+
+    /**
+     * Revisa que los adjuntos ya guardados no superen el total de MB ni de páginas, y que cada PDF se haya podido contar.
+     * Devuelve el mensaje de error para la persona, o null si todo está dentro de los límites.
+     *
+     * @param  array<int, array{name: string, kind: string, size: int, pages?: int|null}>  $items
+     */
+    public function limitsError(array $items): ?string
+    {
+        $pages = 0;
+
+        foreach ($items as $item) {
+            if ($item['kind'] !== 'pdf') {
+                continue;
+            }
+
+            if ($this->needsPassword($item['path'])) {
+                return $this->passwordMessage($item['name']);
+            }
+
+            if (! ($item['pages'] ?? null)) {
+                return $this->unreadableMessage($item['name']);
+            }
+
+            $pages += $item['pages'];
+        }
+
+        if ($pages > config('assistant_chat.pdf_max_pages')) {
+            return "Los PDF suman {$pages} páginas y el máximo es ".config('assistant_chat.pdf_max_pages').' por mensaje.';
+        }
+
+        if (array_sum(array_column($items, 'size')) > config('assistant_chat.attachment_max_total_kb') * 1024) {
+            return $this->totalMessage();
+        }
+
+        return null;
+    }
+
+    public function unreadableMessage(string $name): string
+    {
+        return "No pude leer cuántas páginas tiene «{$name}». Ábrelo y vuelve a guardarlo como PDF (Imprimir → Guardar como PDF), o envía solo las páginas que necesitas.";
+    }
+
+    public function totalMessage(): string
+    {
+        return 'Los adjuntos suman más de '.(config('assistant_chat.attachment_max_total_kb') / 1024).' MB por mensaje. Envía menos archivos o más livianos.';
     }
 
     /**
@@ -190,11 +333,16 @@ class AssistantAttachmentService
             return;
         }
 
+        $normalize = fn (?string $path) => str_replace('\\', '/', (string) $path);
+        $paths = collect($items)->flatMap(fn (array $item) => [$normalize($item['path']), $normalize($item['path']).'.txt'])->all();
+
         $message = Conversation::query()->find($conversation_id)?->messages()
             ->where('role', 'user')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->first();
+            ->limit(20)
+            ->get()
+            ->first(fn ($candidate) => collect($candidate->attachments ?: [])->contains(fn ($saved) => in_array($normalize($saved['path'] ?? null), $paths, true)));
 
         if (! $message) {
             return;

@@ -139,33 +139,32 @@ class AssistantTableService
      *
      * @param  array<string, mixed>  $table
      */
-    public function register(User $user, array $table): void
+    public function register(string $run_id, array $table): void
     {
-        $tables = $this->registered($user);
+        $tables = $this->registered($run_id);
         $tables[] = $table;
 
-        Cache::put('ai_run_tables:'.$user->id, $tables, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
+        Cache::put('ai_run_tables:'.$run_id, $tables, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
     }
 
     /**
-     * Descarta las tablas anotadas de un turno anterior que no llegó a terminar (y borra sus filas), para que no se peguen a la
-     * respuesta de este.
+     * Descarta las tablas anotadas de un turno que no llegó a terminar (y borra sus filas).
      */
-    public function discard(User $user): void
+    public function discard(string $run_id): void
     {
-        foreach ($this->registered($user) as $table) {
+        foreach ($this->registered($run_id) as $table) {
             $this->forget($table['token']);
         }
 
-        Cache::forget('ai_run_tables:'.$user->id);
+        Cache::forget('ai_run_tables:'.$run_id);
     }
 
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function registered(User $user): array
+    public function registered(string $run_id): array
     {
-        return Cache::get('ai_run_tables:'.$user->id, []);
+        return Cache::get('ai_run_tables:'.$run_id, []);
     }
 
     /**
@@ -174,10 +173,10 @@ class AssistantTableService
      *
      * @return array{message_id: string, tables: array<int, array<string, mixed>>}|null
      */
-    public function attach(User $user, string $conversation_id): ?array
+    public function attach(string $run_id, string $conversation_id): ?array
     {
-        $tables = $this->registered($user);
-        Cache::forget('ai_run_tables:'.$user->id);
+        $tables = $this->registered($run_id);
+        Cache::forget('ai_run_tables:'.$run_id);
 
         if (! $tables) {
             return null;

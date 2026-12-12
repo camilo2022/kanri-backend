@@ -116,31 +116,31 @@ class AssistantLinkService
      *
      * @param  array{type: string, reference: string, lot: ?string}  $link
      */
-    public function register(User $user, array $link): void
+    public function register(string $run_id, array $link): void
     {
-        $links = $this->registered($user);
+        $links = $this->registered($run_id);
 
         if (! collect($links)->contains(fn (array $saved) => $saved === $link)) {
             $links[] = $link;
         }
 
-        Cache::put('ai_run_links:'.$user->id, $links, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
+        Cache::put('ai_run_links:'.$run_id, $links, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
     }
 
     /**
-     * Descarta lo anotado de un turno anterior que no llegó a terminar, para que no se pegue a la respuesta de este.
+     * Descarta lo anotado de un turno que no llegó a terminar.
      */
-    public function discard(User $user): void
+    public function discard(string $run_id): void
     {
-        Cache::forget('ai_run_links:'.$user->id);
+        Cache::forget('ai_run_links:'.$run_id);
     }
 
     /**
      * @return array<int, array{type: string, reference: string, lot: ?string}>
      */
-    public function registered(User $user): array
+    public function registered(string $run_id): array
     {
-        return Cache::get('ai_run_links:'.$user->id, []);
+        return Cache::get('ai_run_links:'.$run_id, []);
     }
 
     /**
@@ -150,10 +150,10 @@ class AssistantLinkService
      *
      * @return array{message_id: string, links: array<int, array{type: string, reference: string, lot: ?string}>}|null
      */
-    public function attach(User $user, string $conversation_id): ?array
+    public function attach(string $run_id, string $conversation_id): ?array
     {
-        $links = $this->registered($user);
-        Cache::forget('ai_run_links:'.$user->id);
+        $links = $this->registered($run_id);
+        Cache::forget('ai_run_links:'.$run_id);
 
         if (! $links) {
             return null;

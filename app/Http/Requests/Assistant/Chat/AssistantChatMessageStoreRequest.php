@@ -76,13 +76,36 @@ class AssistantChatMessageStoreRequest extends FormRequest
             return;
         }
 
+        $attachments = app(AssistantAttachmentService::class);
+        $total = array_sum(array_map(fn ($file) => $file->getSize(), [...$this->file('images', []), ...$this->file('files', [])]));
+
+        if ($total > config('assistant_chat.attachment_max_total_kb') * 1024) {
+            $validator->errors()->add('files', $attachments->totalMessage());
+
+            return;
+        }
+
         $pages = 0;
 
         foreach ($this->file('files', []) as $file) {
             $extension = strtolower($file->getClientOriginalExtension());
 
             if ($extension === 'pdf') {
-                $pages += app(AssistantAttachmentService::class)->pages($file->getRealPath()) ?? 0;
+                if ($attachments->needsPassword($file->getRealPath())) {
+                    $validator->errors()->add('files', $attachments->passwordMessage($file->getClientOriginalName()));
+
+                    continue;
+                }
+
+                $count = $attachments->pages($file->getRealPath());
+
+                if (! $count) {
+                    $validator->errors()->add('files', $attachments->unreadableMessage($file->getClientOriginalName()));
+
+                    continue;
+                }
+
+                $pages += $count;
 
                 continue;
             }

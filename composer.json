@@ -24,6 +24,7 @@
         "owen-it/laravel-auditing": "^14.0",
         "setasign/fpdf": "^1.9",
         "setasign/fpdi": "^2.6",
+        "smalot/pdfparser": "^2.15",
         "spatie/laravel-permission": "^6.24"
     },
     "require-dev": {
