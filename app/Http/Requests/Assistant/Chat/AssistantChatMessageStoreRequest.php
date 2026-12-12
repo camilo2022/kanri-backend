@@ -43,7 +43,7 @@ class AssistantChatMessageStoreRequest extends FormRequest
             'images' => ['nullable', 'array', 'max:'.config('assistant_chat.attachment_max_count')],
             'images.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.config('assistant_chat.image_max_kb'), 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'files' => ['nullable', 'array', 'max:'.config('assistant_chat.attachment_max_count')],
-            'files.*' => ['file', 'mimes:pdf,xlsx,xls,csv,txt', 'max:'.config('assistant_chat.pdf_max_kb')],
+            'files.*' => ['file', 'max:'.config('assistant_chat.pdf_max_kb')],
         ];
     }
 
@@ -58,6 +58,14 @@ class AssistantChatMessageStoreRequest extends FormRequest
             }
         });
     }
+
+    /**
+     * Lo que averiguó la validación de cada archivo de `files` (tipo real, páginas del PDF, texto del Excel), por posición, para
+     * que guardar los adjuntos no vuelva a abrirlos.
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    public array $prepared = [];
 
     /**
      * Máximo de adjuntos por mensaje (imágenes y archivos juntos) y de páginas sumando todos los PDF del mensaje.
@@ -87,10 +95,16 @@ class AssistantChatMessageStoreRequest extends FormRequest
 
         $pages = 0;
 
-        foreach ($this->file('files', []) as $file) {
-            $extension = strtolower($file->getClientOriginalExtension());
+        foreach ($this->file('files', []) as $index => $file) {
+            $info = $attachments->detect($file);
 
-            if ($extension === 'pdf') {
+            if (! $info) {
+                $validator->errors()->add('files', "«{$file->getClientOriginalName()}» no es un archivo permitido (PDF, Excel o CSV).");
+
+                continue;
+            }
+
+            if ($info['kind'] === 'pdf') {
                 if ($attachments->needsPassword($file->getRealPath())) {
                     $validator->errors()->add('files', $attachments->passwordMessage($file->getClientOriginalName()));
 
@@ -106,12 +120,7 @@ class AssistantChatMessageStoreRequest extends FormRequest
                 }
 
                 $pages += $count;
-
-                continue;
-            }
-
-            if (! in_array($extension, ['xlsx', 'xls', 'csv'], true)) {
-                $validator->errors()->add('files', "«{$file->getClientOriginalName()}» no es un archivo permitido (PDF, Excel o CSV).");
+                $this->prepared[$index] = $info + ['pages' => $count];
 
                 continue;
             }
@@ -123,7 +132,7 @@ class AssistantChatMessageStoreRequest extends FormRequest
             }
 
             try {
-                app(AssistantSpreadsheetService::class)->convert($file->getRealPath(), $file->getClientOriginalName());
+                $this->prepared[$index] = $info + ['converted' => app(AssistantSpreadsheetService::class)->convert($file->getRealPath(), $file->getClientOriginalName(), $info['ext'])];
             } catch (\InvalidArgumentException $e) {
                 $validator->errors()->add('files', $e->getMessage());
             }

@@ -11,6 +11,38 @@ class AssistantGuideService
 {
     private const SUGGESTIONS_HEADING = "\n## Sugerencias";
 
+    /**
+     * Lo ya procesado de las guías, por proceso del worker. Cada entrada guarda la firma de los archivos de los que salió (su
+     * fecha de modificación): si una guía se edita, la firma cambia y se vuelve a leer sin reiniciar el worker.
+     *
+     * @var array<string, array{signature: string, value: mixed}>
+     */
+    private static array $memo = [];
+
+    /**
+     * @param  array<int, string>  $files
+     */
+    private function remember(string $key, array $files, callable $build): mixed
+    {
+        clearstatcache();
+
+        $signature = md5(implode('|', array_map(fn (string $file) => $file.':'.(@filemtime($file) ?: 0), $files)));
+
+        if ((self::$memo[$key]['signature'] ?? null) !== $signature) {
+            self::$memo[$key] = ['signature' => $signature, 'value' => $build()];
+        }
+
+        return self::$memo[$key]['value'];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function files(): array
+    {
+        return array_merge(glob(resource_path('assistant/guias/*.md')) ?: [], [resource_path('assistant/mapa-de-datos.md')]);
+    }
+
     public function topics(): array
     {
         return collect(glob(resource_path('assistant/guias/*.md')))
@@ -29,10 +61,14 @@ class AssistantGuideService
             return null;
         }
 
-        $text = trim(file_get_contents(resource_path("assistant/guias/{$topic}.md")));
-        $cut = strpos($text, self::SUGGESTIONS_HEADING);
+        $path = resource_path("assistant/guias/{$topic}.md");
 
-        return $cut === false ? $text : trim(substr($text, 0, $cut));
+        return $this->remember('guide.'.$topic, [$path], function () use ($path) {
+            $text = trim(file_get_contents($path));
+            $cut = strpos($text, self::SUGGESTIONS_HEADING);
+
+            return $cut === false ? $text : trim(substr($text, 0, $cut));
+        });
     }
 
     /**
@@ -40,13 +76,20 @@ class AssistantGuideService
      */
     public function dataMap(): string
     {
-        return trim(file_get_contents(resource_path('assistant/mapa-de-datos.md')));
+        $path = resource_path('assistant/mapa-de-datos.md');
+
+        return $this->remember('map', [$path], fn () => trim(file_get_contents($path)));
     }
 
     /**
      * Consultas de ejemplo de todas las guías: nombre => SQL normalizado (los valores quedan como ?).
      */
     public function queries(): array
+    {
+        return $this->remember('queries', $this->files(), fn () => $this->buildQueries());
+    }
+
+    private function buildQueries(): array
     {
         $queries = [];
 
@@ -281,6 +324,14 @@ class AssistantGuideService
      * @return array<int, array<string, mixed>>
      */
     private function suggestionDefinitions(): array
+    {
+        return $this->remember('suggestions', $this->files(), fn () => $this->buildSuggestionDefinitions());
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildSuggestionDefinitions(): array
     {
         $definitions = [];
 

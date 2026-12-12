@@ -29,10 +29,16 @@ return [
     'title_max_length' => 60,
 
     'max_steps' => 6,
-    'max_tokens' => 8000,
+    'max_tokens' => 4000,
 
-    // Segundos máximos que se espera a la API de Claude en cada llamada del turno.
-    'timeout_seconds' => 90,
+    // Presupuesto de tiempo de un turno completo (empieza cuando arranca el job; menor que `job_timeout_seconds`, con margen para
+    // guardar y avisar). Cada llamada a Claude espera lo menor entre `call_timeout_seconds` y lo que queda del presupuesto; pasados
+    // `turn_tools_cutoff_seconds` las herramientas ya no ejecutan y Claude responde con lo que tiene; con menos de
+    // `turn_min_call_seconds` restantes no se hace otra llamada.
+    'turn_budget_seconds' => 95,
+    'call_timeout_seconds' => 60,
+    'turn_tools_cutoff_seconds' => 75,
+    'turn_min_call_seconds' => 8,
 
     // Cola de los turnos de Blessi (worker propio, separado de `notification`), tiempo máximo del job (menor que el
     // retry_after de la cola) y vencimiento de seguridad del turno activo de cada persona (un turno a la vez, cola incluida; se

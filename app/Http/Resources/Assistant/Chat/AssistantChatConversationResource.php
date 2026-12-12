@@ -9,6 +9,19 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class AssistantChatConversationResource extends JsonResource
 {
+    /**
+     * Tipo de un adjunto guardado antes de que se anotara `kind`: se deduce de la extensión de la ruta guardada (la real, no
+     * la del nombre que escribió la persona).
+     */
+    private function kindOf(array $attachment): string
+    {
+        if (str_contains($attachment['type'] ?? '', 'image')) {
+            return 'image';
+        }
+
+        return strtolower(pathinfo($attachment['path'] ?? '', PATHINFO_EXTENSION)) === 'pdf' ? 'pdf' : 'excel';
+    }
+
     public function toArray($request)
     {
         return [
@@ -20,7 +33,7 @@ class AssistantChatConversationResource extends JsonResource
                 'text' => $message->content,
                 'attachments' => collect(is_string($message->attachments) ? json_decode($message->attachments, true) : $message->attachments)
                     ->map(fn ($attachment) => [
-                        'kind' => str_contains($attachment['type'] ?? '', 'image') ? 'image' : (preg_match('/\.pdf$/i', $attachment['name'] ?? '') ? 'pdf' : 'excel'),
+                        'kind' => $attachment['kind'] ?? $this->kindOf($attachment),
                         'name' => $attachment['name'] ?? 'Archivo',
                         'available' => app(AssistantAttachmentService::class)->resolve($request->user()->id, $this->resource['conversation']->id, $attachment['path'] ?? null) !== null,
                         'available_until' => app(AssistantAttachmentService::class)->availableUntil($attachment['path'] ?? null),
