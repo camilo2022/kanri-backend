@@ -4,21 +4,38 @@ namespace App\Http\Requests\Typification\SupplierType\Supplier;
 
 use App\Models\AccountType;
 use App\Models\Bank;
+use App\Models\BankAccount;
 use App\Models\BloodType;
 use App\Models\DocumentType;
 use App\Models\FileSubtype;
 use App\Models\Gender;
+use App\Models\Person;
 use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Services\BankAccountService;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Arr;
 
+/**
+ * Editar un proveedor enviando solo lo que cambia, también dentro de sus bloques:
+ * - `person` y `account_bank`: si el proveedor ya tiene la persona o la cuenta, se edita campo por campo y lo que no llega
+ *   se toma de lo guardado; si no la tiene, es una creación y se exigen todos sus campos. Un bloque vacío no hace nada.
+ * - El tipo de proveedor es el que el proveedor ya tiene (editar no lo cambia): `supplier_type_id` no se usa.
+ * - El certificado bancario solo se exige si la cuenta no tiene uno; si existe y no llega uno nuevo, se conserva.
+ */
 class SupplierUpdateRequest extends FormRequest
 {
+    private const PERSON_FIELDS = ['document_type_id', 'document', 'names', 'last_names', 'gender_id', 'birth_date', 'blood_type_id', 'email', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone'];
+
+    private const ACCOUNT_FIELDS = ['bank_id', 'account_type_id', 'account_number'];
+
+    private ?Supplier $stored_supplier = null;
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
@@ -38,49 +55,90 @@ class SupplierUpdateRequest extends FormRequest
         return ['supplier_types.suppliers.update'];
     }
 
+    private function supplier(): ?Supplier
+    {
+        return $this->stored_supplier ??= Supplier::find($this->route('id'));
+    }
+
+    private function supplierType(): ?SupplierType
+    {
+        return $this->supplier()?->supplier_type()->first();
+    }
+
+    private function storedPerson(): ?Person
+    {
+        return $this->supplier()?->person()->first();
+    }
+
+    private function storedAccount(): ?BankAccount
+    {
+        return $this->supplier()?->bank_account()->first();
+    }
+
+    /**
+     * Lo que llegó de un bloque, solo con sus campos conocidos; vacío si el bloque no llegó o llegó vacío.
+     *
+     * @return array<string, mixed>
+     */
+    private function block(string $key, array $fields): array
+    {
+        $block = $this->input($key);
+
+        return is_array($block) ? Arr::only($block, $fields) : [];
+    }
+
+    private function sentPerson(): array
+    {
+        return $this->supplierType()?->settings?->has_person ? $this->block('person', self::PERSON_FIELDS) : [];
+    }
+
+    private function sentAccount(): array
+    {
+        $account = $this->supplierType()?->settings?->has_account_bank ? $this->block('account_bank', self::ACCOUNT_FIELDS) : [];
+
+        return $account + ($this->hasFile('account_bank.new_bank_certificate.file') ? ['certificate' => true] : []);
+    }
+
     public function rules(): array
     {
-
-        $supplier_type = SupplierType::find($this->input('supplier_type_id'));
-
         $rules = [
             'id' => ['required', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID],
-            'supplier_type_id' => ['required', 'exists:subitems,id,item_id,'.SupplierType::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Supplier::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
-            'settings' => ['required', 'array'],
-            'settings.code' => ['required', 'numeric', 'digits_between:1,5'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Supplier::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:1,5'],
         ];
 
-        if ($supplier_type?->settings?->has_person) {
+        if ($this->sentPerson()) {
+            $stored = $this->storedPerson();
+            $presence = $stored ? ['sometimes', 'required'] : ['required'];
+            $person_id = $stored?->id;
 
-            $rules['person'] = ['required', 'array'];
-            $rules['person.id'] = ['nullable', 'exists:people,id'];
-            $rules['person.document_type_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'];
-            $person_id = Supplier::find($this->route('id'))?->person()->first()?->id;
-
-            $rules['person.document'] = ['required', 'string', 'max:30', 'unique:people,document,'.$person_id];
-            $rules['person.email'] = ['nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$person_id];
-            $rules['person.names'] = ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
-            $rules['person.last_names'] = ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
-            $rules['person.gender_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];
-            $rules['person.birth_date'] = ['required', 'date', 'date_format:Y-m-d', 'before:now'];
-            $rules['person.blood_type_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
-            $rules['person.location_type'] = ['required', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))];
-            $rules['person.location_id'] = ['required', 'integer'];
-            $rules['person.address'] = ['required', 'string', 'max:255'];
-            $rules['person.neighborhood'] = ['nullable', 'string', 'uppercase', 'max:100'];
-            $rules['person.phone_country_id'] = ['required', 'integer', 'exists:countries,id'];
-            $rules['person.phone'] = ['required', 'string', 'max:20'];
-
+            $rules['person'] = ['array'];
+            $rules['person.document_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.document'] = [...$presence, 'string', 'max:30', 'unique:people,document,'.$person_id];
+            $rules['person.email'] = ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$person_id];
+            $rules['person.names'] = [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
+            $rules['person.last_names'] = [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
+            $rules['person.gender_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.birth_date'] = [...$presence, 'date', 'date_format:Y-m-d', 'before:now'];
+            $rules['person.blood_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
+            // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
+            $rules['person.location_type'] = [$stored ? 'filled' : 'required', 'required_with:person.location_id', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))];
+            $rules['person.location_id'] = [$stored ? 'filled' : 'required', 'required_with:person.location_type', 'integer'];
+            $rules['person.address'] = [...$presence, 'string', 'max:255'];
+            $rules['person.neighborhood'] = ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'];
+            $rules['person.phone_country_id'] = [...$presence, 'integer', 'exists:countries,id'];
+            $rules['person.phone'] = [...$presence, 'string', 'max:20'];
         }
 
-        if ($supplier_type?->settings?->has_account_bank) {
-            $rules['account_bank'] = ['required', 'array'];
-            $rules['account_bank.bank_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.Bank::ITEM_ID.',deleted_at,NULL'];
-            $rules['account_bank.account_number'] = ['required', 'string', 'max:30'];
-            $rules['account_bank.account_type_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID.',deleted_at,NULL'];
-            // El certificado nuevo llega en new_bank_certificate (se agrega a la cuenta)
+        if ($this->sentAccount()) {
+            $presence = $this->storedAccount() ? ['sometimes', 'required'] : ['required'];
+
+            $rules['account_bank'] = ['array'];
+            $rules['account_bank.bank_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Bank::ITEM_ID.',deleted_at,NULL'];
+            $rules['account_bank.account_number'] = [...$presence, 'string', 'max:30'];
+            $rules['account_bank.account_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID.',deleted_at,NULL'];
             $rules['account_bank.new_bank_certificate'] = ['nullable', 'array'];
             $rules['account_bank.new_bank_certificate.file'] = ['nullable', 'file', 'mimes:pdf', 'max:10240'];
             $rules['account_bank.new_bank_certificate.file_subtype_id'] = ['required_with:account_bank.new_bank_certificate.file', 'nullable', 'numeric', 'exists:subitems,id,item_id,'.FileSubtype::ITEM_ID.',deleted_at,NULL'];
@@ -103,99 +161,127 @@ class SupplierUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            $supplier = $this->supplier();
+            $person = $this->sentPerson();
+            $account = $this->sentAccount();
+            $top = $this->only(['name', 'description', 'settings']);
 
-            if ($this->filled('settings.code')) {
+            if (! $top && ! $person && ! $account) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
 
+                return;
+            }
+
+            if (! $supplier) {
+                return;
+            }
+
+            if ($this->has('settings') && $this->filled('settings.code')) {
                 $exists = Supplier::query()
                     ->where('settings->code', $this->input('settings.code'))
                     ->whereKeyNot($this->route('id'))
                     ->exists();
 
                 if ($exists) {
-                    $validator->errors()->add(
-                        'settings.code',
-                        'El código ya se encuentra registrado.'
-                    );
+                    $validator->errors()->add('settings.code', 'El código ya se encuentra registrado.');
                 }
             }
 
-            // Persona de contacto: mismas reglas que una persona (documento según su tipo, teléfono según su país, ubicación al último nivel)
-            if ($this->has('person')) {
-                $service = app(PersonService::class);
-
-                if (! $validator->errors()->has('person.document_type_id') && ! $validator->errors()->has('person.document')
-                    && ($error = $service->documentError($this->integer('person.document_type_id'), (string) $this->input('person.document')))) {
-                    $validator->errors()->add('person.document', $error);
-                }
-
-                if (! $validator->errors()->has('person.phone_country_id') && ! $validator->errors()->has('person.phone')
-                    && ($error = $service->phoneError($this->integer('person.phone_country_id'), (string) $this->input('person.phone')))) {
-                    $validator->errors()->add('person.phone', $error);
-                }
-
-                if (! $validator->errors()->has('person.location_type') && ! $validator->errors()->has('person.location_id')
-                    && ($error = $service->locationError((string) $this->input('person.location_type'), $this->integer('person.location_id')))) {
-                    $validator->errors()->add('person.location_id', $error);
-                }
+            if ($person) {
+                $this->validatePerson($validator, $person);
             }
 
-            $supplier_type = SupplierType::find(
-                $this->input('supplier_type_id')
-            );
+            if ($account) {
+                $this->validateAccount($validator, $account);
+            }
 
-            if (! $supplier_type?->settings?->has_account_bank) {
+            if ($validator->errors()->isNotEmpty() || isset($account['certificate'])) {
                 return;
             }
 
-            // Número de cuenta según la regla de su banco para ese tipo de cuenta; solo si cambió banco, tipo o número,
-            // para no bloquear la edición de proveedores con cuentas registradas antes de configurar el banco
-            $current_account = Supplier::find($this->route('id'))?->bank_account()->first();
-            $account_changed = ! $current_account
-                || (int) $current_account->bank_id !== $this->integer('account_bank.bank_id')
-                || (int) $current_account->account_type_id !== $this->integer('account_bank.account_type_id')
-                || (string) $current_account->account_number !== (string) $this->input('account_bank.account_number');
+            $parts = [];
 
-            if ($account_changed
-                && ! $validator->errors()->hasAny(['account_bank.bank_id', 'account_bank.account_type_id', 'account_bank.account_number'])
-                && ($error = app(BankAccountService::class)->accountError($this->integer('account_bank.bank_id'), $this->integer('account_bank.account_type_id'), (string) $this->input('account_bank.account_number')))) {
-                $validator->errors()->add('account_bank.'.$error[0], $error[1]);
+            if ($top) {
+                $parts[] = app(PartialUpdateService::class)->unchanged($supplier, $top);
             }
 
-            $supplier = Supplier::find($this->route('id'));
-
-            if (! $supplier) {
-                return;
-            }
-
-            $bank_account = $supplier->bank_account()->first();
-
-            $has_new_certificate = $this->hasFile(
-                'account_bank.new_bank_certificate.file'
-            );
-
-            if (! $bank_account) {
-
-                if (! $has_new_certificate) {
-
-                    $validator->errors()->add(
-                        'account_bank.bank_certificate',
-                        'El certificado bancario es obligatorio.'
-                    );
+            if ($person) {
+                if (isset($person['location_type'])) {
+                    $person['location_type'] = PersonService::LOCATION_TYPES[$person['location_type']] ?? $person['location_type'];
                 }
 
-                return;
+                $parts[] = app(PartialUpdateService::class)->unchanged($this->storedPerson(), $person);
             }
 
-            $has_certificate = $bank_account->bank_certificate !== null;
+            if ($account) {
+                $parts[] = app(PartialUpdateService::class)->unchanged($this->storedAccount(), $account);
+            }
 
-            if (! $has_certificate && ! $has_new_certificate) {
-
-                $validator->errors()->add(
-                    'account_bank.bank_certificate',
-                    'El certificado bancario es obligatorio.'
-                );
+            if (! in_array(false, $parts, true)) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });
+    }
+
+    /**
+     * Persona de contacto: mismas reglas que una persona (documento según su tipo, teléfono según su país, ubicación al
+     * último nivel). Lo que no llega se toma de la persona guardada.
+     */
+    private function validatePerson($validator, array $sent): void
+    {
+        $service = app(PersonService::class);
+        $stored = $this->storedPerson();
+        $errors = $validator->errors();
+        $value = fn (string $key) => array_key_exists($key, $sent) ? $sent[$key] : $stored?->{$key};
+
+        if (Arr::hasAny($sent, ['document_type_id', 'document']) && ! $errors->hasAny(['person.document_type_id', 'person.document'])
+            && ($error = $service->documentError((int) $value('document_type_id'), (string) $value('document')))) {
+            $errors->add('person.document', $error);
+        }
+
+        if (array_key_exists('phone_country_id', $sent) && ! array_key_exists('phone', $sent) && $stored && ! $errors->has('person.phone_country_id') && (int) $sent['phone_country_id'] !== (int) $stored->phone_country_id) {
+            $errors->add('person.phone', 'Al cambiar el país debes enviar también el teléfono.');
+        } elseif (Arr::hasAny($sent, ['phone_country_id', 'phone']) && ! $errors->hasAny(['person.phone_country_id', 'person.phone'])) {
+            if (! (int) $value('phone_country_id')) {
+                $errors->add('person.phone_country_id', 'La persona no tiene país del teléfono: envíalo también.');
+            } elseif ($error = $service->phoneError((int) $value('phone_country_id'), (string) $value('phone'))) {
+                $errors->add('person.phone', $error);
+            }
+        }
+
+        if (Arr::hasAny($sent, ['location_type', 'location_id']) && ! $errors->hasAny(['person.location_type', 'person.location_id'])
+            && ($error = $service->locationError((string) ($sent['location_type'] ?? ''), (int) ($sent['location_id'] ?? 0)))) {
+            $errors->add('person.location_id', $error);
+        }
+    }
+
+    /**
+     * Cuenta bancaria: el número se revisa contra la regla de su banco y tipo de cuenta, con lo que quedaría (lo enviado o
+     * lo guardado), solo si algo de eso cambió, para no bloquear cuentas registradas antes de configurar el banco. El
+     * certificado solo se exige si la cuenta no tiene uno.
+     */
+    private function validateAccount($validator, array $sent): void
+    {
+        $stored = $this->storedAccount();
+        $errors = $validator->errors();
+        $value = fn (string $key) => array_key_exists($key, $sent) ? $sent[$key] : $stored?->{$key};
+
+        $changed = ! $stored
+            || (array_key_exists('bank_id', $sent) && (int) $stored->bank_id !== (int) $sent['bank_id'])
+            || (array_key_exists('account_type_id', $sent) && (int) $stored->account_type_id !== (int) $sent['account_type_id'])
+            || (array_key_exists('account_number', $sent) && (string) $stored->account_number !== (string) $sent['account_number']);
+
+        if ($changed
+            && ! $errors->hasAny(['account_bank.bank_id', 'account_bank.account_type_id', 'account_bank.account_number'])
+            && ($error = app(BankAccountService::class)->accountError((int) $value('bank_id'), (int) $value('account_type_id'), (string) $value('account_number')))) {
+            $errors->add('account_bank.'.$error[0], $error[1]);
+        }
+
+        $has_certificate = $stored?->bank_certificate !== null;
+
+        if (! $has_certificate && ! isset($sent['certificate'])) {
+            $errors->add('account_bank.bank_certificate', 'El certificado bancario es obligatorio.');
+        }
     }
 
     protected function prepareForValidation()
@@ -205,7 +291,7 @@ class SupplierUpdateRequest extends FormRequest
 
     protected function passedValidation()
     {
-        if ($this->has('person')) {
+        if ($this->input('person.location_type')) {
             $this->merge(['person' => ['location_type' => PersonService::LOCATION_TYPES[$this->input('person.location_type')]] + $this->input('person')]);
         }
     }

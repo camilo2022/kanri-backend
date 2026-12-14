@@ -19,6 +19,7 @@ use App\Models\SupplierType;
 use App\Services\FileService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
+use Illuminate\Support\Arr;
 
 /**
  * @OA\Schema(
@@ -411,7 +412,7 @@ class SupplierController extends Controller
      *     path="/typification/supplier_types/suppliers/update/{id}",
      *     tags={"Typification › Suppliers"},
      *     summary="Editar un proveedor",
-     *     description="Reemplaza nombre, descripción y `settings`; actualiza (o crea, si no tenía) la persona de contacto y la cuenta bancaria según el tipo de proveedor. Un certificado nuevo va en `account_bank[new_bank_certificate]` y se agrega a la cuenta. Para enviar archivos, el frontend usa **POST** a esta misma URL con `_method=PUT`.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían, todos son opcionales; los que no se envían quedan como están. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se reemplaza como bloque. `person` y `account_bank` también son parciales: si el proveedor ya tiene la persona o la cuenta se edita campo por campo (lo que no llega se toma de lo guardado: el teléfono se valida contra el país guardado y el número de cuenta contra el banco guardado; si cambia el país hay que enviar también el teléfono; la ubicación viaja en pareja); si no la tiene, es una creación y se exigen todos sus campos obligatorios. Un bloque vacío no hace nada y un tipo sin persona o sin cuenta ignora ese bloque. El certificado bancario solo es obligatorio si la cuenta no tiene uno; si existe y no llega uno nuevo, se conserva. `supplier_type_id` ya no se usa: el tipo es el que el proveedor tiene. Actualiza (o crea, si no tenía) la persona de contacto y la cuenta bancaria según el tipo de proveedor. Un certificado nuevo va en `account_bank[new_bank_certificate]` y se agrega a la cuenta. Para enviar archivos, el frontend usa **POST** a esta misma URL con `_method=PUT`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -448,103 +449,59 @@ class SupplierController extends Controller
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
-    public function update(SupplierUpdateRequest $request, $id)
+        public function update(SupplierUpdateRequest $request, $id)
     {
         try {
-            $supplier_type = SupplierType::findOrFail(
-                $request->input('supplier_type_id')
-            );
-
             $supplier = Supplier::findOrFail($id);
+            $supplier_type = $supplier->supplier_type()->first();
 
-            $supplier->name = $request->input('name');
-            $supplier->description = $request->input('description');
-            $supplier->settings = $request->input('settings');
+            if ($request->has('name')) {
+                $supplier->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $supplier->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $supplier->settings = $request->input('settings');
+            }
 
             $supplier->save();
 
-            if ($supplier_type->settings?->has_person) {
+            $person_fields = ['document_type_id', 'document', 'names', 'last_names', 'gender_id', 'birth_date', 'blood_type_id', 'email', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone'];
+            $person_data = $supplier_type?->settings?->has_person && is_array($request->input('person')) ? Arr::only($request->input('person'), $person_fields) : [];
 
-                $person_data = $request->input('person');
+            if ($person_data) {
                 $person = $supplier->person()->first();
 
                 if ($person) {
-                    $person->update([
-                        'document_type_id' => $person_data['document_type_id'],
-                        'document' => $person_data['document'],
-                        'names' => $person_data['names'],
-                        'last_names' => $person_data['last_names'],
-                        'gender_id' => $person_data['gender_id'],
-                        'birth_date' => $person_data['birth_date'],
-                        'blood_type_id' => $person_data['blood_type_id'],
-                        'email' => $person_data['email'] ?? null,
-                        'location_type' => $person_data['location_type'],
-                        'location_id' => $person_data['location_id'],
-                        'address' => $person_data['address'],
-                        'neighborhood' => $person_data['neighborhood'] ?? null,
-                        'phone_country_id' => $person_data['phone_country_id'],
-                        'phone' => $person_data['phone'],
-                    ]);
-
+                    $person->update($person_data);
                 } else {
-                    $supplier->person()->create([
-                        'document_type_id' => $person_data['document_type_id'],
-                        'document' => $person_data['document'],
-                        'names' => $person_data['names'],
-                        'last_names' => $person_data['last_names'],
-                        'gender_id' => $person_data['gender_id'],
-                        'birth_date' => $person_data['birth_date'],
-                        'blood_type_id' => $person_data['blood_type_id'],
-                        'email' => $person_data['email'] ?? null,
-                        'location_type' => $person_data['location_type'],
-                        'location_id' => $person_data['location_id'],
-                        'address' => $person_data['address'],
-                        'neighborhood' => $person_data['neighborhood'] ?? null,
-                        'phone_country_id' => $person_data['phone_country_id'],
-                        'phone' => $person_data['phone'],
-                    ]);
+                    $supplier->person()->create($person_data + ['email' => null, 'neighborhood' => null]);
                 }
             }
 
-            if ($supplier_type->settings?->has_account_bank) {
+            $account_fields = ['bank_id', 'account_type_id', 'account_number'];
+            $account_data = $supplier_type?->settings?->has_account_bank && is_array($request->input('account_bank')) ? Arr::only($request->input('account_bank'), $account_fields) : [];
+            $has_certificate_file = $supplier_type?->settings?->has_account_bank && $request->hasFile('account_bank.new_bank_certificate.file');
 
-                $account_bank_data = $request->input('account_bank');
-
+            if ($account_data || $has_certificate_file) {
                 $bank_account = $supplier->bank_account()->first();
 
                 if ($bank_account) {
-
-                    $bank_account->update([
-                        'bank_id' => $account_bank_data['bank_id'],
-                        'account_type_id' => $account_bank_data['account_type_id'],
-                        'account_number' => $account_bank_data['account_number'],
-                    ]);
-
+                    $bank_account->update($account_data);
                 } else {
-
-                    $bank_account = $supplier->bank_account()->create([
-                        'bank_id' => $account_bank_data['bank_id'],
-                        'account_type_id' => $account_bank_data['account_type_id'],
-                        'account_number' => $account_bank_data['account_number'],
-                    ]);
+                    $bank_account = $supplier->bank_account()->create($account_data);
                 }
 
-                if ($request->hasFile('account_bank.new_bank_certificate.file')) {
-
-                    $file = $request->file(
-                        'account_bank.new_bank_certificate.file'
-                    );
-
-                    $file_subtype_id = $request->integer(
-                        'account_bank.new_bank_certificate.file_subtype_id'
-                    );
-
-                    $file_subtype = FileSubtype::with('file_type')
-                        ->findOrFail($file_subtype_id);
+                if ($has_certificate_file) {
+                    $file_subtype_id = $request->integer('account_bank.new_bank_certificate.file_subtype_id');
+                    $file_subtype = FileSubtype::with('file_type')->findOrFail($file_subtype_id);
 
                     app(FileService::class)->save(
                         $bank_account,
-                        $file,
+                        $request->file('account_bank.new_bank_certificate.file'),
                         $file_subtype->file_type->first()->id,
                         $file_subtype_id,
                         'public',

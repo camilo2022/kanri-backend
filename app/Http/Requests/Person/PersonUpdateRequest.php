@@ -6,6 +6,8 @@ use App\Models\BloodType;
 use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Gender;
+use App\Models\Person;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
@@ -37,24 +39,24 @@ class PersonUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:people,id'],
-            'document_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
-            'document' => ['required', 'string', 'max:30', 'unique:people,document,'.$this->route('id').',id'],
-            'names' => ['required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'last_names' => ['required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'gender_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
-            'birth_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:now'],
-            'blood_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
-            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$this->route('id').',id'],
-            'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))],
-            'location_id' => ['required', 'integer'],
-            'address' => ['required', 'string', 'max:255'],
-            'neighborhood' => ['nullable', 'string', 'uppercase', 'max:100'],
-            'phone_country_id' => ['required', 'integer', 'exists:countries,id'],
-            'phone' => ['required', 'string', 'max:20'],
+            'document_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
+            'document' => ['sometimes', 'required', 'string', 'max:30', 'unique:people,document,'.$this->route('id').',id'],
+            'names' => ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'last_names' => ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'gender_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
+            'birth_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:now'],
+            'blood_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
+            'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$this->route('id').',id'],
+            // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
+            'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))],
+            'location_id' => ['filled', 'required_with:location_type', 'integer'],
+            'address' => ['sometimes', 'required', 'string', 'max:255'],
+            'neighborhood' => ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'],
+            'phone_country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
+            'phone' => ['sometimes', 'required', 'string', 'max:20'],
             'photo' => ['sometimes', 'mimes:jpg,jpeg,png,webp,avif', 'max:10240', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
         ];
     }
-
     public function messages(): array
     {
         return [
@@ -87,31 +89,63 @@ class PersonUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            $fields = ['document_type_id', 'document', 'names', 'last_names', 'gender_id', 'birth_date', 'blood_type_id', 'email', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone'];
+
+            if (! $this->hasAny($fields) && ! $this->hasFile('photo')) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            $person = Person::find($this->route('id'));
             $service = app(PersonService::class);
 
-            // Documento según las reglas de su tipo (un tipo sin reglas no se puede usar)
-            if (! $validator->errors()->has('document_type_id') && ! $validator->errors()->has('document')) {
-                if ($error = $service->documentError($this->integer('document_type_id'), (string) $this->input('document'))) {
+            // Documento según las reglas de su tipo; lo que no llega se toma de lo guardado
+            if ($this->hasAny(['document_type_id', 'document']) && ! $validator->errors()->hasAny(['document_type_id', 'document'])) {
+                $type_id = $this->has('document_type_id') ? $this->integer('document_type_id') : (int) $person?->document_type_id;
+                $document = $this->has('document') ? (string) $this->input('document') : (string) $person?->document;
+
+                if ($error = $service->documentError($type_id, $document)) {
                     $validator->errors()->add('document', $error);
                 }
             }
 
-            // Teléfono según las reglas de su país (un país sin reglas no se puede usar)
-            if (! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
-                if ($error = $service->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
+            // Teléfono según las reglas de su país: si cambia el país hay que enviar también el teléfono
+            if ($this->has('phone_country_id') && ! $this->has('phone') && ! $validator->errors()->has('phone_country_id') && $this->integer('phone_country_id') !== (int) $person?->phone_country_id) {
+                $validator->errors()->add('phone', 'Al cambiar el país debes enviar también el teléfono.');
+            } elseif ($this->hasAny(['phone_country_id', 'phone']) && ! $validator->errors()->hasAny(['phone_country_id', 'phone'])) {
+                $country_id = $this->has('phone_country_id') ? $this->integer('phone_country_id') : (int) $person?->phone_country_id;
+                $phone = $this->has('phone') ? (string) $this->input('phone') : (string) $person?->phone;
+
+                if (! $country_id) {
+                    $validator->errors()->add('phone_country_id', 'La persona no tiene país del teléfono: envíalo también.');
+                } elseif ($error = $service->phoneError($country_id, $phone)) {
                     $validator->errors()->add('phone', $error);
                 }
             }
 
             // Ubicación en el último nivel disponible (país, departamento o ciudad)
-            if (! $validator->errors()->has('location_type') && ! $validator->errors()->has('location_id')) {
+            if ($this->hasAny(['location_type', 'location_id']) && ! $validator->errors()->hasAny(['location_type', 'location_id'])) {
                 if ($error = $service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
                     $validator->errors()->add('location_id', $error);
                 }
             }
+
+            if ($validator->errors()->isNotEmpty() || $this->hasFile('photo')) {
+                return;
+            }
+
+            $sent = $this->only($fields);
+
+            if (isset($sent['location_type'])) {
+                $sent['location_type'] = PersonService::LOCATION_TYPES[$sent['location_type']] ?? $sent['location_type'];
+            }
+
+            if (app(PartialUpdateService::class)->unchanged($person, $sent)) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+            }
         });
     }
-
     protected function prepareForValidation()
     {
         $this->merge(['id' => $this->route('id')]);
@@ -119,6 +153,8 @@ class PersonUpdateRequest extends FormRequest
 
     protected function passedValidation()
     {
-        $this->merge(['location_type' => PersonService::LOCATION_TYPES[$this->input('location_type')]]);
+        if ($this->has('location_type')) {
+            $this->merge(['location_type' => PersonService::LOCATION_TYPES[$this->input('location_type')]]);
+        }
     }
 }

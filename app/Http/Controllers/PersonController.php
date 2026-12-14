@@ -341,7 +341,7 @@ class PersonController extends Controller
      *     path="/people/update/{id}",
      *     tags={"People"},
      *     summary="Editar una persona",
-     *     description="Para adjuntar foto (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Al editar, las reglas son más laxas que al crear: `document` es texto de 4 a 14 caracteres y `phone` no tiene formato (ver pendientes).",
+     *     description="Edición parcial: solo se actualizan los campos que se envían, todos son opcionales; los que no se envían quedan como están. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `email` y `neighborhood` se vacían enviando `null` o vacío. `location_type` y `location_id` viajan juntos (si llega uno sin el otro, 422). Si cambia `phone_country_id` hay que enviar también `phone`; si cambia solo `phone`, se valida contra el país guardado; el documento se valida contra el tipo guardado cuando llega uno solo. La foto solo se procesa si llega el archivo; no hay forma de quitarla. Para adjuntar foto (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Al editar, las reglas son más laxas que al crear: `document` es texto de 4 a 14 caracteres y `phone` no tiene formato (ver pendientes).",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -382,20 +382,62 @@ class PersonController extends Controller
     {
         try {
             $person = Person::findOrFail($id);
-            $person->document_type_id = $request->input('document_type_id');
-            $person->document = $request->input('document');
-            $person->names = $request->input('names');
-            $person->last_names = $request->input('last_names');
-            $person->gender_id = $request->integer('gender_id');
-            $person->birth_date = $request->input('birth_date');
-            $person->blood_type_id = $request->integer('blood_type_id');
-            $person->email = $request->input('email');
-            $person->location_type = $request->input('location_type');
-            $person->location_id = $request->integer('location_id');
-            $person->address = $request->input('address');
-            $person->neighborhood = $request->input('neighborhood');
-            $person->phone_country_id = $request->integer('phone_country_id');
-            $person->phone = $request->input('phone');
+
+            if ($request->has('document_type_id')) {
+                $person->document_type_id = $request->input('document_type_id');
+            }
+
+            if ($request->has('document')) {
+                $person->document = $request->input('document');
+            }
+
+            if ($request->has('names')) {
+                $person->names = $request->input('names');
+            }
+
+            if ($request->has('last_names')) {
+                $person->last_names = $request->input('last_names');
+            }
+
+            if ($request->has('gender_id')) {
+                $person->gender_id = $request->integer('gender_id');
+            }
+
+            if ($request->has('birth_date')) {
+                $person->birth_date = $request->input('birth_date');
+            }
+
+            if ($request->has('blood_type_id')) {
+                $person->blood_type_id = $request->integer('blood_type_id');
+            }
+
+            if ($request->has('email')) {
+                $person->email = $request->input('email');
+            }
+
+            if ($request->has('location_type')) {
+                $person->location_type = $request->input('location_type');
+            }
+
+            if ($request->has('location_id')) {
+                $person->location_id = $request->integer('location_id');
+            }
+
+            if ($request->has('address')) {
+                $person->address = $request->input('address');
+            }
+
+            if ($request->has('neighborhood')) {
+                $person->neighborhood = $request->input('neighborhood');
+            }
+
+            if ($request->has('phone_country_id')) {
+                $person->phone_country_id = $request->integer('phone_country_id');
+            }
+
+            if ($request->has('phone')) {
+                $person->phone = $request->input('phone');
+            }
             $person->save();
 
             if ($request->hasFile('photo')) {
