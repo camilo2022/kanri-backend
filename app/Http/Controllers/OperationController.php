@@ -315,14 +315,20 @@ class OperationController extends Controller
      *     path="/workflow/processes/subprocesses/operations/update/{id}",
      *     tags={"Workflow › Processes › Subprocesses › Operations"},
      *     summary="Editar una operación",
-     *     description="Cambia nombre, descripción y `settings` (reemplaza el objeto completo, incluido el `schema`). No cambia el subproceso.",
+     *     description="Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` que escribe Configurar y la clave heredada `simultaneous_operations`. Las listas `after_operations`, `before_operations` («depende de», que también actualiza las otras operaciones) y `after_subprocesses` solo se aplican si llegan; `[]` las vacía. El subproceso es el que la operación ya tiene: `subprocess_id` ya no se usa. Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/OperationRequest",
-     *             example={"subprocess_id": 342, "name": "PEGAR BOLSILLOS", "description": "PEGAR LOS BOLSILLOS TRASEROS", "settings": {"in_technical_sheet": true, "in_production_order": true}}
+     *             @OA\Property(property="name", type="string", example="PEGAR BOLSILLOS"),
+     *             @OA\Property(property="description", type="string", example="PEGAR LOS BOLSILLOS TRASEROS"),
+     *             @OA\Property(property="settings", type="object", description="Reemplaza el bloque completo (conserva schema)."),
+     *             @OA\Property(property="after_operations", type="array", @OA\Items(type="integer"), description="Siguientes (subproceso en secuencia). `[]` las vacía."),
+     *             @OA\Property(property="before_operations", type="array", @OA\Items(type="integer"), description="Depende de (subproceso en paralelo). `[]` las vacía."),
+     *             @OA\Property(property="after_subprocesses", type="array", @OA\Items(type="integer"), description="Subprocesos siguientes. `[]` los vacía."),
+     *             example={"after_operations": {}}
      *         )
      *     ),
      *     @OA\Response(
@@ -344,15 +350,27 @@ class OperationController extends Controller
     {
         try {
             $operation = Operation::findOrFail($id);
-            $operation->name = $request->input('name');
-            $operation->description = $request->input('description');
-            // La edición no maneja el schema (tablas dinámicas y estáticas): se conserva el guardado desde Configuración
-            $settings = $request->input('settings');
-            $stored = json_decode(json_encode($operation->settings), true) ?? [];
-            if (array_key_exists('schema', $stored) && is_array($settings)) {
-                $settings['schema'] = $stored['schema'];
+
+            foreach (['name', 'description'] as $field) {
+                if ($request->has($field)) {
+                    $operation->{$field} = $request->input($field);
+                }
             }
-            $operation->settings = $settings;
+
+            // La edición no maneja lo que escribe Configurar (el schema de las tablas dinámicas y estáticas) ni la clave
+            // heredada simultaneous_operations: si llega settings, esas claves se conservan
+            if ($request->has('settings')) {
+                $settings = $request->input('settings');
+                $stored = json_decode(json_encode($operation->settings), true) ?? [];
+
+                foreach (['schema', 'simultaneous_operations'] as $key) {
+                    if (array_key_exists($key, $stored) && is_array($settings)) {
+                        $settings[$key] = $stored[$key];
+                    }
+                }
+
+                $operation->settings = $settings;
+            }
 
             $operation->save();
 

@@ -16,7 +16,7 @@ class PartialUpdateService
      * Claves de `settings` que pone el sistema, no la persona: al reemplazar el bloque se conservan, así que no cuentan
      * para saber si algo cambió.
      */
-    private const SYSTEM_SETTINGS = ['form', 'waiting_units', 'validations', 'break'];
+    private const SYSTEM_SETTINGS = ['form', 'waiting_units', 'validations', 'break', 'schema', 'simultaneous_operations'];
 
     /**
      * @param  array<string, mixed>  $input  Solo los campos editables que llegaron en la petición.

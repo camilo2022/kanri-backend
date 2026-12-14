@@ -19,8 +19,9 @@ trait ValidatesWorkflowChain
      * @param  string  $flowKey  Clave del flujo en settings del padre (subprocess_flow u operation_flow)
      * @param  string  $children  Relación del padre con sus hijos (subprocesses u operations)
      * @param  string  $after  Relación de los hijos con sus siguientes (after_subprocesses u after_operations)
+     * @param  array<int|string, mixed>|null  $ownConditions  Condiciones de tono de los siguientes propios: las que llegan en el formulario (settings.next_conditions) o, si el formulario no las trae (edición parcial), las guardadas
      */
-    protected function validateChain(Validator $validator, ?Model $parent, string $flowKey, string $children, string $after, ?int $selfId = null): void
+    protected function validateChain(Validator $validator, ?Model $parent, string $flowKey, string $children, string $after, ?int $selfId = null, ?array $ownConditions = null): void
     {
         $next = collect($this->input($after, []))->map(fn ($id) => (int) $id);
 
@@ -60,7 +61,7 @@ trait ValidatesWorkflowChain
                 return [$id => $condition === null ? null : json_decode(json_encode($condition), true)];
             })
             ->all())->all();
-        $own_conditions = (array) $this->input('settings.next_conditions', []);
+        $own_conditions = $ownConditions ?? (array) $this->input('settings.next_conditions', []);
         $edges[$selfId] = $next->mapWithKeys(fn ($id) => [$id => $own_conditions[$id] ?? null])->all();
 
         // Un regreso (LAVADO ADICIONAL ↩ CENTRIFUGADO 1) debe volver a un paso anterior y no cuenta como ciclo

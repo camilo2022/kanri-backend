@@ -5,6 +5,7 @@ namespace App\Http\Requests\Workflow\Operation;
 use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
@@ -39,12 +40,11 @@ class OperationUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Operation::ITEM_ID],
-            'subprocess_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Operation::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase'],
-            'settings' => ['required', 'array'],
-            'settings.in_technical_sheet' => ['required', 'boolean'],
-            'settings.in_production_order' => ['required', 'boolean'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Operation::ITEM_ID],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
+            'settings.in_production_order' => ['required_with:settings', 'boolean'],
             // Color con el que se reconoce en tablas y botones (#RRGGBB); no se repite entre procesos, subprocesos ni operaciones
             'settings.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             // Cómo se mide en productividad; si no se envía, se hereda la del subproceso o la del proceso
@@ -58,14 +58,14 @@ class OperationUpdateRequest extends FormRequest
             // subproceso
             'settings.schedule_units' => ['nullable', 'in:auto,typed'],
             'settings.time_multiplier_label' => ['nullable', 'required_if:settings.time_multiplier,manual', 'string', 'max:40'],
-            'after_operations' => ['nullable', 'array'],
+            'after_operations' => ['sometimes', 'nullable', 'array'],
             'after_operations.*' => ['numeric', 'distinct', 'exists:subitems,id,item_id,'.Operation::ITEM_ID.',deleted_at,NULL'],
             // Subproceso en paralelo: operaciones del mismo subproceso que deben estar hechas antes (RELOJERA depende de PARCHE)
-            'before_operations' => ['nullable', 'array'],
+            'before_operations' => ['sometimes', 'nullable', 'array'],
             'before_operations.*' => ['numeric', 'distinct', 'exists:subitems,id,item_id,'.Operation::ITEM_ID.',deleted_at,NULL'],
             // Subprocesos siguientes en la cadena del proceso: la operación sale de su subproceso y abre una línea (RESINA →
             // LAVADO RESINA)
-            'after_subprocesses' => ['nullable', 'array'],
+            'after_subprocesses' => ['sometimes', 'nullable', 'array'],
             'after_subprocesses.*' => ['numeric', 'distinct', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID.',deleted_at,NULL'],
         ];
     }
@@ -80,12 +80,21 @@ class OperationUpdateRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
+            $lists = ['after_operations', 'before_operations', 'after_subprocesses'];
+            $fields = ['name', 'description', 'settings', ...$lists];
+
+            if (! $this->hasAny($fields)) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
             // El color no se repite nunca entre procesos, subprocesos y operaciones
-            if ($color = $this->input('settings.color')) {
+            if ($this->has('settings') && ($color = $this->input('settings.color'))) {
                 $taken = DB::table('subitems')
                     ->whereIn('item_id', [Process::ITEM_ID, Subprocess::ITEM_ID, Operation::ITEM_ID])
                     ->whereNull('deleted_at')
-                ->where('id', '<>', $this->route('id'))
+                    ->where('id', '<>', $this->route('id'))
                     ->whereRaw("UPPER(JSON_UNQUOTE(JSON_EXTRACT(settings, '$.color'))) = ?", [strtoupper($color)])
                     ->value('name');
 
@@ -94,14 +103,39 @@ class OperationUpdateRequest extends FormRequest
                 }
             }
 
+            $operation = Operation::find($this->route('id'));
+            $subprocess = $operation?->subprocess()->first();
+
+            // Cada validación de cadena se salta sola si su lista no llega
             if ($validator->errors()->isEmpty()) {
-                $this->validateChain($validator, Operation::find($this->integer('id'))?->subprocess()->first(), 'operation_flow', 'operations', 'after_operations', $this->integer('id'));
-                $this->validateOperationExits($validator, Operation::find($this->integer('id'))?->subprocess()->first());
-                $this->validateDependencies($validator, Operation::find($this->integer('id'))?->subprocess()->first(), $this->integer('id'));
+                $this->validateChain($validator, $subprocess, 'operation_flow', 'operations', 'after_operations', $this->integer('id'));
+                $this->validateOperationExits($validator, $subprocess);
+                $this->validateDependencies($validator, $subprocess, $this->integer('id'));
+            }
+
+            if ($validator->errors()->isNotEmpty() || ! $operation) {
+                return;
+            }
+
+            $sent = $this->only($fields);
+
+            foreach ($lists as $list) {
+                if (array_key_exists($list, $sent)) {
+                    $sent[$list] = $sent[$list] ?? [];
+                }
+            }
+
+            $stored = [
+                'after_operations' => $operation->after_operations()->pluck('subitems.id')->all(),
+                'before_operations' => $operation->before_operations()->pluck('subitems.id')->all(),
+                'after_subprocesses' => $operation->after_subprocesses()->pluck('subitems.id')->all(),
+            ];
+
+            if (app(PartialUpdateService::class)->unchanged($operation, $sent, $stored)) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });
     }
-
     public function attributes(): array
     {
         return [
