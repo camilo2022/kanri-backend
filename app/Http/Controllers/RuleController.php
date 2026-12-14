@@ -452,6 +452,7 @@ class RuleController extends Controller
      *     path="/rules/update/{id}",
      *     tags={"Rules"},
      *     summary="Editar una regla específica",
+     *     description="Edición parcial: solo se actualiza lo que se envía. `name`, `description` y `settings` son opcionales; `settings` se reemplaza como bloque (exige `capacities` con al menos una). `relations` es un mapa por tipo: una llave **ausente** deja esa relación como está, una llave presente con valor la reemplaza y una llave presente con `null` (también `""` o `[]`) la vacía; el proceso no se puede vaciar. Las validaciones usan las relaciones que quedarían (las enviadas encima de las guardadas): el subproceso debe ser del proceso y la operación del subproceso (si cambia el proceso y lo guardado queda incoherente, responde 422 y hay que enviar o vaciar el subproceso y la operación); la medición del alcance más específico decide cómo se validan las capacidades; y la combinación de relaciones no puede repetirse en otra regla activa. Si no se envía nada, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Antes, omitir una relación la borraba: ahora hay que enviarla con `null`.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(
@@ -465,22 +466,19 @@ class RuleController extends Controller
      *
      *     @OA\RequestBody(
      *         required=true,
-     *
+     *         description="Todas las llaves son opcionales.",
      *         @OA\JsonContent(
-     *             required={"name"},
-     *
-     *             @OA\Property(
-     *                 property="name",
-     *                 type="string",
-     *                 example="BOLSILLO",
-     *                 description="Nombre de la Regla"
+     *             @OA\Property(property="name", type="string", example="BOLSILLO", description="Nombre de la regla."),
+     *             @OA\Property(property="description", type="string", nullable=true, maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Reemplaza el bloque.",
+     *                 @OA\Property(property="capacities", type="array", @OA\Items(type="object",
+     *                     @OA\Property(property="people", type="integer", example=3),
+     *                     @OA\Property(property="time", type="number", example=60),
+     *                     @OA\Property(property="time_unit", type="string", enum={"seg", "min"})
+     *                 ))
      *             ),
-     *             @OA\Property(
-     *                 property="description",
-     *                 type="string",
-     *                 example="BOLSILLO CORAZON",
-     *                 description="Descripción de la Regla"
-     *              )
+     *             @OA\Property(property="relations", type="object", description="Una llave por tipo (process, subprocess, operation, trademark, group…). Ausente: no se toca. Con `null`: se vacía."),
+     *             example={"relations": {"subprocess": null, "operation": null}}
      *         )
      *     ),
      *
@@ -560,20 +558,31 @@ class RuleController extends Controller
     {
         try {
             $rule = Rule::findOrFail($id);
-            $rule->name = $request->input('name');
-            $rule->description = $request->input('description');
-            $rule->settings = $request->input('settings');
+
+            foreach (['name', 'description'] as $field) {
+                if ($request->has($field)) {
+                    $rule->{$field} = $request->input($field);
+                }
+            }
+
+            if ($request->has('settings')) {
+                $rule->settings = $request->input('settings');
+            }
+
             $rule->save();
 
-            $models = $this->getModelTypesFromRules();
-            $relations = $request->input('relations', []);
+            // Solo las relaciones que llegan: una llave ausente no se toca y una presente vacía se vacía
+            $relations = $request->input('relations');
 
-            collect($models)
-                ->filter(fn ($config) => isset($config['model']))
-                ->each(function ($config, $key) use ($rule, $relations) {
-                    $value = $relations[$key] ?? null;
-                    $rule->related($config['model'])->sync(filled($value) ? Arr::wrap($value) : []);
-                });
+            if (is_array($relations)) {
+                collect($this->getModelTypesFromRules())
+                    ->filter(fn ($config, $key) => isset($config['model']) && array_key_exists($key, $relations))
+                    ->each(function ($config, $key) use ($rule, $relations) {
+                        $value = $relations[$key];
+
+                        $rule->related($config['model'])->sync(filled($value) ? Arr::wrap($value) : []);
+                    });
+            }
 
             return $this->successResponse(
                 new RuleResource($rule),

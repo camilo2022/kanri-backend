@@ -22134,6 +22134,7 @@
                     "Rules"
                 ],
                 "summary": "Editar una regla específica",
+                "description": "Edición parcial: solo se actualiza lo que se envía. `name`, `description` y `settings` son opcionales; `settings` se reemplaza como bloque (exige `capacities` con al menos una). `relations` es un mapa por tipo: una llave **ausente** deja esa relación como está, una llave presente con valor la reemplaza y una llave presente con `null` (también `\"` o `[]`) la vacía; el proceso no se puede vaciar. Las validaciones usan las relaciones que quedarían (las enviadas encima de las guardadas): el subproceso debe ser del proceso y la operación del subproceso (si cambia el proceso y lo guardado queda incoherente, responde 422 y hay que enviar o vaciar el subproceso y la operación); la medición del alcance más específico decide cómo se validan las capacidades; y la combinación de relaciones no puede repetirse en otra regla activa. Si no se envía nada, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Antes, omitir una relación la borraba: ahora hay que enviarla con `null`.",
                 "operationId": "e59dfa58d981c3528046a40f8f54e081",
                 "parameters": [
                     {
@@ -22148,26 +22149,64 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todas las llaves son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "required": [
-                                    "name"
-                                ],
                                 "properties": {
                                     "name": {
-                                        "description": "Nombre de la Regla",
+                                        "description": "Nombre de la regla.",
                                         "type": "string",
                                         "example": "BOLSILLO"
                                     },
                                     "description": {
-                                        "description": "Descripción de la Regla",
+                                        "description": "Descripción.",
                                         "type": "string",
-                                        "example": "BOLSILLO CORAZON"
+                                        "maxLength": 255,
+                                        "nullable": true
+                                    },
+                                    "settings": {
+                                        "description": "Reemplaza el bloque.",
+                                        "properties": {
+                                            "capacities": {
+                                                "type": "array",
+                                                "items": {
+                                                    "properties": {
+                                                        "people": {
+                                                            "type": "integer",
+                                                            "example": 3
+                                                        },
+                                                        "time": {
+                                                            "type": "number",
+                                                            "example": 60
+                                                        },
+                                                        "time_unit": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "seg",
+                                                                "min"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            }
+                                        },
+                                        "type": "object"
+                                    },
+                                    "relations": {
+                                        "description": "Una llave por tipo (process, subprocess, operation, trademark, group…). Ausente: no se toca. Con `null`: se vacía.",
+                                        "type": "object"
                                     }
                                 },
                                 "type": "object"
+                            },
+                            "example": {
+                                "relations": {
+                                    "subprocess": null,
+                                    "operation": null
+                                }
                             }
                         }
                     }
