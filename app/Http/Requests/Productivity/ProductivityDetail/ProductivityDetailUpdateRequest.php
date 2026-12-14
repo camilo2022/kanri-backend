@@ -9,6 +9,8 @@ use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\Subprocess;
 use App\Models\TechnicalSheetDetail;
+use App\Models\Employee;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use Carbon\Carbon;
@@ -19,15 +21,42 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 /**
  * Editar un registro programado: lo mismo que programarlo (sin contar el registro mismo). Solo antes de que inicie el
  * turno y si la estación aún no lo inició.
+ *
+ * Edición parcial: los campos editables son el puesto (model_type y model_id, en pareja), la referencia, el inicio, los
+ * empleados, la cantidad por prenda, las unidades de la tanda y el fin. Lo que no llega se completa con lo guardado antes de
+ * validar, así todas las revisiones corren con lo que el registro tendría (igual que con el cuerpo completo). Al cambiar de
+ * puesto no se heredan la cantidad por prenda, las unidades ni el fin: pertenecen al puesto anterior.
  */
 class ProductivityDetailUpdateRequest extends FormRequest
 {
+    private const EDITABLE = ['model_type', 'model_id', 'production_order_id', 'start', 'employees', 'multiplier', 'units', 'end'];
+
+    /** @var array<int, string> */
+    private array $sent_fields = [];
+
+    /** @var array<string, mixed> */
+    private array $stored = [];
+
+    private bool $by_lot = false;
+
     protected function failedValidation(Validator $validator)
     {
+        $errors = [];
+
+        foreach ($validator->errors()->messages() as $key => $messages) {
+            $field = explode('.', $key)[0];
+            $label = rtrim((string) ($this->attributes()[$field] ?? ''), '.');
+            $inherited = in_array($field, self::EDITABLE, true) && ! in_array($field, $this->sent_fields, true) && $this->stored !== [];
+
+            $errors[$key] = $inherited && $label !== ''
+                ? array_map(fn ($message) => "{$label} (ya guardado, no lo enviaste): {$message}", $messages)
+                : $messages;
+        }
+
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors(),
+            'errors' => $errors,
         ], 422));
     }
 
@@ -67,6 +96,12 @@ class ProductivityDetailUpdateRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if (! $this->sent_fields) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
                 return;
             }
 
@@ -318,7 +353,31 @@ class ProductivityDetailUpdateRequest extends FormRequest
                     $validator->errors()->add("employees.$i", "El empleado no pertenece a {$process->name}.");
                 }
             }
+
+            // ¿Lo enviado es igual a lo guardado?
+            // (el fin solo cuenta en los puestos por lote: en los demás lo calcula el sistema)
+            $compared = array_values(array_filter($this->sent_fields, fn ($field) => $field !== 'end' || $this->by_lot));
+
+            if ($validator->errors()->isEmpty() && ($compared === [] || app(PartialUpdateService::class)->unchanged(null, $this->comparable($compared, fn ($field) => $this->input($field)), $this->comparable($compared, fn ($field) => $this->stored[$field] ?? null)))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+            }
         });
+    }
+
+    /**
+     * Los campos enviados con su valor listo para compararlo (empleados como conjunto de enteros, números por valor).
+     *
+     * @param  array<int, string>  $fields
+     * @return array<string, mixed>
+     */
+    private function comparable(array $fields, callable $value): array
+    {
+        return collect($fields)->mapWithKeys(fn ($field) => [$field => match ($field) {
+            'employees' => collect($value($field) ?? [])->map(fn ($id) => (int) $id)->sort()->values()->all(),
+            'model_id', 'production_order_id', 'units' => $value($field) === null || $value($field) === '' ? null : (int) $value($field),
+            'multiplier' => $value($field) === null || $value($field) === '' ? null : (string) (float) $value($field),
+            default => $value($field),
+        }])->all();
     }
 
     public function messages(): array
@@ -350,5 +409,58 @@ class ProductivityDetailUpdateRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge(['id' => $this->route('id')]);
+
+        $this->sent_fields = array_values(array_filter(self::EDITABLE, fn ($field) => $this->has($field)));
+        $detail = ProductivityDetail::with('productivity')->find($this->route('id'));
+
+        if (! $detail) {
+            return;
+        }
+
+        $process = $detail->productivity?->model;
+        $workstation = $detail->model;
+        $this->by_lot = $process instanceof Process && $workstation && app(ProductivityDetailService::class)->schedulesByLot($process, $workstation);
+
+        $this->stored = [
+            'model_type' => $detail->model_type,
+            'model_id' => (int) $detail->model_id,
+            'production_order_id' => (int) $detail->production_order_id,
+            'start' => $detail->start?->format('H:i'),
+            'employees' => $detail->models()->where('model_type', Employee::class)->pluck('model_id')->map(fn ($id) => (int) $id)->all(),
+            'multiplier' => data_get($detail->settings, 'multiplier'),
+            'units' => data_get($detail->settings, 'scheduled.units'),
+            // El fin lo digita quien programa solo en los puestos por lote y se guarda como fin programado
+            'end' => $this->by_lot && data_get($detail->settings, 'scheduled.end') ? Carbon::parse(data_get($detail->settings, 'scheduled.end'))->format('H:i') : null,
+        ];
+
+        $workstation_changed = ($this->has('model_type') && $this->input('model_type') !== $this->stored['model_type'])
+            || ($this->has('model_id') && (int) $this->input('model_id') !== $this->stored['model_id']);
+
+        // La cantidad por prenda, las unidades y el fin son del puesto: al cambiar de puesto no se heredan
+        $inherit = $workstation_changed ? ['production_order_id', 'start', 'employees'] : self::EDITABLE;
+
+        $this->merge(collect($inherit)
+            ->reject(fn ($field) => $this->has($field) || $this->stored[$field] === null)
+            ->mapWithKeys(fn ($field) => [$field => $this->stored[$field]])
+            ->all());
+
+        if ($workstation_changed) {
+            $this->merge(collect(['model_type', 'model_id'])->reject(fn ($field) => $this->has($field))->mapWithKeys(fn ($field) => [$field => $this->stored[$field]])->all());
+        }
+    }
+
+    protected function passedValidation()
+    {
+        // Qué hay que recalcular lo decide el servidor (no el cuerpo): la regla de tiempo solo si cambia el puesto o la referencia
+        // y los empleados solo si llegan distintos o cambia el puesto
+        $workstation_changed = $this->input('model_type') !== $this->stored['model_type'] || $this->integer('model_id') !== $this->stored['model_id'];
+        $order_changed = $this->integer('production_order_id') !== $this->stored['production_order_id'];
+        $employees = collect($this->input('employees'))->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $stored_employees = collect($this->stored['employees'])->sort()->values()->all();
+
+        $this->merge([
+            'recalculate_rule' => $workstation_changed || $order_changed,
+            'replace_employees' => $workstation_changed || $employees !== $stored_employees,
+        ]);
     }
 }

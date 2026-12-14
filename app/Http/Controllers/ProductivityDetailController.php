@@ -975,7 +975,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/update/{id}",
      *     tags={"Productivities › Details"},
      *     summary="Editar un registro programado",
-     *     description="Lo mismo que programar, sin contar el registro mismo. Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote (y del lote anterior si cambió).",
+     *     description="Edición parcial: se envían solo los campos que cambian (`model_type` y `model_id` en pareja, `production_order_id`, `start`, `employees`, `multiplier`, `units`, `end`); lo que no llega se completa con lo guardado y se revisa todo igual que al programar, sin contar el registro mismo. Al cambiar de puesto no se heredan `multiplier`, `units` ni `end`. Los errores de un campo que no se envió indican que viene de lo ya guardado. `employees` reemplaza la lista completa y solo se rehacen los empleados si llegan distintos o cambia el puesto (las paradas no se tocan); la regla de tiempo (`rule_id`) solo se recalcula si cambia el puesto o la referencia. Si no se envía ningún campo, o todo es igual a lo guardado, responde 422 bajo la llave `fields`. Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote (y del lote anterior si cambió).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -1006,7 +1006,10 @@ class ProductivityDetailController extends Controller
             $productivity_detail->model_type = $request->input('model_type');
             $productivity_detail->model_id = $request->integer('model_id');
             $productivity_detail->production_order_id = $production_order->id;
-            $productivity_detail->rule_id = $service->unitTime($production_order, $productivity_detail->model, $shift->model)['rule']->id;
+            // La regla de tiempo se calcula al programar: solo se recalcula si cambia el puesto o la referencia
+            if ($request->boolean('recalculate_rule')) {
+                $productivity_detail->rule_id = $service->unitTime($production_order, $productivity_detail->model, $shift->model)['rule']->id;
+            }
             $productivity_detail->start = $shift->date->format('Y-m-d').' '.$request->input('start');
             $settings = (array) $productivity_detail->settings;
             unset($settings['multiplier']);
@@ -1020,18 +1023,21 @@ class ProductivityDetailController extends Controller
             $productivity_detail->settings = $settings;
             $productivity_detail->save();
 
-            $productivity_detail->models()->where('model_type', Employee::class)->delete();
-            $borrowed = $service->workstations($shift->model)
-                ->reject(fn ($item) => $item['model_type'] === $productivity_detail->model_type && $item['model_id'] === $productivity_detail->model_id)
-                ->flatMap(fn ($item) => collect($item['employees'])->map(fn ($employee) => [$employee['id'], $item['name']]))
-                ->mapWithKeys(fn ($pair) => [$pair[0] => $pair[1]]);
+            // Solo se rehacen los empleados si llegaron distintos o cambió el puesto; las paradas y demás vínculos no se tocan
+            if ($request->boolean('replace_employees')) {
+                $productivity_detail->models()->where('model_type', Employee::class)->delete();
+                $borrowed = $service->workstations($shift->model)
+                    ->reject(fn ($item) => $item['model_type'] === $productivity_detail->model_type && $item['model_id'] === $productivity_detail->model_id)
+                    ->flatMap(fn ($item) => collect($item['employees'])->map(fn ($employee) => [$employee['id'], $item['name']]))
+                    ->mapWithKeys(fn ($pair) => [$pair[0] => $pair[1]]);
 
-            foreach ($request->input('employees') as $employee_id) {
-                $productivity_detail->models()->create([
-                    'model_type' => Employee::class,
-                    'model_id' => (int) $employee_id,
-                    'settings' => isset($borrowed[$employee_id]) ? ['borrowed_from' => $borrowed[$employee_id]] : [],
-                ]);
+                foreach ($request->input('employees') as $employee_id) {
+                    $productivity_detail->models()->create([
+                        'model_type' => Employee::class,
+                        'model_id' => (int) $employee_id,
+                        'settings' => isset($borrowed[$employee_id]) ? ['borrowed_from' => $borrowed[$employee_id]] : [],
+                    ]);
+                }
             }
 
             $service->reshare($shift, $production_order, $productivity_detail->model);
