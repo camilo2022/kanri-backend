@@ -43,20 +43,22 @@ class ProductivityTest extends TestCase
     {
         DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
-        $id = DB::table('productivity_details')->insertGetId([
-            'productivity_id' => $shift->id,
-            'model_type' => Process::class,
-            'model_id' => $shift->model_id,
-            'production_order_id' => 999001,
-            'rule_id' => 999001,
-            'start' => $start,
-            'end' => $end,
-            'settings' => json_encode(['scheduled' => ['start' => $start, 'end' => $end]]),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        try {
+            $id = DB::table('productivity_details')->insertGetId([
+                'productivity_id' => $shift->id,
+                'model_type' => Process::class,
+                'model_id' => $shift->model_id,
+                'production_order_id' => 999001,
+                'rule_id' => 999001,
+                'start' => $start,
+                'end' => $end,
+                'settings' => json_encode(['scheduled' => ['start' => $start, 'end' => $end]]),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } finally {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        }
 
         return $id;
     }

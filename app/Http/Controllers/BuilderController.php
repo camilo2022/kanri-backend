@@ -241,14 +241,18 @@ class BuilderController extends Controller
      *     path="/cache/builders/update/{uuid}",
      *     tags={"Cache › Builders"},
      *     summary="Editar un constructor de curvas",
-     *     description="Reemplaza marcas, categorías, subcategorías y porcentajes. Las combinaciones no pueden chocar con las de otro constructor.",
+     *     description="Edición parcial: solo se actualizan las llaves que se envían; las que no se envían quedan como están (se toman del constructor guardado para validar). Las listas que llegan reemplazan la lista completa: `category_id` y `subcategory_id` se vacían enviando `[]`; `trademark_id` y `percentages` no se pueden vaciar. `percentages` reemplaza todo el mapa y debe sumar 100. Las validaciones se hacen con la combinación que quedaría (tallas de las marcas, subcategorías de las categorías, combinaciones que no choquen con las de otro constructor). Si no se envía ninguna llave, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/BuilderUuid"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todas las llaves son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/BuilderRequest",
-     *             example={"trademark_id": {21}, "category_id": {45}, "subcategory_id": {112}, "percentages": {"101": 15, "102": 35, "103": 35, "104": 15}}
+     *             @OA\Property(property="trademark_id", type="array", @OA\Items(type="integer"), description="Marcas. Mínimo una."),
+     *             @OA\Property(property="category_id", type="array", nullable=true, @OA\Items(type="integer"), description="Categorías. `[]` las vacía."),
+     *             @OA\Property(property="subcategory_id", type="array", nullable=true, @OA\Items(type="integer"), description="Subcategorías. `[]` las vacía."),
+     *             @OA\Property(property="percentages", type="object", description="Porcentaje por talla (id de la talla => porcentaje). Reemplaza todo el mapa y suma 100."),
+     *             example={"category_id": {45}}
      *         )
      *     ),
      *     @OA\Response(
@@ -276,18 +280,18 @@ class BuilderController extends Controller
     public function update(BuilderUpdateRequest $request, string $uuid)
     {
         try {
-            $data = $request->validated();
 
             $builder_cache_key = "curve_builder:{$uuid}";
 
+            $stored = Cache::get($builder_cache_key);
             $this->forget_index_keys(Cache::get($builder_cache_key), $uuid);
 
             $builder = [
                 'id' => $uuid,
-                'trademark_ids' => $data['trademark_id'],
-                'category_ids' => $data['category_id'] ?? [],
-                'subcategory_ids' => $data['subcategory_id'] ?? [],
-                'percentages' => $data['percentages'],
+                'trademark_ids' => $request->has('trademark_id') ? $request->input('trademark_id') : $stored['trademark_ids'],
+                'category_ids' => $request->has('category_id') ? ($request->input('category_id') ?? []) : $stored['category_ids'],
+                'subcategory_ids' => $request->has('subcategory_id') ? ($request->input('subcategory_id') ?? []) : $stored['subcategory_ids'],
+                'percentages' => $request->has('percentages') ? $request->input('percentages') : $stored['percentages'],
             ];
 
             Cache::forever($builder_cache_key, $builder);

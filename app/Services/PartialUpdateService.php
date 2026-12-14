@@ -24,7 +24,8 @@ class PartialUpdateService
      */
     public function unchanged(?Model $record, array $input, array $stored = []): bool
     {
-        if (! $record || $input === []) {
+        // Sin registro (por ejemplo lo guardado en caché) solo se puede comparar lo que viene en $stored
+        if ($input === [] || (! $record && array_diff_key($input, $stored))) {
             return false;
         }
 

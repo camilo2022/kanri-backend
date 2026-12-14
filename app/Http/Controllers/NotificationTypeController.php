@@ -372,15 +372,29 @@ class NotificationTypeController extends Controller
      *     path="/notification_types/update/{id}",
      *     tags={"NotificationType"},
      *     summary="Configurar un tipo de notificación",
-     *     description="Edita icono, color, destinatarios por modelo, si exigen el proceso, los días (solo «Referencia sin movimiento»), título y mensaje. Los registros de cada modelo se sincronizan como relaciones (un modelo que no se envía queda sin registros). El nombre, la descripción, la llave y las variables no se editan. El HTML del mensaje se limpia antes de guardarse.",
+     *     description="Edición parcial dentro de `settings`: `icon`, `color`, `title` y `message` viajan sueltos y solo se actualizan los que se envían. `recipients` y `parameters` son listas: si llegan, reemplazan las guardadas completas (`recipients` guarda el tipo y «exige el proceso» en `settings` y los registros en relaciones, y se reemplazan juntos; `parameters` solo aplica a disparadores que declaran parámetros, como «Referencia sin movimiento»). `recipients` exige al menos un destinatario: `[]` da 422. `event`, `trigger` y `conditions` no se tocan. El nombre, la descripción, la llave y las variables no se editan. El HTML del mensaje se limpia antes de guardarse. Si no se envía ninguno de los campos, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *
      *     @OA\RequestBody(
      *         required=true,
-     *
-     *         @OA\JsonContent(ref="#/components/schemas/NotificationTypeRequest")
+     *         description="Dentro de `settings` todos los campos son opcionales, pero debe llegar al menos uno.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="settings", type="object",
+     *                 @OA\Property(property="icon", type="string", example="Bell"),
+     *                 @OA\Property(property="color", type="string", example="#2563EB"),
+     *                 @OA\Property(property="title", type="string", example="Referencia sin movimiento"),
+     *                 @OA\Property(property="message", type="string", description="HTML con variables."),
+     *                 @OA\Property(property="parameters", type="object", description="Parámetros que declara el disparador (por ejemplo `days`). Reemplaza los guardados."),
+     *                 @OA\Property(property="recipients", type="array", description="Destinatarios por modelo. Reemplaza la lista completa; mínimo uno.", @OA\Items(type="object",
+     *                     @OA\Property(property="model_type", type="string"),
+     *                     @OA\Property(property="model_ids", type="array", @OA\Items(type="integer")),
+     *                     @OA\Property(property="by_process", type="boolean")
+     *                 ))
+     *             ),
+     *             example={"settings": {"color": "#2563EB"}}
+     *         )
      *     ),
      *
      *     @OA\Response(
@@ -415,30 +429,42 @@ class NotificationTypeController extends Controller
             $notification_type = NotificationType::findOrFail($id);
             $settings = (array) $notification_type->settings;
 
-            $settings['icon'] = $request->input('settings.icon');
-            $settings['color'] = $request->input('settings.color');
-            $settings['title'] = $request->input('settings.title');
-            $settings['message'] = app(NotificationService::class)->clean($request->input('settings.message'));
-            $settings['recipients'] = collect($request->array('settings.recipients'))->map(fn ($recipient) => [
-                'model_type' => $recipient['model_type'],
-                'by_process' => (bool) $recipient['by_process'],
-            ])->values()->all();
+            foreach (['icon', 'color', 'title'] as $field) {
+                if ($request->has("settings.{$field}")) {
+                    $settings[$field] = $request->input("settings.{$field}");
+                }
+            }
 
-            $parameters = $this->parameters($settings['event'] ?? '', $settings['trigger'] ?? '', $request);
+            if ($request->has('settings.message')) {
+                $settings['message'] = app(NotificationService::class)->clean($request->input('settings.message'));
+            }
 
-            if ($parameters) {
-                $settings['parameters'] = $parameters['parameters'];
+            if ($request->has('settings.recipients')) {
+                $settings['recipients'] = collect($request->array('settings.recipients'))->map(fn ($recipient) => [
+                    'model_type' => $recipient['model_type'],
+                    'by_process' => (bool) $recipient['by_process'],
+                ])->values()->all();
+            }
+
+            if ($request->has('settings.parameters')) {
+                $parameters = $this->parameters($settings['event'] ?? '', $settings['trigger'] ?? '', $request);
+
+                if ($parameters) {
+                    $settings['parameters'] = $parameters['parameters'];
+                }
             }
 
             $notification_type->settings = $settings;
             $notification_type->save();
 
-            $ids = collect($request->array('settings.recipients'))->mapWithKeys(fn ($recipient) => [
-                $recipient['model_type'] => array_map('intval', array_values(array_unique($recipient['model_ids']))),
-            ])->all();
+            if ($request->has('settings.recipients')) {
+                $ids = collect($request->array('settings.recipients'))->mapWithKeys(fn ($recipient) => [
+                    $recipient['model_type'] => array_map('intval', array_values(array_unique($recipient['model_ids']))),
+                ])->all();
 
-            foreach ($this->getModelTypesFromNotifications() as $config) {
-                $notification_type->related($config['model'])->sync($ids[$config['model']] ?? []);
+                foreach ($this->getModelTypesFromNotifications() as $config) {
+                    $notification_type->related($config['model'])->sync($ids[$config['model']] ?? []);
+                }
             }
 
             return $this->successResponse(

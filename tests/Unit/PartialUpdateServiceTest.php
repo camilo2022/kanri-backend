@@ -73,6 +73,15 @@ class PartialUpdateServiceTest extends TestCase
         $this->assertTrue($this->same($record, ['area_id' => '7'], ['area_id' => 7]));
     }
 
+    public function test_without_a_record_only_what_comes_in_stored_can_be_compared(): void
+    {
+        $service = app(PartialUpdateService::class);
+
+        $this->assertTrue($service->unchanged(null, ['trademark_id' => [2, 1]], ['trademark_id' => [1, 2]]));
+        $this->assertFalse($service->unchanged(null, ['trademark_id' => [1]], ['trademark_id' => [1, 2]]));
+        $this->assertFalse($service->unchanged(null, ['otro' => 1], ['trademark_id' => [1]]));
+    }
+
     public function test_a_missing_record_is_never_reported_as_unchanged(): void
     {
         $this->assertFalse(app(PartialUpdateService::class)->unchanged(null, ['name' => 'A']));

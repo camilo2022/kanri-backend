@@ -5856,7 +5856,7 @@
                     "Cache › Builders"
                 ],
                 "summary": "Editar un constructor de curvas",
-                "description": "Reemplaza marcas, categorías, subcategorías y porcentajes. Las combinaciones no pueden chocar con las de otro constructor.",
+                "description": "Edición parcial: solo se actualizan las llaves que se envían; las que no se envían quedan como están (se toman del constructor guardado para validar). Las listas que llegan reemplazan la lista completa: `category_id` y `subcategory_id` se vacían enviando `[]`; `trademark_id` y `percentages` no se pueden vaciar. `percentages` reemplaza todo el mapa y debe sumar 100. Las validaciones se hacen con la combinación que quedaría (tallas de las marcas, subcategorías de las categorías, combinaciones que no choquen con las de otro constructor). Si no se envía ninguna llave, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "b6c616f357a9b3283bd8dec1f86e0337",
                 "parameters": [
                     {
@@ -5864,28 +5864,46 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todas las llaves son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BuilderRequest"
+                                "properties": {
+                                    "trademark_id": {
+                                        "description": "Marcas. Mínimo una.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "category_id": {
+                                        "description": "Categorías. `[]` las vacía.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "nullable": true
+                                    },
+                                    "subcategory_id": {
+                                        "description": "Subcategorías. `[]` las vacía.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        },
+                                        "nullable": true
+                                    },
+                                    "percentages": {
+                                        "description": "Porcentaje por talla (id de la talla => porcentaje). Reemplaza todo el mapa y suma 100.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "trademark_id": [
-                                    21
-                                ],
                                 "category_id": [
                                     45
-                                ],
-                                "subcategory_id": [
-                                    112
-                                ],
-                                "percentages": {
-                                    "101": 15,
-                                    "102": 35,
-                                    "103": 35,
-                                    "104": 15
-                                }
+                                ]
                             }
                         }
                     }
@@ -13393,7 +13411,7 @@
                     "NotificationType"
                 ],
                 "summary": "Configurar un tipo de notificación",
-                "description": "Edita icono, color, destinatarios por modelo, si exigen el proceso, los días (solo «Referencia sin movimiento»), título y mensaje. Los registros de cada modelo se sincronizan como relaciones (un modelo que no se envía queda sin registros). El nombre, la descripción, la llave y las variables no se editan. El HTML del mensaje se limpia antes de guardarse.",
+                "description": "Edición parcial dentro de `settings`: `icon`, `color`, `title` y `message` viajan sueltos y solo se actualizan los que se envían. `recipients` y `parameters` son listas: si llegan, reemplazan las guardadas completas (`recipients` guarda el tipo y «exige el proceso» en `settings` y los registros en relaciones, y se reemplazan juntos; `parameters` solo aplica a disparadores que declaran parámetros, como «Referencia sin movimiento»). `recipients` exige al menos un destinatario: `[]` da 422. `event`, `trigger` y `conditions` no se tocan. El nombre, la descripción, la llave y las variables no se editan. El HTML del mensaje se limpia antes de guardarse. Si no se envía ninguno de los campos, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "0c0140199ccb80e521b8be5357904d4e",
                 "parameters": [
                     {
@@ -13401,11 +13419,65 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Dentro de `settings` todos los campos son opcionales, pero debe llegar al menos uno.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/NotificationTypeRequest"
+                                "properties": {
+                                    "settings": {
+                                        "properties": {
+                                            "icon": {
+                                                "type": "string",
+                                                "example": "Bell"
+                                            },
+                                            "color": {
+                                                "type": "string",
+                                                "example": "#2563EB"
+                                            },
+                                            "title": {
+                                                "type": "string",
+                                                "example": "Referencia sin movimiento"
+                                            },
+                                            "message": {
+                                                "description": "HTML con variables.",
+                                                "type": "string"
+                                            },
+                                            "parameters": {
+                                                "description": "Parámetros que declara el disparador (por ejemplo `days`). Reemplaza los guardados.",
+                                                "type": "object"
+                                            },
+                                            "recipients": {
+                                                "description": "Destinatarios por modelo. Reemplaza la lista completa; mínimo uno.",
+                                                "type": "array",
+                                                "items": {
+                                                    "properties": {
+                                                        "model_type": {
+                                                            "type": "string"
+                                                        },
+                                                        "model_ids": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "integer"
+                                                            }
+                                                        },
+                                                        "by_process": {
+                                                            "type": "boolean"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
+                            },
+                            "example": {
+                                "settings": {
+                                    "color": "#2563EB"
+                                }
                             }
                         }
                     }

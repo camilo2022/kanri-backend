@@ -21,13 +21,15 @@ trait MakesUsers
     {
         DB::statement('SET FOREIGN_KEY_CHECKS=0');
 
-        $user = new User;
-        $user->employee_id = random_int(900000, 99999999);
-        $user->username = 'ztest'.uniqid();
-        $user->password = 'secreto-de-prueba';
-        $user->save();
-
-        DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        try {
+            $user = new User;
+            $user->employee_id = random_int(900000, 99999999);
+            $user->username = 'ztest'.uniqid();
+            $user->password = 'secreto-de-prueba';
+            $user->save();
+        } finally {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+        }
 
         $user->givePermissionTo($permissions);
 
