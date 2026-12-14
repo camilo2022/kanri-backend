@@ -10,7 +10,10 @@ use App\Models\ProductionOrderDetailQuantities;
 use App\Models\ProductivityDetail;
 use App\Models\Size;
 use App\Models\Supply;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 class ProductionOrderCurveService
 {
@@ -192,37 +195,122 @@ class ProductionOrderCurveService
     }
 
     /**
-     * Lo que una edición de la orden quitaría frente a lo guardado: destinos cuya curva queda en 0 (o no llega) y piezas o
-     * rollos que ya no llegan con cantidad. La tela (cantidades por talla), los procesos y la reasignación no cuentan.
+     * Lo que pide quitar una edición con `removed_details` (una lista de {model_type, model_id, destination}); omitir un elemento
+     * ya no lo quita. Un destino de la curva se deja en 0 (no se borra; solo cuenta si tenía unidades), una pieza o un rollo se
+     * elimina y la tela no se puede quitar. Cada elemento debe existir en la orden.
      *
-     * @return array{zero_products: array<int, int>, delete: array<int, int>}
+     * @param  array<int, mixed>  $removed
+     * @return array{zero_products: array<int, int>, delete: array<int, int>, errors: array<int, string>, types: array<int, string>}
      */
-    public function removedDetails(int $production_order_id, array $details): array
+    public function removalPlan(int $production_order_id, array $removed): array
     {
-        $kept = collect($details)->filter(function ($detail) {
-            return match ($detail['model_type'] ?? null) {
-                Product::class => array_sum($this->sizesByQuantity($detail['sizes'] ?? [])) > 0,
-                Piece::class, Supply::class => empty($detail['rows']) && (float) data_get($detail, 'settings.quantity', 0) > 0,
-                default => false,
-            };
-        })->map(fn ($detail) => $detail['model_type'].':'.$detail['model_id'].':'.($detail['destination'] ?? ''))->all();
-
         $saved = ProductionOrderDetail::withCount('production_order_detail_quantities')
             ->where('production_order_id', $production_order_id)
             ->whereIn('model_type', [Product::class, Piece::class, Supply::class])
-            ->get()
-            // La tela guarda cantidades por talla y no se quita aquí; los rollos guardan la cantidad en settings
-            ->reject(fn ($detail) => $detail->model_type === Supply::class && $detail->production_order_detail_quantities_count > 0)
-            ->reject(fn ($detail) => in_array($detail->model_type.':'.$detail->model_id.':'.($detail->destination ?? ''), $kept, true));
+            ->get();
+        $zero = [];
+        $delete = [];
+        $types = [];
+        $errors = [];
 
-        return [
-            'zero_products' => $saved->where('model_type', Product::class)
-                ->filter(fn ($detail) => $detail->production_order_detail_quantities()->sum('quantity') > 0)
-                ->pluck('id')->values()->all(),
-            'delete' => $saved->whereIn('model_type', [Piece::class, Supply::class])->pluck('id')->values()->all(),
-        ];
+        foreach ($removed as $index => $item) {
+            $type = is_array($item) ? ($item['model_type'] ?? null) : null;
+            $model_id = (int) (is_array($item) ? ($item['model_id'] ?? 0) : 0);
+            $destination = $type === Product::class && is_array($item) ? ($item['destination'] ?? null) : null;
+
+            if ($type === Product::class && empty($destination)) {
+                $errors[$index] = 'El destino es obligatorio para los productos.';
+
+                continue;
+            }
+
+            $detail = $saved->first(fn ($detail) => $detail->model_type === $type && (int) $detail->model_id === $model_id && ($detail->destination ?? null) === $destination);
+
+            if (! $detail) {
+                $errors[$index] = 'No existe en esta orden.';
+
+                continue;
+            }
+
+            if ($type === Supply::class && $detail->production_order_detail_quantities_count > 0) {
+                $errors[$index] = 'La tela no se puede quitar.';
+
+                continue;
+            }
+
+            if ($type === Product::class) {
+                if ($detail->production_order_detail_quantities()->sum('quantity') > 0) {
+                    $zero[] = $detail->id;
+                    $types[] = $type;
+                }
+
+                continue;
+            }
+
+            $delete[] = $detail->id;
+            $types[] = $type;
+        }
+
+        return ['zero_products' => $zero, 'delete' => $delete, 'errors' => $errors, 'types' => $types];
     }
 
+    /**
+     * Si los elementos de `production_order_details` que llegan son iguales a lo guardado: la curva de cada destino (producto y
+     * unidades por talla), las cantidades de la tela por talla (sin importar en qué fila están) y la cantidad de cada pieza o
+     * rollo. Un elemento que no existe aún cuenta como cambio.
+     *
+     * @param  array<int, mixed>  $details
+     */
+    public function detailsUnchanged(int $production_order_id, array $details): bool
+    {
+        $saved = ProductionOrderDetail::with('production_order_detail_quantities')->where('production_order_id', $production_order_id)->get();
+
+        foreach ($details as $detail) {
+            if (! is_array($detail)) {
+                return false;
+            }
+
+            $type = $detail['model_type'] ?? null;
+            $model_id = (int) ($detail['model_id'] ?? 0);
+            $destination = $detail['destination'] ?? null;
+
+            if ($type === Product::class) {
+                $stored = $saved->first(fn ($item) => $item->model_type === $type && ($item->destination ?? null) === $destination);
+                $current = $stored ? $this->sizesByQuantity($stored->production_order_detail_quantities->map(fn ($row) => ['size_id' => $row->size_id, 'quantity' => $row->quantity])->all()) : [];
+                $sent = $this->sizesByQuantity($detail['sizes'] ?? []);
+
+                if ($sent !== $current || ($sent !== [] && (int) $stored?->model_id !== $model_id)) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if ($type === Supply::class && ! empty($detail['rows'])) {
+                $stored = $saved->first(fn ($item) => $item->model_type === $type && (int) $item->model_id === $model_id && $item->production_order_detail_quantities->isNotEmpty());
+
+                if (! $stored) {
+                    return false;
+                }
+
+                $lines = fn ($sizes) => collect($sizes)->filter(fn ($size) => (int) ($size['quantity'] ?? 0) > 0)->map(fn ($size) => (int) $size['size_id'].':'.(int) $size['quantity'])->sort()->values()->all();
+
+                if ($lines(collect($detail['rows'])->flatMap(fn ($row) => $row['sizes'] ?? [])->all()) !== $lines($stored->production_order_detail_quantities->map(fn ($row) => ['size_id' => $row->size_id, 'quantity' => $row->quantity])->all())) {
+                    return false;
+                }
+
+                continue;
+            }
+
+            $stored = $saved->first(fn ($item) => $item->model_type === $type && (int) $item->model_id === $model_id && ($item->destination ?? null) === null && $item->production_order_detail_quantities->isEmpty());
+
+            if (! $stored || (float) data_get($stored->settings, 'quantity', 0) !== (float) data_get($detail, 'settings.quantity', 0)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
     /**
      * Calcula una reasignación de curva sin escribir nada: pasa unidades de una o varias órdenes (los orígenes) a otra.
      * Por origen y talla descuenta lo pedido de sus destinos marcados, en ese orden. Si lo pedido supera lo disponible, el
@@ -376,5 +464,47 @@ class ProductionOrderCurveService
                 'destination' => null,
             ]);
         }
+    }
+
+    /**
+     * Detalles de tela de una orden (los de un insumo de un tipo marcado como tela; los rollos también son detalles de insumo
+     * y no cuentan), del más viejo al más nuevo, con cuántas cantidades por talla y cuántos movimientos tiene cada uno.
+     *
+     * @return Collection<int, ProductionOrderDetail>
+     */
+    public function fabricDetails(int $production_order_id): Collection
+    {
+        return ProductionOrderDetail::withCount(['production_order_detail_quantities', 'movements'])
+            ->where('production_order_id', $production_order_id)
+            ->where('model_type', Supply::class)
+            ->whereIn('model_id', Supply::withTrashed()
+                ->whereHas('supply_type', fn (Builder $query) => $query->where('settings->paragraph', 'fabric'))
+                ->select('subitems.id'))
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Antes de guardar la tela de una orden con otra tela: el detalle de tela que ya tiene se pasa a la tela nueva en vez de
+     * crear uno más, así la orden nunca queda con dos. Si ya hay un detalle de esa tela no hace nada. Si el detalle que se
+     * reutilizaría tiene movimientos no lo cambia (se avisa en el log) y se crea el nuevo como siempre.
+     */
+    public function alignFabricDetail(int $production_order_id, int $fabric_id): void
+    {
+        $details = $this->fabricDetails($production_order_id);
+
+        if ($details->isEmpty() || $details->contains('model_id', $fabric_id)) {
+            return;
+        }
+
+        $detail = $details->sortByDesc('production_order_detail_quantities_count')->first();
+
+        if ($detail->movements_count > 0) {
+            Log::warning('La tela de la orden cambió pero su detalle anterior tiene movimientos: no se reutilizó.', ['production_order_id' => $production_order_id, 'production_order_detail_id' => $detail->id]);
+
+            return;
+        }
+
+        $detail->update(['model_id' => $fabric_id]);
     }
 }

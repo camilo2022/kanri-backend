@@ -150,6 +150,7 @@ use setasign\Fpdi\Fpdi;
  *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Debe existir como proveedor. Con BLESS se ignora y la orden queda sin proveedor.", example=null),
  *     @OA\Property(property="settings", type="array", description="Tendidos del lote. `quantity` no puede repetirse entre elementos.", @OA\Items(type="object", required={"large", "quantity"}, @OA\Property(property="large", type="number", example=12.5), @OA\Property(property="quantity", type="integer", minimum=1, example=30))),
  *     @OA\Property(property="production_order_details", type="array", @OA\Items(ref="#/components/schemas/ProductionOrderFormDetail")),
+ *     @OA\Property(property="removed_details", type="array", description="Solo al editar. Lo que se quita: un destino de la curva queda en 0, una pieza o un rollo se eliminan; la tela no se puede quitar. `destination` es obligatorio solo en productos.", @OA\Items(type="object", required={"model_type", "model_id"}, @OA\Property(property="model_type", type="string", enum={"App\Models\Product", "App\Models\Piece", "App\Models\Supply"}), @OA\Property(property="model_id", type="integer", example=31), @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}))),
  *     @OA\Property(property="reasigned_curve", type="boolean", description="`true`: reasigna curva de otras órdenes (requiere `reassigned_origins`). El nombre del campo se escribe así en el código.", example=false),
  *     @OA\Property(
  *         property="reassigned_origins",
@@ -657,7 +658,7 @@ class ProductionOrderController extends Controller
      *     path="/technical_sheets/production_orders/update/{id}",
      *     tags={"Technical Sheets › Production Orders"},
      *     summary="Editar una orden de producción",
-     *     description="Para adjuntar el PDF de trazos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Actualiza los datos de la orden, el color, los detalles y el trazo (se agrega como documento nuevo). Lo que la edición quita (destino con curva en 0, piezas o rollos que ya no llegan) se pone en 0 o se elimina; en un lote que ya se empezó a trabajar o está programado no se permite quitarlos. Al editar no se acepta `strokes_file.strokes_file_id` y el nombre del PDF no se compara con el código y el corte. Responde la orden editada.",
+     *     description="Edición parcial: todos los campos son opcionales y solo se actualiza lo que se envía; la ficha técnica no se cambia (`technical_sheet_id` se ignora). `settings` (líneas del trazo) es una lista que reemplaza completa si llega y no puede ir vacía. `production_order_details` es una lista de elementos y solo se aplican los que llegan: el que no llega no se toca (omitir ya NO quita). Cada elemento se identifica por `model_type` (texto exacto con el espacio de nombres: `App\Models\Product` curva de un destino, `App\Models\Supply` tela con `rows` o rollo con `settings.quantity`, `App\Models\Piece` pieza con `settings.quantity`), `model_id` y `destination`: el destino (`NACIONAL`, `MEDELLIN` o `STARA`) es obligatorio solo en los productos y va `null` en tela, rollos y piezas. Para quitar se usa `removed_details` (lista de `{model_type, model_id, destination}`; `destination` solo en productos): un destino queda en 0 (no se borra), una pieza o un rollo se eliminan y la tela no se puede quitar; no puede coincidir con un elemento de `production_order_details`. Pieza y rollo exigen cantidad mayor que cero (para dejarlos en cero se quitan). La tela llega completa: sus cantidades guardadas que no llegan quedan en 0 y no puede quedar sin cantidades. Primero se guardan los cambios y al final se aplica lo que se quita. Si el lote ya se empezó a trabajar no se puede cambiar ni quitar curva, piezas ni rollos. Obtén el `model_id` y el `destination` exactos consultando la orden antes de quitar. Cambiar `fabric_id` exige enviar en el mismo envío el detalle de esa tela con sus filas; si cambia la tela y no se envía `color_id`, el color guardado debe pertenecer a la tela nueva. `production_place` y `supplier_id` van en pareja con lo guardado: el satélite exige proveedor y con BLESS `supplier_id` da 422 (al pasar a BLESS el proveedor se limpia). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Para adjuntar el PDF de trazos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Actualiza los datos de la orden, el color, los detalles y el trazo (se agrega como documento nuevo). Lo que la edición quita (destino con curva en 0, piezas o rollos que ya no llegan) se pone en 0 o se elimina; en un lote que ya se empezó a trabajar o está programado no se permite quitarlos. Al editar no se acepta `strokes_file.strokes_file_id` y el nombre del PDF no se compara con el código y el corte. Responde la orden editada.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -670,6 +671,16 @@ class ProductionOrderController extends Controller
      *                     @OA\Schema(@OA\Property(property="_method", type="string", enum={"PUT"}, description="Solo si se envía como POST."))
      *                 }
      *             )
+     *         ),
+     *         @OA\MediaType(
+     *             mediaType="application/json",
+     *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
+     *             @OA\Examples(example="quitar_pieza", summary="Quitar una pieza", value={"removed_details": {{"model_type": "App\Models\Piece", "model_id": 31}}}),
+     *             @OA\Examples(example="quitar_rollo", summary="Quitar un rollo", value={"removed_details": {{"model_type": "App\Models\Supply", "model_id": 5230}}}),
+     *             @OA\Examples(example="destino_en_cero", summary="Dejar un destino en 0", value={"removed_details": {{"model_type": "App\Models\Product", "model_id": 1520, "destination": "MEDELLIN"}}}),
+     *             @OA\Examples(example="cambiar_un_destino", summary="Cambiar solo un destino (los demás no se tocan)", value={"production_order_details": {{"model_type": "App\Models\Product", "model_id": 1520, "destination": "NACIONAL", "sizes": {{"size_id": 101, "quantity": 120}, {"size_id": 102, "quantity": 80}}}}}),
+     *             @OA\Examples(example="cambiar_cantidad_pieza", summary="Cambiar la cantidad de una pieza", value={"production_order_details": {{"model_type": "App\Models\Piece", "model_id": 31, "destination": null, "settings": {"quantity": 6}}}}),
+     *             @OA\Examples(example="combinacion", summary="Cambiar + quitar + un escalar", value={"efficiency": 90, "production_order_details": {{"model_type": "App\Models\Piece", "model_id": 31, "destination": null, "settings": {"quantity": 6}}}, "removed_details": {{"model_type": "App\Models\Supply", "model_id": 5230}}})
      *         )
      *     ),
      *     @OA\Response(
@@ -695,19 +706,24 @@ class ProductionOrderController extends Controller
         try {
             $production_order = ProductionOrder::findOrFail($id);
 
-            $production_order->technical_sheet_id = $request->integer('technical_sheet_id');
-            $production_order->efficiency = $request->input('efficiency');
-            $production_order->cut = $request->input('cut');
-            $production_order->width = $request->input('width');
-            $production_order->pocket_fabric = $request->boolean('pocket_fabric');
-            $production_order->observation = $request->input('observation');
-            $production_order->status = $request->input('status');
-            $production_order->settings = $request->input('settings');
-            $production_order->production_place = $request->input('production_place');
+            foreach (['efficiency', 'cut', 'width', 'observation', 'status', 'settings'] as $field) {
+                if ($request->has($field)) {
+                    $production_order->{$field} = $request->input($field);
+                }
+            }
 
-            $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
-                ? $request->integer('supplier_id')
-                : null;
+            if ($request->has('pocket_fabric')) {
+                $production_order->pocket_fabric = $request->boolean('pocket_fabric');
+            }
+
+            if ($request->has('production_place') || $request->has('supplier_id')) {
+                $place = $request->has('production_place') ? $request->input('production_place') : $production_order->production_place;
+
+                $production_order->production_place = $place;
+                $production_order->supplier_id = $place === ProductionOrder::SATELITE
+                    ? ($request->has('supplier_id') ? $request->integer('supplier_id') : $production_order->supplier_id)
+                    : null;
+            }
 
             $production_order->save();
 
@@ -722,16 +738,21 @@ class ProductionOrderController extends Controller
                 );
             }
 
-            $production_order->color()->sync([$request->input('color_id')]);
+            if ($request->has('color_id')) {
+                $production_order->color()->sync([$request->input('color_id')]);
+            }
 
-            // Lo que la edición quita (destino en 0, pieza o rollo quitado); el Request ya impidió hacerlo en un lote empezado
-            $removed = app(ProductionOrderCurveService::class)->removedDetails($production_order->id, $request->input('production_order_details', []));
+            // Lo que la edición quita (removed_details: destino en 0, pieza o rollo); el Request ya impidió hacerlo en un lote empezado
+            $removed = app(ProductionOrderCurveService::class)->removalPlan($production_order->id, (array) $request->input('removed_details', []));
 
             if ($request->boolean('reasigned_curve')) {
                 app(ProductionOrderCurveService::class)->reassign($request->input('reassigned_origins', []), $production_order->id);
             }
 
-            $this->save_details($request->input('production_order_details', []), $production_order->id);
+            // Primero lo que se agrega o cambia y al final lo que se quita, para que una falla a la mitad no deje la orden sin elementos
+            if ($request->has('production_order_details')) {
+                $this->save_details($request->input('production_order_details', []), $production_order->id);
+            }
 
             ProductionOrderDetailQuantities::whereIn('production_order_detail_id', $removed['zero_products'])->update(['quantity' => 0]);
             ProductionOrderDetail::whereIn('id', $removed['delete'])->get()->each->delete();
@@ -802,6 +823,10 @@ class ProductionOrderController extends Controller
                     }
                 }
 
+                if ($model_type === Supply::class && ! empty($production_order_detail_item['rows'])) {
+                    app(ProductionOrderCurveService::class)->alignFabricDetail($production_order_id, (int) $production_order_detail_item['model_id']);
+                }
+
                 $production_order_detail = ProductionOrderDetail::firstOrCreate(
                     [
                         'production_order_id' => $production_order_id,
@@ -814,6 +839,10 @@ class ProductionOrderController extends Controller
                 if ($model_type === Supply::class) {
 
                     if (! empty($production_order_detail_item['rows'])) {
+
+                        // La tela llega completa: las cantidades guardadas que ya no llegan (una celda que quedó en 0) se ponen en 0
+                        $sent_ids = collect($production_order_detail_item['rows'])->flatMap(fn ($row) => collect($row['sizes'] ?? [])->pluck('id'))->filter()->all();
+                        ProductionOrderDetailQuantities::where('production_order_detail_id', $production_order_detail->id)->whereNotIn('id', $sent_ids)->update(['quantity' => 0]);
 
                         foreach ($production_order_detail_item['rows'] as $row) {
                             foreach ($row['sizes'] as $size) {
