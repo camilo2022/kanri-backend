@@ -312,7 +312,7 @@ class SubmoduleController extends Controller
      *     path="/navegation/modules/submodules/update/{id}",
      *     tags={"Navegation › Submodules"},
      *     summary="Editar un submódulo",
-     *     description="Reemplaza módulo, permiso, nombre, URL e icono.",
+     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía (módulo, permiso, nombre, URL e icono). Los únicos (permiso, nombre y URL) se revisan solo si llegan, ignorando el propio submódulo. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -349,11 +349,17 @@ class SubmoduleController extends Controller
         try {
             $submodule = Submodule::findOrFail($id);
 
-            $submodule->name = $request->input('name');
-            $submodule->url = $request->input('url');
-            $submodule->icon = $request->input('icon');
-            $submodule->module_id = $request->integer('module_id');
-            $submodule->permission_id = $request->integer('permission_id');
+            foreach (['name', 'url', 'icon'] as $field) {
+                if ($request->has($field)) {
+                    $submodule->{$field} = $request->input($field);
+                }
+            }
+
+            foreach (['module_id', 'permission_id'] as $field) {
+                if ($request->has($field)) {
+                    $submodule->{$field} = $request->integer($field);
+                }
+            }
 
             $submodule->save();
 

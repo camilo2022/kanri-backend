@@ -531,6 +531,7 @@ class UserController extends Controller
      *     path="/users/update/{id}",
      *     tags={"Users"},
      *     summary="Editar un usuario específico",
+     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía. `employee_id` no se puede vaciar (el usuario siempre tiene un empleado) y cambiarlo no regenera el nombre de usuario ni vuelve a sincronizar sus roles y permisos desde el cargo. La contraseña nunca cambia ni se borra por no llegar: solo se cambia si se envía una nueva distinta de la actual (con su confirmación), y entonces se cierran las sesiones del usuario; una contraseña igual a la actual cuenta como no enviada. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(
@@ -651,14 +652,18 @@ class UserController extends Controller
     {
         try {
             $user = User::findorFail($id);
-            $user->employee_id = $request->integer('employee_id');
-            // La contraseña solo cambia si se escribe una nueva
-            if ($request->filled('password')) {
+
+            if ($request->has('employee_id')) {
+                $user->employee_id = $request->integer('employee_id');
+            }
+
+            // La contraseña solo cambia si se escribe una nueva distinta de la actual (nunca se borra por no llegar)
+            if ($request->boolean('change_password')) {
                 $user->password = Hash::make($request->input('password'));
             }
             $user->save();
 
-            if ($request->filled('password')) {
+            if ($request->boolean('change_password')) {
                 $user->tokens()->delete();
             }
 

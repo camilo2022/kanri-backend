@@ -265,7 +265,7 @@ class PermissionController extends Controller
      *     path="/authorization/permissions/update/{id}",
      *     tags={"Authorization › Permissions"},
      *     summary="Editar un permiso",
-     *     description="Cambia nombre, título y descripción, y deja el permiso solo en el rol indicado. Cambiar el nombre afecta a las rutas que lo exigen en `can:`.",
+     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía. El nombre técnico del permiso no se puede cambiar (422 si es distinto): lo exigen las rutas en sus Requests; sí se editan el título y la descripción. `role_id`, si llega, deja el permiso solo en ese rol; si no, sus roles no se tocan. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -301,12 +301,21 @@ class PermissionController extends Controller
     {
         try {
             $permission = Permission::findOrFail($id);
-            $permission->name = $request->input('name');
-            $permission->title =  $request->input('title');
-            $permission->description = $request->input('description');
+
+            foreach (['title', 'description'] as $field) {
+                if ($request->has($field)) {
+                    $permission->{$field} = $request->input($field);
+                }
+            }
+
             $permission->save();
 
-            $permission->syncRoles($request->integer('role_id'));
+            if ($request->has('role_id')) {
+                $permission->syncRoles($request->integer('role_id'));
+            }
+
+            // Solo la caché de permisos de spatie; no es cache:clear
+            app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
             return $this->successResponse(
                 new PermissionResource($permission),

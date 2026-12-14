@@ -16,6 +16,11 @@ class Role extends SpatieRole implements Auditable
 
     protected $table = 'roles';
 
+    /**
+     * Roles cuyo nombre técnico usa el código (los seeders los buscan por nombre): no se pueden renombrar.
+     */
+    public const NAMED_IN_CODE = ['assistant'];
+
     protected $fillable = [
         'name',
         'guard_name',

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Navegation\Submodule;
 
+use App\Models\Submodule;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -32,11 +34,11 @@ class SubmoduleUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:submodules,id'],
-            'module_id' => ['required', 'numeric', 'exists:modules,id'],
-            'permission_id' => ['required', 'numeric', 'unique:submodules,permission_id,' . $this->route('id') . ',id', 'exists:permissions,id'],
-            'name' => ['required', 'string', 'max:18', 'unique:submodules,name,' . $this->route('id') . ',id', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:\.?\s[A-Za-zÁÉÍÓÚáéíóúÑñ]+)*$/'],
-            'url' => ['required', 'string', 'max:40', 'unique:submodules,url,' . $this->route('id') . ',id', 'regex:/^\/[a-z_]+(\/[a-z_]+)*\/?$/'],
-            'icon' => ['required', 'string', 'max:40', 'regex:/^Fa([A-Z][a-zA-Z0-9]*|[0-9][a-zA-Z0-9]*)$/']
+            'module_id' => ['sometimes', 'required', 'numeric', 'exists:modules,id'],
+            'permission_id' => ['sometimes', 'required', 'numeric', 'unique:submodules,permission_id,' . $this->route('id') . ',id', 'exists:permissions,id'],
+            'name' => ['sometimes', 'required', 'string', 'max:18', 'unique:submodules,name,' . $this->route('id') . ',id', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:\.?\s[A-Za-zÁÉÍÓÚáéíóúÑñ]+)*$/'],
+            'url' => ['sometimes', 'required', 'string', 'max:40', 'unique:submodules,url,' . $this->route('id') . ',id', 'regex:/^\/[a-z_]+(\/[a-z_]+)*\/?$/'],
+            'icon' => ['sometimes', 'required', 'string', 'max:40', 'regex:/^Fa([A-Z][a-zA-Z0-9]*|[0-9][a-zA-Z0-9]*)$/']
         ];
     }
 
@@ -56,6 +58,23 @@ class SubmoduleUpdateRequest extends FormRequest
             'url' => 'Ruta del submódulo',
             'icon' => 'Icono del submódulo',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['module_id', 'permission_id', 'name', 'url', 'icon'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if (app(PartialUpdateService::class)->unchanged(Submodule::find($this->route('id')), $this->only(['module_id', 'permission_id', 'name', 'url', 'icon']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+            }
+        });
     }
 
     protected function prepareForValidation()
