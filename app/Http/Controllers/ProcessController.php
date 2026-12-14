@@ -342,14 +342,18 @@ class ProcessController extends Controller
      *     path="/workflow/processes/update/{id}",
      *     tags={"Workflow › Processes"},
      *     summary="Editar un proceso",
-     *     description="Reemplaza nombre, descripción, `settings` y procesos siguientes. El `schema` guardado con `setting` se conserva aunque no se envíe. `after_processes` se sincroniza siempre: si no se envía, se quitan los siguientes guardados. Si el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Hoy responde 201 (no 200), tal como está escrito el controlador.",
+     *     description="Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/ProcessRequest",
-     *             example={"name": "LAVANDERIA", "description": "LAVADO Y TRATAMIENTO DE LAS PRENDAS", "after_processes": {207}, "settings": {"subprocesses": true, "subprocess_flow": "sequence", "in_technical_sheet": true, "in_production_order": true, "productivity_measurement": "lots"}}
+     *             @OA\Property(property="name", type="string", example="LAVANDERIA"),
+     *             @OA\Property(property="description", type="string", example="LAVADO Y TRATAMIENTO DE LAS PRENDAS"),
+     *             @OA\Property(property="settings", type="object", description="Reemplaza el bloque completo (conserva schema)."),
+     *             @OA\Property(property="after_processes", type="array", @OA\Items(type="integer"), description="Procesos siguientes. `[]` los vacía."),
+     *             example={"after_processes": {207}, "settings": {"subprocesses": true, "subprocess_flow": "sequence", "in_technical_sheet": true, "in_production_order": true, "productivity_measurement": "lots"}}
      *         )
      *     ),
      *     @OA\Response(
@@ -378,22 +382,37 @@ class ProcessController extends Controller
     {
         try {
             $process = Process::findOrFail($id);
-            $process->name = $request->input('name');
-            $process->description = $request->input('description');
-            // La edición no maneja el schema (tablas dinámicas y estáticas): se conserva el guardado desde Configuración
-            $settings = $request->input('settings');
-            $stored = json_decode(json_encode($process->settings), true) ?? [];
-            if (array_key_exists('schema', $stored) && is_array($settings)) {
-                $settings['schema'] = $stored['schema'];
+
+            foreach (['name', 'description'] as $field) {
+                if ($request->has($field)) {
+                    $process->{$field} = $request->input($field);
+                }
             }
-            $process->settings = $settings;
+
+            // La edición no maneja lo que escribe Configurar (el schema de las tablas dinámicas y estáticas) ni la clave
+            // heredada simultaneous_operations: si llega settings, esas claves se conservan
+            if ($request->has('settings')) {
+                $settings = $request->input('settings');
+                $stored = json_decode(json_encode($process->settings), true) ?? [];
+
+                foreach (['schema', 'simultaneous_operations'] as $key) {
+                    if (array_key_exists($key, $stored) && is_array($settings)) {
+                        $settings[$key] = $stored[$key];
+                    }
+                }
+
+                $process->settings = $settings;
+            }
 
             $process->save();
 
-            $process->auditSync('after_processes', $request->array('after_processes'));
+            // Solo si se envían: un cliente que no maneja los siguientes no borra los guardados
+            if ($request->has('after_processes')) {
+                $process->auditSync('after_processes', $request->array('after_processes'));
+            }
 
-            // Sin subprocesos en secuencia no hay cadenas entre ellos
-            if (($process->settings->subprocess_flow ?? Process::PARALLEL) !== Process::SEQUENCE) {
+            // Sin subprocesos en secuencia no hay cadenas entre ellos: solo cambia si llega settings
+            if ($request->has('settings') && ($process->settings->subprocess_flow ?? Process::PARALLEL) !== Process::SEQUENCE) {
                 $process->clearSubprocessChains();
             }
 

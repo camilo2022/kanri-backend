@@ -5,6 +5,7 @@ namespace App\Http\Requests\Workflow\Process;
 use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\WorkflowDeactivationService;
 use Illuminate\Contracts\Validation\Validator;
@@ -37,15 +38,15 @@ class ProcessUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Process::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase'],
-            'after_processes' => ['nullable', 'array'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Process::ITEM_ID],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'after_processes' => ['sometimes', 'nullable', 'array'],
             'after_processes.*' => ['nullable', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
-            'settings' => ['required', 'array'],
-            'settings.subprocesses' => ['required', 'boolean'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.subprocesses' => ['required_with:settings', 'boolean'],
             'settings.subprocess_flow' => ['nullable', 'required_if_accepted:settings.subprocesses', 'in:'.implode(',', Process::FLOWS)],
-            'settings.in_technical_sheet' => ['required', 'boolean'],
-            'settings.in_production_order' => ['required', 'boolean'],
+            'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
+            'settings.in_production_order' => ['required_with:settings', 'boolean'],
             // Color con el que se reconoce en tablas y botones (#RRGGBB); no se repite entre procesos, subprocesos ni operaciones
             'settings.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'settings.paragraph' => ['sometimes'],
@@ -90,8 +91,18 @@ class ProcessUpdateRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
+            $fields = ['name', 'description', 'settings', 'after_processes'];
+
+            if (! $this->hasAny($fields)) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            $settings_sent = $this->has('settings');
+
             // El color no se repite nunca entre procesos, subprocesos y operaciones
-            if ($color = $this->input('settings.color')) {
+            if ($settings_sent && ($color = $this->input('settings.color'))) {
                 $taken = DB::table('subitems')
                     ->whereIn('item_id', [Process::ITEM_ID, Subprocess::ITEM_ID, Operation::ITEM_ID])
                     ->whereNull('deleted_at')
@@ -108,11 +119,12 @@ class ProcessUpdateRequest extends FormRequest
                 return;
             }
 
+            $process = Process::findOrFail($this->route('id'));
             $settings = $this->input('settings');
 
-            $process = Process::findOrFail($this->route('id'));
-
-            if (app(WorkflowDeactivationService::class)->hasRecords($process)) {
+            // Candado: con turnos, trabajos o fichas técnicas, los campos estructurales de `settings` no cambian. Como
+            // `settings` es un bloque (los que no llegan cuentan como apagados), basta con que llegue para revisarlos todos
+            if ($settings_sent && app(WorkflowDeactivationService::class)->hasRecords($process)) {
                 $stored = json_decode(json_encode($process->settings), true) ?? [];
                 $flags = ['subprocesses', 'in_production_order', 'any_workstation', 'holding'];
                 $texts = ['subprocess_flow', 'paragraph', 'productivity_measurement'];
@@ -153,45 +165,59 @@ class ProcessUpdateRequest extends FormRequest
                 }
             }
 
-            $start_error = app(WorkflowDeactivationService::class)->startChange(
-                $process,
-                is_array($this->input('after_processes')) ? $this->input('after_processes') : [],
-                (bool) ($settings['in_production_order'] ?? false),
-            );
+            // El proceso de inicio de la cadena: depende de los siguientes y de si aplica a la orden, con lo que quedaría
+            if ($settings_sent || $this->has('after_processes')) {
+                $stored_after = $process->after_processes()->pluck('subitems.id')->all();
+                $after = $this->has('after_processes') ? ($this->input('after_processes') ?? []) : $stored_after;
+                $in_production_order = $settings_sent ? (bool) ($settings['in_production_order'] ?? false) : (bool) ($process->settings->in_production_order ?? false);
 
-            if ($start_error) {
-                $validator->errors()->add('after_processes', $start_error);
+                if ($start_error = app(WorkflowDeactivationService::class)->startChange($process, is_array($after) ? $after : [], $in_production_order)) {
+                    $validator->errors()->add('after_processes', $start_error);
 
-                return;
+                    return;
+                }
             }
 
-            if (! ($settings['in_production_order'] ?? false) || ($settings['paragraph'] ?? null) !== 'production_place') {
-                return;
+            if ($settings_sent && ($settings['in_production_order'] ?? false) && ($settings['paragraph'] ?? null) === 'production_place') {
+                $exists = Process::query()->where('item_id', Process::ITEM_ID)
+                    ->where('id', '!=', $this->route('id'))
+                    ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(settings, '$.in_production_order')) = 'true'")
+                    ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(settings, '$.paragraph')) = ?", ['production_place'])
+                    ->exists();
+
+                if ($exists) {
+                    $validator->errors()->add(
+                        'settings.paragraph',
+                        'Ya existe otro proceso asignado al lugar de producción de la orden de producción.'
+                    );
+
+                    return;
+                }
             }
 
-            $exists = Process::query()->where('item_id', Process::ITEM_ID)
-                ->where('id', '!=', $this->route('id'))
-                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(settings, '$.in_production_order')) = 'true'")
-                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(settings, '$.paragraph')) = ?", ['production_place'])
-                ->exists();
+            $sent = $this->only($fields);
 
-            if ($exists) {
-                $validator->errors()->add(
-                    'settings.paragraph',
-                    'Ya existe otro proceso asignado al lugar de producción de la orden de producción.'
-                );
+            if (array_key_exists('after_processes', $sent)) {
+                $sent['after_processes'] = $sent['after_processes'] ?? [];
+            }
+
+            if (app(PartialUpdateService::class)->unchanged($process, $sent, ['after_processes' => $process->after_processes()->pluck('subitems.id')->all()])) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });
     }
 
     protected function passedValidation(): void
     {
+        if (! $this->has('settings')) {
+            return;
+        }
+
         $this->merge(['settings' => array_intersect_key($this->input('settings'), array_flip([
             'subprocesses', 'subprocess_flow', 'in_technical_sheet', 'in_production_order', 'color', 'paragraph',
             'productivity_measurement', 'any_workstation', 'reprocesses', 'holding',
         ]))]);
     }
-
     protected function prepareForValidation()
     {
         $this->merge(['id' => $this->route('id')]);

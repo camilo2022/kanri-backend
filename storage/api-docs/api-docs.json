@@ -16759,7 +16759,7 @@
                     "Workflow › Processes"
                 ],
                 "summary": "Editar un proceso",
-                "description": "Reemplaza nombre, descripción, `settings` y procesos siguientes. El `schema` guardado con `setting` se conserva aunque no se envíe. `after_processes` se sincroniza siempre: si no se envía, se quitan los siguientes guardados. Si el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Hoy responde 201 (no 200), tal como está escrito el controlador.",
+                "description": "Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
                 "operationId": "d3561e92c84dbb92a27ab3b7ef16c706",
                 "parameters": [
                     {
@@ -16767,15 +16767,35 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProcessRequest"
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "LAVANDERIA"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "LAVADO Y TRATAMIENTO DE LAS PRENDAS"
+                                    },
+                                    "settings": {
+                                        "description": "Reemplaza el bloque completo (conserva schema).",
+                                        "type": "object"
+                                    },
+                                    "after_processes": {
+                                        "description": "Procesos siguientes. `[]` los vacía.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "LAVANDERIA",
-                                "description": "LAVADO Y TRATAMIENTO DE LAS PRENDAS",
                                 "after_processes": [
                                     207
                                 ],
