@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Employee;
 
 use App\Models\CompensationFund;
+use App\Models\Employee;
 use App\Models\HealthEntity;
 use App\Models\Operation;
 use App\Models\PensionFund;
@@ -11,6 +12,7 @@ use App\Models\Process;
 use App\Models\RiskManager;
 use App\Models\Subitem;
 use App\Models\Subprocess;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -39,23 +41,45 @@ class EmployeeUpdateRequest extends FormRequest
 
     public function rules(): array
     {
+        // La fecha fin se compara con la de inicio que quedaría: la enviada o, si no llega, la guardada
+        $start_date = $this->has('start_date') ? $this->input('start_date') : (Employee::find($this->route('id'))?->start_date?->format('Y-m-d') ?? 'start_date');
+
         return [
             'id' => ['required', 'exists:employees,id'],
-            'person_id' => ['required', 'numeric', 'exists:people,id,deleted_at,NULL', 'unique:employees,person_id,'.$this->route('id').',id'],
-            'position_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Position::ITEM_ID.',deleted_at,NULL'],
-            'risk_manager_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.RiskManager::ITEM_ID.',deleted_at,NULL'],
-            'health_entity_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.HealthEntity::ITEM_ID.',deleted_at,NULL'],
-            'pension_fund_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.PensionFund::ITEM_ID.',deleted_at,NULL'],
-            'compensation_fund_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID.',deleted_at,NULL'],
-            'start_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
-            'end_date' => ['nullable', 'date', 'date_format:Y-m-d', 'after:start_date', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
-            'workstation_id' => ['nullable', 'integer', 'exists:subitems,id,deleted_at,NULL'],
+            'person_id' => ['sometimes', 'required', 'numeric', 'exists:people,id,deleted_at,NULL', 'unique:employees,person_id,'.$this->route('id').',id'],
+            'position_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Position::ITEM_ID.',deleted_at,NULL'],
+            'risk_manager_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.RiskManager::ITEM_ID.',deleted_at,NULL'],
+            'health_entity_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.HealthEntity::ITEM_ID.',deleted_at,NULL'],
+            'pension_fund_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.PensionFund::ITEM_ID.',deleted_at,NULL'],
+            'compensation_fund_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID.',deleted_at,NULL'],
+            'start_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
+            'end_date' => ['sometimes', 'nullable', 'date', 'date_format:Y-m-d', 'after:'.$start_date, 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
+            'workstation_id' => ['sometimes', 'nullable', 'integer', 'exists:subitems,id,deleted_at,NULL'],
         ];
     }
 
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            if (! $this->hasAny(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            $employee = Employee::find($this->route('id'));
+
+            if ($validator->errors()->isEmpty() && app(PartialUpdateService::class)->unchanged($employee, $this->only(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+
+            // Si solo cambia el inicio, el fin guardado tiene que seguir siendo posterior
+            if ($this->has('start_date') && ! $this->has('end_date') && ! $validator->errors()->has('start_date') && $employee?->end_date && $employee->end_date->format('Y-m-d') <= $this->input('start_date')) {
+                $validator->errors()->add('end_date', 'La fecha fin guardada debe ser posterior a la fecha de inicio: envía también la fecha fin.');
+            }
+
             if ($this->workstation_id && ! Subitem::where('id', $this->workstation_id)
                 ->whereIn('item_id', [Process::ITEM_ID, Subprocess::ITEM_ID, Operation::ITEM_ID])
                 ->exists()) {

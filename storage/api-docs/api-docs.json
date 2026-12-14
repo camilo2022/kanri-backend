@@ -240,6 +240,7 @@
                     "Typification › Account Types"
                 ],
                 "summary": "Editar un tipo de cuenta",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "fd57dddf77924510743eb8ffe8f9b88e",
                 "parameters": [
                     {
@@ -247,14 +248,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AccountTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "CUENTA DE AHORROS",
                                 "description": "CUENTA DE AHORROS PARA PAGO DE NÓMINA"
                             }
                         }
@@ -611,6 +623,7 @@
                     "Organizational Structure › Areas"
                 ],
                 "summary": "Editar un área",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "86319340d206e0b41711d515ec709e67",
                 "parameters": [
                     {
@@ -618,14 +631,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/AreaRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "PLANEACIÓN DE PRODUCCIÓN",
                                 "description": "ÁREA QUE PROGRAMA LAS ÓRDENES DE PRODUCCIÓN"
                             }
                         }
@@ -4305,7 +4329,7 @@
                     "Typification › Back Types"
                 ],
                 "summary": "Editar un tipo de trasero",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "f2d8b94b7112bd51ce329610e3d84659",
                 "parameters": [
                     {
@@ -4313,18 +4337,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BackTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "BOLSILLO CON TAPA",
-                                "description": "TRASERO CON BOLSILLO DE TAPA Y BOTÓN",
-                                "settings": {
-                                    "code": "1016"
-                                }
+                                "description": "TRASERO CON BOLSILLO DE TAPA Y BOTÓN"
                             }
                         }
                     }
@@ -4681,6 +4717,7 @@
                     "Bank"
                 ],
                 "summary": "Editar un banco",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "5f8479a8279d6aa6919ff3edef473149",
                 "parameters": [
                     {
@@ -4688,14 +4725,27 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BankRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "minLength": 4
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "BANCO UNIÓN",
                                 "description": "BANCO UNIÓN S.A."
                             }
                         }
@@ -5134,6 +5184,7 @@
                     "Typification › Blood Types"
                 ],
                 "summary": "Editar un tipo de sangre",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "4c7b8e7a3dd73124abb63ca3ec080fe2",
                 "parameters": [
                     {
@@ -5141,14 +5192,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BloodTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "AB-",
                                 "description": "AB NEGATIVO"
                             }
                         }
@@ -5506,7 +5568,7 @@
                     "Typification › Boot Types"
                 ],
                 "summary": "Editar un tipo de bota",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "e01f7471f9f9b79123e5dd31f6fb65e3",
                 "parameters": [
                     {
@@ -5514,18 +5576,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/BootTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "BOTA PITILLO",
-                                "description": "BOTA ANGOSTA AJUSTADA AL TOBILLO",
-                                "settings": {
-                                    "code": "2042"
-                                }
+                                "description": "BOTA ANGOSTA AJUSTADA AL TOBILLO"
                             }
                         }
                     }
@@ -6155,6 +6229,7 @@
                     "Categorization › Categories"
                 ],
                 "summary": "Editar una categoría",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "a6c01639f4cf8de8ffcf6e75983cfb68",
                 "parameters": [
                     {
@@ -6162,14 +6237,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/CategoryRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "VINTAGE",
                                 "description": "LÍNEA DE JEANS CON LAVADOS Y DESGASTES DE ESTILO RETRO"
                             }
                         }
@@ -6632,7 +6718,7 @@
                     "Collections"
                 ],
                 "summary": "Editar una colección",
-                "description": "Guarda nombre, descripción y `settings`. El código es único y las fechas no se cruzan con otra colección (activa o desactivada); las colecciones sin fechas no cuentan.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "cce298044d5f2d38a27f6c22b5192a8f",
                 "parameters": [
                     {
@@ -6640,20 +6726,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/CollectionRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "C42026",
-                                "description": "COLECCIÓN INVIERNO DENIM",
-                                "settings": {
-                                    "code": "42026",
-                                    "start_date": "2027-04-01",
-                                    "end_date": "2027-06-30"
-                                }
+                                "description": "COLECCIÓN INVIERNO DENIM"
                             }
                         }
                     }
@@ -7142,7 +7238,7 @@
                     "Color"
                 ],
                 "summary": "Editar un color",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "fc83ae3a0f3f2bdc79b076a2ee5a9298",
                 "parameters": [
                     {
@@ -7150,19 +7246,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ColorRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "TERRACOTA",
-                                "description": "TONO TIERRA ROJIZO",
-                                "settings": {
-                                    "code": "10102",
-                                    "finished_product": true
-                                }
+                                "description": "TONO TIERRA ROJIZO"
                             }
                         }
                     }
@@ -7521,6 +7628,7 @@
                     "Compensation Funds"
                 ],
                 "summary": "Editar una caja de compensación",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "0a767ae50e8c562b2d3f51150af8a375",
                 "parameters": [
                     {
@@ -7528,14 +7636,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/CompensationFundRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "COMPENSAR",
                                 "description": "CAJA DE COMPENSACION FAMILIAR COMPENSAR"
                             }
                         }
@@ -8189,7 +8308,7 @@
                     "Typification › Document Types"
                 ],
                 "summary": "Editar un tipo de documento",
-                "description": "Solo cambia nombre y descripción: no cambia el tipo de persona ni las reglas.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "f947992c6f897fe1da5f581693e8f0d4",
                 "parameters": [
                     {
@@ -8197,14 +8316,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/DocumentTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "PASAPORTE",
                                 "description": "PASAPORTE VIGENTE EXPEDIDO POR EL PAÍS DE ORIGEN"
                             }
                         }
@@ -8734,7 +8864,7 @@
                     "Employees"
                 ],
                 "summary": "Editar un empleado",
-                "description": "Reemplaza todos los campos. Si no se envía `end_date`, queda en `null`.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `end_date` y `workstation_id` aceptan `null` para vaciarlos; si no se envían, no se tocan.",
                 "operationId": "119a101baa33eb2f3f97787901f258aa",
                 "parameters": [
                     {
@@ -8742,21 +8872,51 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/EmployeeRequest"
+                                "properties": {
+                                    "person_id": {
+                                        "type": "integer"
+                                    },
+                                    "position_id": {
+                                        "type": "integer"
+                                    },
+                                    "risk_manager_id": {
+                                        "type": "integer"
+                                    },
+                                    "health_entity_id": {
+                                        "type": "integer"
+                                    },
+                                    "pension_fund_id": {
+                                        "type": "integer"
+                                    },
+                                    "compensation_fund_id": {
+                                        "type": "integer"
+                                    },
+                                    "start_date": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "example": "2024-02-01"
+                                    },
+                                    "end_date": {
+                                        "description": "Debe ser posterior a la fecha de inicio. `null` la vacía.",
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    },
+                                    "workstation_id": {
+                                        "description": "Proceso, subproceso u operación. `null` lo vacía.",
+                                        "type": "integer",
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "person_id": 57,
-                                "position_id": 59,
-                                "risk_manager_id": 94,
-                                "health_entity_id": 101,
-                                "pension_fund_id": 152,
-                                "compensation_fund_id": 163,
-                                "start_date": "2026-06-02",
-                                "end_date": "2026-12-31"
+                                "position_id": 59
                             }
                         }
                     }
@@ -9149,7 +9309,7 @@
                     "Typification › File Subtypes"
                 ],
                 "summary": "Editar un subtipo de archivo",
-                "description": "Solo cambia nombre y descripción: no cambia el tipo de archivo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "a6d16b8b49745c91a36ab3e305b3b5f3",
                 "parameters": [
                     {
@@ -9157,14 +9317,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/FileSubtypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "PÓLIZA DE CUMPLIMIENTO",
                                 "description": "PÓLIZA QUE GARANTIZA EL CUMPLIMIENTO DEL CONTRATO"
                             }
                         }
@@ -9523,6 +9694,7 @@
                     "Typification › File Types"
                 ],
                 "summary": "Editar un tipo de archivo",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "60020f5aeaec0fa85aab42a3d2bb624f",
                 "parameters": [
                     {
@@ -9530,14 +9702,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/FileTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "CONTRATOS",
                                 "description": "CONTRATOS Y ACUERDOS COMERCIALES"
                             }
                         }
@@ -9898,7 +10081,7 @@
                     "Typification › Garment Types"
                 ],
                 "summary": "Editar un tipo de prenda",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "76ab196bc0dd12133a6cc8b7b3cb2359",
                 "parameters": [
                     {
@@ -9906,18 +10089,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/GarmentTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "CASUAL",
-                                "description": "PRENDA DE USO DIARIO",
-                                "settings": {
-                                    "code": "1011"
-                                }
+                                "description": "PRENDA DE USO DIARIO"
                             }
                         }
                     }
@@ -10290,6 +10485,7 @@
                     "Genders"
                 ],
                 "summary": "Editar un género",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "21d7dc2a4ef5e10085dfcbcbd1f068d4",
                 "parameters": [
                     {
@@ -10297,15 +10493,28 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/GenderRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "minLength": 1
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "X",
-                                "description": "No especificado"
+                                "description": "NO ESPECIFICADO"
                             }
                         }
                     }
@@ -10661,6 +10870,7 @@
                     "Classification › Groups"
                 ],
                 "summary": "Editar un grupo",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "76248b057929d6d90a02b402c5677a4d",
                 "parameters": [
                     {
@@ -10668,14 +10878,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/GroupRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "UNISEX",
                                 "description": "PRENDAS PARA DAMA Y CABALLERO"
                             }
                         }
@@ -11032,6 +11253,7 @@
                     "Health Entities"
                 ],
                 "summary": "Editar una entidad de salud",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "402ff26ddf368a60c37e2685f99a4799",
                 "parameters": [
                     {
@@ -11039,14 +11261,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/HealthEntityRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "CAPRESOCA",
                                 "description": "CAPRESOCA EPS"
                             }
                         }
@@ -11981,6 +12214,7 @@
                     "Navegation › Modules"
                 ],
                 "summary": "Editar un módulo",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "357bd3dfa39cca84f4ecf157b3a351c2",
                 "parameters": [
                     {
@@ -11988,14 +12222,26 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ModuleRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre del módulo, único.",
+                                        "type": "string",
+                                        "maxLength": 18
+                                    },
+                                    "icon": {
+                                        "description": "Ícono de FontAwesome, por ejemplo FaBoxes.",
+                                        "type": "string",
+                                        "maxLength": 40
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "Inventarios",
                                 "icon": "FaBoxes"
                             }
                         }
@@ -12508,14 +12754,33 @@
                     "Movements"
                 ],
                 "summary": "Rechazar un traslado (proceso que recibe)",
-                "description": "Marca el traslado como Rechazado con una observación. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
+                "description": "Marca el traslado como Rechazado con una observación. Solo recibe `movement_detail_id` y `observation`. El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
                 "operationId": "a3b45beb082b81652f17ba880a7f868b",
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/MovementTransferRequest"
+                                "required": [
+                                    "movement_detail_id"
+                                ],
+                                "properties": {
+                                    "movement_detail_id": {
+                                        "description": "Traslado (detalle del movimiento) que se va a rechazar.",
+                                        "type": "integer"
+                                    },
+                                    "observation": {
+                                        "description": "Motivo u observación.",
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            },
+                            "example": {
+                                "movement_detail_id": 15,
+                                "observation": "Cantidad enviada no coincide"
                             }
                         }
                     }
@@ -12532,7 +12797,7 @@
                         }
                     },
                     "422": {
-                        "description": "Datos inválidos: proceso destino no relacionado, traslado que no pertenece al movimiento o que ya no está Pendiente, cantidad recibida mayor a la enviada, redistribución entre la misma talla o sin unidades suficientes en la talla que presta, etc.",
+                        "description": "Datos inválidos: el traslado ya no está Pendiente, no existe, o el proceso del movimiento no está asignado al usuario.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12541,13 +12806,12 @@
                                 "example": {
                                     "message": "Error de validación.",
                                     "attributes": {
-                                        "movement_origin_id": "Identificador del movimiento de origen",
-                                        "destination.process.model_id": "Proceso de destino",
-                                        "quantities": "Cantidades del traslado"
+                                        "movement_detail_id": "Traslado",
+                                        "observation": "Observación"
                                     },
                                     "errors": {
-                                        "destination.process.model_id": [
-                                            "El proceso destino debe ser el mismo proceso o un proceso anterior o siguiente del proceso origen."
+                                        "movement_detail_id": [
+                                            "Solo se pueden rechazar movimientos que estén pendientes."
                                         ]
                                     }
                                 }
@@ -12577,14 +12841,33 @@
                     "Movements"
                 ],
                 "summary": "Cancelar un traslado (proceso que envía)",
-                "description": "Marca el traslado como Cancelado con una observación, antes de que el destino lo reciba. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
+                "description": "Marca el traslado como Cancelado con una observación, antes de que el destino lo reciba. Solo recibe `movement_detail_id` y `observation`. El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
                 "operationId": "90df6b107fd762fa505dd567b3474eda",
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/MovementTransferRequest"
+                                "required": [
+                                    "movement_detail_id"
+                                ],
+                                "properties": {
+                                    "movement_detail_id": {
+                                        "description": "Traslado (detalle del movimiento) que se va a cancelar.",
+                                        "type": "integer"
+                                    },
+                                    "observation": {
+                                        "description": "Motivo u observación.",
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            },
+                            "example": {
+                                "movement_detail_id": 15,
+                                "observation": "Cantidad enviada no coincide"
                             }
                         }
                     }
@@ -12601,7 +12884,7 @@
                         }
                     },
                     "422": {
-                        "description": "Datos inválidos: proceso destino no relacionado, traslado que no pertenece al movimiento o que ya no está Pendiente, cantidad recibida mayor a la enviada, redistribución entre la misma talla o sin unidades suficientes en la talla que presta, etc.",
+                        "description": "Datos inválidos: el traslado ya no está Pendiente, no existe, o el proceso del movimiento no está asignado al usuario.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12610,13 +12893,12 @@
                                 "example": {
                                     "message": "Error de validación.",
                                     "attributes": {
-                                        "movement_origin_id": "Identificador del movimiento de origen",
-                                        "destination.process.model_id": "Proceso de destino",
-                                        "quantities": "Cantidades del traslado"
+                                        "movement_detail_id": "Traslado",
+                                        "observation": "Observación"
                                     },
                                     "errors": {
-                                        "destination.process.model_id": [
-                                            "El proceso destino debe ser el mismo proceso o un proceso anterior o siguiente del proceso origen."
+                                        "movement_detail_id": [
+                                            "Solo se pueden cancelar movimientos que estén pendientes."
                                         ]
                                     }
                                 }
@@ -13920,6 +14202,7 @@
                     "Pension Funds"
                 ],
                 "summary": "Editar un fondo de pensión",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "ed6aa7280da0efa99ccf4a85bffac468",
                 "parameters": [
                     {
@@ -13927,14 +14210,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PensionFundRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "SKANDIA PENSIONES",
                                 "description": "SKANDIA PENSIONES Y CESANTÍAS S.A."
                             }
                         }
@@ -15000,6 +15294,7 @@
                     "Typification › Person Types"
                 ],
                 "summary": "Editar un tipo de persona",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "097c217be6cd436acaf072a0d8ff542c",
                 "parameters": [
                     {
@@ -15007,14 +15302,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PersonTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "EXTRANJERA",
                                 "description": "PERSONA NATURAL EXTRANJERA"
                             }
                         }
@@ -15371,7 +15677,7 @@
                     "Pieces"
                 ],
                 "summary": "Editar una pieza",
-                "description": "Reemplaza nombre y descripción.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "2682a4809bfbcc81ab1460b2c830b7d1",
                 "parameters": [
                     {
@@ -15379,14 +15685,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PieceRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "PARCHE",
                                 "description": "PARCHE TRASERO DE MARCA"
                             }
                         }
@@ -15755,7 +16072,7 @@
                     "Organizational Structure › Positions"
                 ],
                 "summary": "Editar un cargo",
-                "description": "Reemplaza el área del cargo por `area_id`. Hoy `area_id` no se valida en este endpoint (ver pendientes): envíalo siempre.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `area_id`, si se envía, reemplaza el área del cargo; si no se envía, no se toca.",
                 "operationId": "632f42e77fc110595013da2334b731e5",
                 "parameters": [
                     {
@@ -15763,15 +16080,29 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PositionRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "area_id": {
+                                        "description": "Área a la que pertenece el cargo.",
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "area_id": 7,
-                                "name": "SUPERVISOR DE CALIDAD",
                                 "description": "CARGO QUE COORDINA A LOS INSPECTORES DE CALIDAD"
                             }
                         }
@@ -16900,7 +17231,7 @@
                     "Products"
                 ],
                 "summary": "Editar un producto",
-                "description": "Cambia el código, la marca y la subcategoría. Responde el modelo sin relaciones (`data.product`), distinto de `find` y `store`, que responden con el Resource completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Responde el modelo sin relaciones (`data.product`).",
                 "operationId": "615bba49c084f6fc97e568daccec4639",
                 "parameters": [
                     {
@@ -16908,11 +17239,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ProductUpdateRequest"
+                                "properties": {
+                                    "code": {
+                                        "description": "Código del producto, único.",
+                                        "type": "string",
+                                        "maxLength": 20
+                                    },
+                                    "trademark_id": {
+                                        "description": "Marca.",
+                                        "type": "integer"
+                                    },
+                                    "subcategory_id": {
+                                        "description": "Subcategoría.",
+                                        "type": "integer"
+                                    }
+                                },
+                                "type": "object"
+                            },
+                            "example": {
+                                "subcategory_id": 12
                             }
                         }
                     }
@@ -20808,7 +21158,7 @@
                     "Risk Managers"
                 ],
                 "summary": "Editar una administradora de riesgos",
-                "description": "Reemplaza nombre y descripción.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "02a9c96ff95f5b76dac95fe0ab4be9d7",
                 "parameters": [
                     {
@@ -20816,14 +21166,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/RiskManagerRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "COLMENA",
                                 "description": "COLMENA SEGUROS RIESGOS LABORALES S.A."
                             }
                         }
@@ -22541,7 +22902,7 @@
                     "Sizes"
                 ],
                 "summary": "Editar una talla",
-                "description": "Reemplaza nombre, descripción y `settings` completo. Al editar `settings.code` no se valida: si no se envía, se pierde (ver pendientes).",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "f82ece5a80b8bcc591436c8fbeb9f9be",
                 "parameters": [
                     {
@@ -22549,19 +22910,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SizeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "26",
-                                "description": "T26",
-                                "settings": {
-                                    "code": "26",
-                                    "finished_product": true
-                                }
+                                "description": "T26"
                             }
                         }
                     }
@@ -23060,7 +23432,7 @@
                     "Typification › Stops"
                 ],
                 "summary": "Editar una parada",
-                "description": "Reemplaza nombre, descripción y `settings`; no cambia el tipo de parada. Si no se envía `settings`, queda en `null`.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "d19542de3481788ee6c627c26a67588f",
                 "parameters": [
                     {
@@ -23068,18 +23440,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/StopRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "REUNIÓN DE ÁREA",
-                                "description": "REUNIÓN SEMANAL DEL EQUIPO DE CONFECCIÓN",
-                                "settings": {
-                                    "range_time": "20"
-                                }
+                                "description": "REUNIÓN SEMANAL DEL EQUIPO DE CONFECCIÓN"
                             }
                         }
                     }
@@ -23436,7 +23820,7 @@
                     "Typification › Stop Types"
                 ],
                 "summary": "Editar un tipo de parada",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "1ba9c066dc5fa5d52a31a131e2149fed",
                 "parameters": [
                     {
@@ -23444,18 +23828,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/StopTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "MANTENIMIENTO CORRECTIVO",
-                                "description": "PARADAS PARA REPARAR UNA MÁQUINA",
-                                "settings": {
-                                    "has_defined_time_range": false
-                                }
+                                "description": "PARADAS PARA REPARAR UNA MÁQUINA"
                             }
                         }
                     }
@@ -23824,7 +24220,7 @@
                     "Categorization › Subcategories"
                 ],
                 "summary": "Editar una subcategoría",
-                "description": "Reemplaza nombre y descripción; no cambia las categorías.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "768c26e4fcc338f6cd3f473288429a1c",
                 "parameters": [
                     {
@@ -23832,14 +24228,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SubcategoryRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "JEAN MOM FIT",
                                 "description": "JEAN DE TIRO ALTO, PIERNA HOLGADA Y BOTA RECTA"
                             }
                         }
@@ -24197,7 +24604,7 @@
                     "Classification › Subgroups"
                 ],
                 "summary": "Editar un subgrupo",
-                "description": "Reemplaza nombre y descripción.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
                 "operationId": "9cb29b59cce08062f12a9df12bc1504b",
                 "parameters": [
                     {
@@ -24205,14 +24612,25 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SubgroupRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre en mayúsculas, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción en mayúsculas.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "PRETINA MEDIA",
                                 "description": "PRETINA DE ALTURA MEDIA"
                             }
                         }
@@ -26021,7 +26439,7 @@
                     "Typification › Supplier Types"
                 ],
                 "summary": "Editar un tipo de proveedor",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "aa560ffef7a1146d33d9a56691f36105",
                 "parameters": [
                     {
@@ -26029,20 +26447,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SupplierTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "LAVANDERÍA",
-                                "description": "PROVEEDORES DE LAVADO DE PRENDAS",
-                                "settings": {
-                                    "has_person": true,
-                                    "has_account_bank": true,
-                                    "in_production_order": false
-                                }
+                                "description": "PROVEEDORES DE LAVADO DE PRENDAS"
                             }
                         }
                     }
@@ -27020,7 +27448,7 @@
                     "Typification › Supply Types"
                 ],
                 "summary": "Editar un tipo de insumo",
-                "description": "Reemplaza nombre, descripción y `settings` completo: si no se envía `form`, el formulario de sus insumos se pierde (ver pendientes).",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "1a1e55cba1debce603ca01c1d2eb192b",
                 "parameters": [
                     {
@@ -27028,20 +27456,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SupplyTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "BOTONES",
-                                "description": "BOTONES Y REMACHES METÁLICOS",
-                                "settings": {
-                                    "has_supplies": true,
-                                    "in_technical_sheet": true,
-                                    "in_production_order": false
-                                }
+                                "description": "BOTONES Y REMACHES METÁLICOS"
                             }
                         }
                     }
@@ -28995,7 +29433,7 @@
                     "Typification › Typologies"
                 ],
                 "summary": "Editar una tipología",
-                "description": "Reemplaza nombre, descripción, `settings` y la lista de procesos.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca. `processes`, si se envía, es la lista completa de procesos y reemplaza la anterior; si no se envía, no se toca.",
                 "operationId": "b0c719568b9c98003146a94b2260db09",
                 "parameters": [
                     {
@@ -29003,24 +29441,37 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/TypologyRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    },
+                                    "processes": {
+                                        "description": "Procesos de la tipología. Si se envía reemplaza la lista completa.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "BÁSICO STRETCH",
-                                "description": "JEAN BÁSICO EN TELA STRETCH CON LAVADO",
-                                "settings": {
-                                    "code": "1003"
-                                },
-                                "processes": [
-                                    205,
-                                    206,
-                                    208,
-                                    211
-                                ]
+                                "description": "JEAN BÁSICO EN TELA STRETCH CON LAVADO"
                             }
                         }
                     }
@@ -31138,7 +31589,7 @@
                     "Typification › Waistband Types"
                 ],
                 "summary": "Editar un tipo de pretina",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "1f0015b0f23330a81cfaae84bb2dd290",
                 "parameters": [
                     {
@@ -31146,18 +31597,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/WaistbandTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "ELÁSTICA CON CORDÓN",
-                                "description": "PRETINA CON RESORTE Y CORDÓN AJUSTABLE",
-                                "settings": {
-                                    "code": "1003"
-                                }
+                                "description": "PRETINA CON RESORTE Y CORDÓN AJUSTABLE"
                             }
                         }
                     }
@@ -31518,7 +31981,7 @@
                     "Wash Tones"
                 ],
                 "summary": "Editar un tono de lavado",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "ed5280adee460eb6dcc043fa039ca325",
                 "parameters": [
                     {
@@ -31526,18 +31989,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/WashToneRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "AZUL ÍNDIGO",
-                                "description": "TONO AZUL ÍNDIGO CON DESGASTE SUAVE",
-                                "settings": {
-                                    "code": "71020"
-                                }
+                                "description": "TONO AZUL ÍNDIGO CON DESGASTE SUAVE"
                             }
                         }
                     }
@@ -31897,7 +32372,7 @@
                     "Typification › Yoke Types"
                 ],
                 "summary": "Editar un tipo de cotilla",
-                "description": "Reemplaza nombre, descripción y `settings` completo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
                 "operationId": "e082eb46bf01d2ee381fc68d5053a715",
                 "parameters": [
                     {
@@ -31905,18 +32380,30 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/YokeTypeRequest"
+                                "properties": {
+                                    "name": {
+                                        "description": "Nombre, único en el catálogo.",
+                                        "type": "string"
+                                    },
+                                    "description": {
+                                        "description": "Descripción.",
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "settings": {
+                                        "description": "Configuración completa del registro. Si se envía reemplaza todo el JSON.",
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "name": "COTILLA EN V",
-                                "description": "COTILLA EN V CON DOBLE PESPUNTE",
-                                "settings": {
-                                    "code": "1003"
-                                }
+                                "description": "COTILLA EN V CON DOBLE PESPUNTE"
                             }
                         }
                     }

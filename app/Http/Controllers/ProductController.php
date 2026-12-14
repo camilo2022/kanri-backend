@@ -340,12 +340,18 @@ class ProductController extends Controller
      *     path="/products/update/{id}",
      *     tags={"Products"},
      *     summary="Editar un producto",
-     *     description="Cambia el código, la marca y la subcategoría. Responde el modelo sin relaciones (`data.product`), distinto de `find` y `store`, que responden con el Resource completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Responde el modelo sin relaciones (`data.product`).",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
-     *         @OA\JsonContent(ref="#/components/schemas/ProductUpdateRequest")
+     *         description="Todos los campos son opcionales.",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="code", type="string", maxLength=20, description="Código del producto, único."),
+     *             @OA\Property(property="trademark_id", type="integer", description="Marca."),
+     *             @OA\Property(property="subcategory_id", type="integer", description="Subcategoría."),
+     *             example={"subcategory_id": 12}
+     *         )
      *     ),
      *     @OA\Response(
      *         response=200,
@@ -369,12 +375,20 @@ class ProductController extends Controller
     {
         try {
             $product = Product::findOrFail($id);
-            $product->code = $request->input('code');
-            $product->trademark_id = $request->input('trademark_id');
-            $product->subcategory_id = $request->input('subcategory_id');
+
+            if ($request->has('code')) {
+                $product->code = $request->input('code');
+            }
+
+            if ($request->has('trademark_id')) {
+                $product->trademark_id = $request->input('trademark_id');
+            }
+
+            if ($request->has('subcategory_id')) {
+                $product->subcategory_id = $request->input('subcategory_id');
+            }
 
             $product->save();
-
 
             return $this->successResponse(
                 [

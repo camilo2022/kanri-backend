@@ -359,17 +359,25 @@ class EmployeeController extends Controller
      *     path="/employees/update/{id}",
      *     tags={"Employees"},
      *     summary="Editar un empleado",
-     *     description="Reemplaza todos los campos. Si no se envía `end_date`, queda en `null`.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `end_date` y `workstation_id` aceptan `null` para vaciarlos; si no se envían, no se tocan.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *
      *     @OA\RequestBody(
      *         required=true,
-     *
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/EmployeeRequest",
-     *             example={"person_id": 57, "position_id": 59, "risk_manager_id": 94, "health_entity_id": 101, "pension_fund_id": 152, "compensation_fund_id": 163, "start_date": "2026-06-02", "end_date": "2026-12-31"}
+     *             @OA\Property(property="person_id", type="integer"),
+     *             @OA\Property(property="position_id", type="integer"),
+     *             @OA\Property(property="risk_manager_id", type="integer"),
+     *             @OA\Property(property="health_entity_id", type="integer"),
+     *             @OA\Property(property="pension_fund_id", type="integer"),
+     *             @OA\Property(property="compensation_fund_id", type="integer"),
+     *             @OA\Property(property="start_date", type="string", format="date", example="2024-02-01"),
+     *             @OA\Property(property="end_date", type="string", format="date", nullable=true, description="Debe ser posterior a la fecha de inicio. `null` la vacía."),
+     *             @OA\Property(property="workstation_id", type="integer", nullable=true, description="Proceso, subproceso u operación. `null` lo vacía."),
+     *             example={"position_id": 59}
      *         )
      *     ),
      *
@@ -403,15 +411,42 @@ class EmployeeController extends Controller
     {
         try {
             $employee = Employee::findOrFail($id);
-            $employee->person_id = $request->integer('person_id');
-            $employee->position_id = $request->integer('position_id');
-            $employee->risk_manager_id = $request->integer('risk_manager_id');
-            $employee->health_entity_id = $request->integer('health_entity_id');
-            $employee->pension_fund_id = $request->integer('pension_fund_id');
-            $employee->compensation_fund_id = $request->integer('compensation_fund_id');
-            $employee->workstation_id = $request->integer('workstation_id') ?: null;
-            $employee->start_date = $request->input('start_date');
-            $employee->end_date = $request->input('end_date', null);
+
+            if ($request->has('person_id')) {
+                $employee->person_id = $request->integer('person_id');
+            }
+
+            if ($request->has('position_id')) {
+                $employee->position_id = $request->integer('position_id');
+            }
+
+            if ($request->has('risk_manager_id')) {
+                $employee->risk_manager_id = $request->integer('risk_manager_id');
+            }
+
+            if ($request->has('health_entity_id')) {
+                $employee->health_entity_id = $request->integer('health_entity_id');
+            }
+
+            if ($request->has('pension_fund_id')) {
+                $employee->pension_fund_id = $request->integer('pension_fund_id');
+            }
+
+            if ($request->has('compensation_fund_id')) {
+                $employee->compensation_fund_id = $request->integer('compensation_fund_id');
+            }
+
+            if ($request->has('workstation_id')) {
+                $employee->workstation_id = $request->integer('workstation_id') ?: null;
+            }
+
+            if ($request->has('start_date')) {
+                $employee->start_date = $request->input('start_date');
+            }
+
+            if ($request->has('end_date')) {
+                $employee->end_date = $request->input('end_date');
+            }
 
             $employee->save();
 
