@@ -77,6 +77,11 @@ class PartialUpdateService
 
         $text = trim((string) $value);
 
+        // Una hora con segundos en cero (08:00:00) es la misma que sin ellos (08:00)
+        if (preg_match('/^\d{2}:\d{2}:00$/', $text)) {
+            $text = substr($text, 0, 5);
+        }
+
         return $text === '' ? null : $text;
     }
 

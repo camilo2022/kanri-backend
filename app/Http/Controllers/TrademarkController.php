@@ -315,7 +315,7 @@ class TrademarkController extends Controller
      *     path="/trademarks/update/{id}",
      *     tags={"Trademarks"},
      *     summary="Editar una marca",
-     *     description="Reemplaza nombre, descripción, grupo y `settings` (exige `settings.code`; si no se reenvían las `validations`, se pierden). Si llegan imágenes nuevas, se agregan. Para enviar archivos, el frontend usa **POST** a esta misma URL con `_method=PUT`.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings`, si se envía, se reemplaza como bloque (exige `settings.code`) y conserva las `validations` que escribe Configurar; si no se envía, no se toca. `group_id` solo cambia el grupo si se envía. El logo y la portada solo se procesan si llega su archivo nuevo: no hay forma de quitarlos desde esta ruta. Para enviar archivos, el frontend usa **POST** a esta misma URL con `_method=PUT`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -356,12 +356,24 @@ class TrademarkController extends Controller
     {
         try {
             $trademark = Trademark::findOrFail($id);
-            $trademark->name = $request->input('name');
-            $trademark->description = $request->input('description');
-            $trademark->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $trademark->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $trademark->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $trademark->settings = $request->input('settings');
+            }
+
             $trademark->save();
 
-            $trademark->auditSync('group', [$request->integer('group_id')]);
+            if ($request->has('group_id')) {
+                $trademark->auditSync('group', [$request->integer('group_id')]);
+            }
 
             if ($request->hasFile('logo.file')) {
                 app(FileService::class)->save(

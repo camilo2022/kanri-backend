@@ -18471,7 +18471,7 @@
                     "Productivities"
                 ],
                 "summary": "Editar un turno",
-                "description": "Por iniciar: se puede cambiar fecha, horario y meta por hora. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Por iniciar: se puede cambiar fecha, horario y meta por hora; cada revisión solo corre si su campo llega (la fecha no puede ser anterior a hoy solo si se envía la fecha; la hora de fin debe ser posterior a la actual solo si se envía la hora de fin; las horas se comparan con las guardadas cuando llega una sola) y la programación sin iniciar solo se corre si cambian la fecha o el inicio. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo.",
                 "operationId": "ce430f079d02d457be4c555bf6b7839f",
                 "parameters": [
                     {
@@ -28505,7 +28505,7 @@
                     "Trademarks"
                 ],
                 "summary": "Editar una marca",
-                "description": "Reemplaza nombre, descripción, grupo y `settings` (exige `settings.code`; si no se reenvían las `validations`, se pierden). Si llegan imágenes nuevas, se agregan. Para enviar archivos, el frontend usa **POST** a esta misma URL con `_method=PUT`.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings`, si se envía, se reemplaza como bloque (exige `settings.code`) y conserva las `validations` que escribe Configurar; si no se envía, no se toca. `group_id` solo cambia el grupo si se envía. El logo y la portada solo se procesan si llega su archivo nuevo: no hay forma de quitarlos desde esta ruta. Para enviar archivos, el frontend usa **POST** a esta misma URL con `_method=PUT`.",
                 "operationId": "b1048099d3aeea87c7c47f44d3e3449b",
                 "parameters": [
                     {

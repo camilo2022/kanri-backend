@@ -314,7 +314,7 @@ class ProductivityController extends Controller
      *     path="/productivity/update/{id}",
      *     tags={"Productivities"},
      *     summary="Editar un turno",
-     *     description="Por iniciar: se puede cambiar fecha, horario y meta por hora. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Por iniciar: se puede cambiar fecha, horario y meta por hora; cada revisión solo corre si su campo llega (la fecha no puede ser anterior a hoy solo si se envía la fecha; la hora de fin debe ser posterior a la actual solo si se envía la hora de fin; las horas se comparan con las guardadas cuando llega una sola) y la programación sin iniciar solo se corre si cambian la fecha o el inicio. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -347,10 +347,22 @@ class ProductivityController extends Controller
         try {
             $productivity = Productivity::findOrFail($id);
             $starts_at = $productivity->startsAt();
-            $productivity->date = $request->input('date');
-            $productivity->start_time = $request->input('start_time');
-            $productivity->end_time = $request->input('end_time');
-            $productivity->settings = $request->input('settings');
+
+            if ($request->has('date')) {
+                $productivity->date = $request->input('date');
+            }
+
+            if ($request->has('start_time')) {
+                $productivity->start_time = $request->input('start_time');
+            }
+
+            if ($request->has('end_time')) {
+                $productivity->end_time = $request->input('end_time');
+            }
+
+            if ($request->has('settings')) {
+                $productivity->settings = $request->input('settings');
+            }
 
             $productivity->save();
 
