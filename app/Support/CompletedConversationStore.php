@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Collection;
+use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Storage\DatabaseConversationStore;
 
 /**
@@ -11,6 +12,32 @@ use Laravel\Ai\Storage\DatabaseConversationStore;
  */
 class CompletedConversationStore extends DatabaseConversationStore
 {
+    /**
+     * El resultado de la tarjeta de una acción (confirmada, cancelada, vencida o con error) se anota en el meta del mensaje que la
+     * propuso y aquí se agrega como una línea al final de ese mismo mensaje: así Claude lo ve sin que la conversación tenga dos
+     * mensajes de Blessi seguidos (la API espera que se alternen).
+     */
+    protected function assistantTurnFrom(object $record): array
+    {
+        $messages = parent::assistantTurnFrom($record);
+        $line = $this->decoded($record->meta)['action']['history_line'] ?? null;
+
+        if (! $line) {
+            return $messages;
+        }
+
+        for ($i = count($messages) - 1; $i >= 0; $i--) {
+            if ($messages[$i] instanceof AssistantMessage && $messages[$i]->toolCalls->isEmpty() && trim($messages[$i]->content) !== '') {
+                $last = $messages[$i];
+                $messages[$i] = new AssistantMessage($last->content."\n\n[".$line.']', $last->toolCalls, $last->replayBlocks, $last->replayBlocksProvider);
+
+                break;
+            }
+        }
+
+        return $messages;
+    }
+
     public function getLatestConversationMessages(string $conversationId, int $limit): Collection
     {
         $table = $this->messagesTable();

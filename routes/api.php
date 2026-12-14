@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountTypeController;
 use App\Http\Controllers\AreaController;
+use App\Http\Controllers\AssistantChatActionController;
 use App\Http\Controllers\AssistantChatController;
 use App\Mcp\Http\Controllers\AssistantKeyController;
 use App\Http\Controllers\AuditController;
@@ -143,6 +144,10 @@ Route::prefix('/assistant')->group(function () {
             Route::get('/runs/{run_id}', 'run')->middleware(['auth:sanctum']);
             Route::get('/messages/{message_id}/tables/{index}', 'table')->middleware(['auth:sanctum']);
             Route::get('/messages/{message_id}/attachments/{index}', 'attachment')->middleware(['auth:sanctum']);
+        });
+        Route::controller(AssistantChatActionController::class)->group(function () {
+            Route::post('/messages/{message_id}/action/confirm', 'confirm')->middleware(['auth:sanctum']);
+            Route::post('/messages/{message_id}/action/cancel', 'cancel')->middleware(['auth:sanctum']);
         });
     });
     Route::prefix('/key')->group(function () {

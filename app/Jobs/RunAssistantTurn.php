@@ -7,6 +7,7 @@ use App\Events\AssistantReplyReady;
 use App\Exceptions\AssistantAttachmentException;
 use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
+use App\Services\AssistantActionService;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
 use App\Services\AssistantClarificationService;
@@ -107,12 +108,14 @@ class RunAssistantTurn implements ShouldQueue
             $tables = app(AssistantTableService::class)->attach($this->run_id, $this->conversation_id);
             $links = app(AssistantLinkService::class)->attach($this->run_id, $this->conversation_id);
             $clarification = app(AssistantClarificationService::class)->attach($this->run_id, $this->conversation_id);
+            $action = app(AssistantActionService::class)->attach($this->run_id, $this->conversation_id);
 
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
                 'reply' => ['type' => 'text', 'text' => $text]
-                    + ($tables || $links || $clarification ? ['message_id' => ($tables ?? $links ?? $clarification)['message_id']] : [])
+                    + ($tables || $links || $clarification || $action ? ['message_id' => ($tables ?? $links ?? $clarification ?? $action)['message_id']] : [])
                     + ($clarification ? ['clarification' => $clarification['clarification']] : [])
+                    + ($action ? ['action' => $action['action']] : [])
                     + ($tables ? ['tables' => $tables['tables']] : [])
                     + ($links ? ['links' => $links['links']] : []),
                 'usage' => $service->usage($user),
@@ -161,6 +164,7 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantTableService::class)->discard($this->run_id);
         app(AssistantLinkService::class)->discard($this->run_id);
         app(AssistantClarificationService::class)->discard($this->run_id);
+        app(AssistantActionService::class)->discard($this->run_id);
 
         [$text, $code] = $service->apiError($e);
         $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];

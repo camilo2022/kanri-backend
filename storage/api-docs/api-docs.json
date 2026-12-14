@@ -793,6 +793,210 @@
                 ]
             }
         },
+        "/assistant/chat/messages/{message_id}/action/confirm": {
+            "post": {
+                "tags": [
+                    "Assistant › Chat"
+                ],
+                "summary": "Confirmar la acción que propuso Blessi",
+                "description": "Ejecuta la acción de la tarjeta del mensaje (aprobar o rechazar un traslado) con la misma ruta, los mismos permisos y las mismas reglas que la pantalla; en la auditoría el origen es «Asistente». No pasa por Claude y no cuenta en el límite diario de mensajes. `ticket` es el de la tarjeta. Al aprobar se pueden mandar `quantities` (las cantidades aceptadas por talla; ninguna puede superar lo enviado) y `observation`; al rechazar `observation` es obligatoria. La tarjeta pasa a `confirmed` o, si la ruta no la acepta (por ejemplo el traslado ya no está pendiente), a `error`; nunca vuelve a `pending`. Una tarjeta que ya se resolvió o venció devuelve su estado sin ejecutar nada.",
+                "operationId": "babc240a12763bc8296236fb4440782a",
+                "parameters": [
+                    {
+                        "name": "message_id",
+                        "in": "path",
+                        "description": "Mensaje de Blessi que trae la tarjeta.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "ticket"
+                                ],
+                                "properties": {
+                                    "ticket": {
+                                        "description": "Ticket de la tarjeta (viene en la propia tarjeta).",
+                                        "type": "string"
+                                    },
+                                    "quantities": {
+                                        "description": "Solo al aprobar: cantidades aceptadas por talla.",
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "size_id": {
+                                                    "type": "integer"
+                                                },
+                                                "quantity": {
+                                                    "type": "integer",
+                                                    "minimum": 0
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "nullable": true
+                                    },
+                                    "observation": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            },
+                            "example": {
+                                "ticket": "q8Zr…",
+                                "quantities": [
+                                    {
+                                        "size_id": 101,
+                                        "quantity": 12
+                                    }
+                                ],
+                                "observation": "LLEGARON 12"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "La tarjeta con su estado final (`confirmed`, `error`, `expired` o el que ya tenía).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Lo editado no es válido (cantidad mayor a la enviada, falta el motivo del rechazo) o la tarjeta no existe; el ticket no se gasta.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/assistant/chat/messages/{message_id}/action/cancel": {
+            "post": {
+                "tags": [
+                    "Assistant › Chat"
+                ],
+                "summary": "Cancelar la acción que propuso Blessi",
+                "description": "Cancela la tarjeta del mensaje: no se hace ningún cambio en Kanri. No cuenta en el límite diario de mensajes. Una tarjeta que ya se resolvió o venció devuelve su estado.",
+                "operationId": "53f97fcdfd74aa20f195fd17c7549555",
+                "parameters": [
+                    {
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "ticket"
+                                ],
+                                "properties": {
+                                    "ticket": {
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "La tarjeta cancelada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La tarjeta no existe o no es de esta persona.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/assistant/chat/messages": {
             "post": {
                 "tags": [

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Assistant\Chat;
 
+use App\Services\AssistantActionService;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
@@ -40,6 +41,7 @@ class AssistantChatConversationResource extends JsonResource
                     ])
                     ->values(),
                 'clarification' => ($message->meta ?: [])['clarification'] ?? null,
+                'action' => collect(app(AssistantActionService::class)->view(($message->meta ?: [])['action'] ?? null))->except(['history_line'])->all() ?: null,
                 'tables' => app(AssistantTableService::class)->summaryOf($message->meta),
                 'links' => app(AssistantLinkService::class)->summaryOf($message->meta, $request->user()),
                 'created_at' => $message->created_at,

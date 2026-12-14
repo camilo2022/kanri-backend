@@ -82,6 +82,63 @@ return [
     // Minutos que viven las tablas en caché (ds_chat_*) y los restos huérfanos antes de que la limpieza por hora los borre.
     'temp_clean_minutes' => 60,
 
+    // Acciones de escritura de Blessi. Solo las de esta lista blanca, con el permiso `assistant.chat.write`, con el modelo que
+    // escribe (Sonnet) y nunca en un mensaje con adjuntos. Blessi propone, la persona confirma en una tarjeta que vence a los
+    // `ticket_minutes` y la ejecución usa la misma ruta y los mismos permisos que la pantalla. `fields` son los campos que Blessi puede
+    // mandar y `editable` los que la persona puede cambiar en la tarjeta. Las acciones de la etapa 2 (enviar traslado y programar
+    // lotes) están declaradas pero apagadas hasta revisar sus rutas.
+    'write' => [
+        'permission' => 'assistant.chat.write',
+        'model' => 'claude-sonnet-5-5',
+        'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),
+        'actions' => [
+            'approve_transfer' => [
+                'enabled' => true,
+                'kind' => 'approve',
+                'method' => 'POST',
+                'path' => '/movements/approve',
+                'title' => 'Aprobar traslado',
+                'confirm_label' => 'Aprobar',
+                'fields' => ['movement_detail_id', 'quantities', 'observation'],
+                'editable' => ['quantities', 'observation'],
+                'done' => 'Listo: el traslado {reference} quedó aprobado.',
+            ],
+            'decline_transfer' => [
+                'enabled' => true,
+                'kind' => 'decline',
+                'method' => 'POST',
+                'path' => '/movements/decline',
+                'title' => 'Rechazar traslado',
+                'confirm_label' => 'Rechazar',
+                'fields' => ['movement_detail_id', 'observation'],
+                'editable' => ['observation'],
+                'done' => 'Listo: el traslado {reference} quedó rechazado.',
+            ],
+            'send_transfer' => [
+                'enabled' => false,
+                'kind' => 'send',
+                'method' => 'POST',
+                'path' => '/movements/save',
+                'title' => 'Enviar traslado',
+                'confirm_label' => 'Enviar',
+                'fields' => [],
+                'editable' => [],
+                'done' => 'Listo: el traslado {reference} quedó enviado.',
+            ],
+            'schedule_lots' => [
+                'enabled' => false,
+                'kind' => 'schedule',
+                'method' => 'POST',
+                'path' => '/productivity/details/store',
+                'title' => 'Programar lotes',
+                'confirm_label' => 'Programar',
+                'fields' => [],
+                'editable' => [],
+                'done' => 'Listo: la programación quedó guardada.',
+            ],
+        ],
+    ],
+
     // Precios por millón de tokens (USD) para estimar el costo en el log `ai`.
     'prices' => [
         'claude-sonnet-5-5' => ['in' => 2.00, 'out' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50],
