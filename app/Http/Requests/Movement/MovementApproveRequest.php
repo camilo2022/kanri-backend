@@ -12,6 +12,12 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
+/**
+ * Aprobar un traslado con lo mínimo: `movement_detail_id` y, si hace falta, las cantidades aceptadas por talla y la observación.
+ * El origen, el destino y el estado se derivan siempre del traslado real (lo que mande el cliente se ignora). Sin cantidades se
+ * acepta todo lo enviado; con cantidades, las tallas mencionadas usan su valor y las no mencionadas se aceptan completas (para
+ * «no llegó nada de esta talla» se manda esa talla con 0). Sigue aceptando el cuerpo completo que manda la pantalla.
+ */
 class MovementApproveRequest extends FormRequest
 {
     protected function failedValidation(Validator $validator)
@@ -37,7 +43,7 @@ class MovementApproveRequest extends FormRequest
     {
         return [
             'movement_origin_id' => ['required', 'exists:movements,id'],
-            'movement_detail_id' => ['sometimes', 'exists:movement_details,id'],
+            'movement_detail_id' => ['required', 'integer', 'exists:movement_details,id'],
             'origin' => ['required', 'array'],
             'origin.production_order_detail_id' => ['required', 'exists:production_order_details,id'],
             'origin.process' => ['required', 'array'],
@@ -167,7 +173,7 @@ class MovementApproveRequest extends FormRequest
 
                     if ($movement_detail->status !== MovementDetail::PENDING) {
                         $validator->errors()->add(
-                            'status',
+                            'movement_detail_id',
                             'Solo se pueden aprobar movimientos que estén pendientes.'
                         );
                     }
@@ -236,5 +242,84 @@ class MovementApproveRequest extends FormRequest
                 }
             }
         });
+    }
+
+    protected function prepareForValidation()
+    {
+        $detail = MovementDetail::with(['movement', 'movement_detail_quantities', 'model'])->find($this->input('movement_detail_id'));
+
+        if (! $detail || ! $detail->movement) {
+            return;
+        }
+
+        $movement = $detail->movement;
+        $origin = $detail->model;
+
+        // El origen sale del traslado: otro movimiento (su proceso) o un registro de Productividad
+        $origin_data = $origin instanceof Movement
+            ? [
+                'production_order_detail_id' => $origin->production_order_detail_id,
+                'process' => ['model_type' => $origin->model_type, 'model_id' => $origin->model_id],
+            ]
+            : [
+                'production_order_detail_id' => $movement->production_order_detail_id,
+                'process' => ['model_type' => $detail->model_type, 'model_id' => $detail->model_id],
+            ];
+
+        $this->merge([
+            'movement_origin_id' => $detail->movement_id,
+            'origin' => $origin_data,
+            'destination' => [
+                'production_order_detail_id' => $movement->production_order_detail_id,
+                'process' => ['model_type' => $movement->model_type, 'model_id' => $movement->model_id],
+            ],
+            'status' => MovementDetail::APPROVED,
+            'quantities' => $this->completedQuantities($detail),
+        ]);
+    }
+
+    /**
+     * Las cantidades aceptadas completas: sin cantidades, todo lo enviado; con cantidades, las tallas mencionadas usan su valor
+     * (con el id de su cantidad) y las que no se mencionan se aceptan completas.
+     *
+     * @return array<int, mixed>
+     */
+    private function completedQuantities(MovementDetail $detail): array
+    {
+        $original = $detail->movement_detail_quantities;
+        $sent = $this->input('quantities');
+
+        $sent = is_array($sent) ? $sent : [];
+
+        $completed = [];
+        $listed = [];
+
+        foreach ($sent as $quantity) {
+            if (! is_array($quantity)) {
+                $completed[] = $quantity;
+
+                continue;
+            }
+
+            $match = ($quantity['id'] ?? null) !== null && ($quantity['id'] ?? '') !== ''
+                ? $original->firstWhere('id', $quantity['id'])
+                : $original->firstWhere('size_id', $quantity['size_id'] ?? null);
+
+            if ($match && (($quantity['id'] ?? null) === null || ($quantity['id'] ?? '') === '')) {
+                $quantity['id'] = $match->id;
+            }
+
+            if ($match) {
+                $listed[] = $match->id;
+            }
+
+            $completed[] = $quantity;
+        }
+
+        foreach ($original->whereNotIn('id', $listed) as $row) {
+            $completed[] = ['id' => $row->id, 'size_id' => $row->size_id, 'quantity' => $row->quantity];
+        }
+
+        return $completed;
     }
 }

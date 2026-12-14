@@ -12672,45 +12672,155 @@
                     "Movements"
                 ],
                 "summary": "Aprobar un traslado (proceso que recibe)",
-                "description": "Marca el traslado como Aprobado y guarda las cantidades realmente recibidas. Si se recibe menos de lo enviado en una talla, se reducen las redistribuciones de esa talla. El traslado debe estar Pendiente. Al cambiar el estado se recalculan el estado del movimiento de origen y el saldo por talla del lote. El proceso del movimiento debe ser uno de los asignados al usuario.",
+                "description": "Marca el traslado como Aprobado y guarda las cantidades realmente recibidas. Basta con `movement_detail_id`: el movimiento de origen, el origen, el destino y el estado se derivan SIEMPRE del traslado real y lo que mande el cliente se ignora (el cuerpo completo que manda la pantalla sigue siendo válido). Sin `quantities` se acepta todo lo enviado. Con `quantities`, las tallas mencionadas usan su valor y las no mencionadas se aceptan COMPLETAS (lo enviado); para «no llegó nada de esta talla» se manda esa talla con cantidad 0. Una talla que el traslado no tenía se acepta como redistribución mientras el total no supere lo enviado. Si se recibe menos de lo enviado en una talla, se reducen las redistribuciones de esa talla. El traslado debe estar Pendiente (si ya lo aprobaron o rechazaron, 422 bajo `movement_detail_id`). Al cambiar el estado se recalculan el estado del movimiento de origen y el saldo por talla del lote. El proceso del movimiento debe ser uno de los asignados al usuario.",
                 "operationId": "3a0e10eb8c6751fe76e0c54ce95827d6",
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/MovementTransferRequest"
-                            },
-                            "example": {
-                                "movement_origin_id": 88,
-                                "movement_detail_id": 2210,
-                                "origin": {
-                                    "production_order_detail_id": 40122,
-                                    "process": {
-                                        "model_type": "App\\Models\\Process",
-                                        "model_id": 24
-                                    }
-                                },
-                                "destination": {
-                                    "production_order_detail_id": 40122,
-                                    "process": {
-                                        "model_type": "App\\Models\\Process",
-                                        "model_id": 25
-                                    }
-                                },
-                                "quantities": [
-                                    {
-                                        "id": 9051,
-                                        "size_id": 101,
-                                        "quantity": 15
-                                    },
-                                    {
-                                        "id": 9052,
-                                        "size_id": 102,
-                                        "quantity": 14
-                                    }
+                                "required": [
+                                    "movement_detail_id"
                                 ],
-                                "observation": "LLEGÓ UNA UNIDAD MENOS DE LA TALLA 10"
+                                "properties": {
+                                    "movement_detail_id": {
+                                        "description": "Traslado (detalle del movimiento) que se va a aprobar. Obligatorio.",
+                                        "type": "integer",
+                                        "example": 2210
+                                    },
+                                    "quantities": {
+                                        "description": "Cantidades aceptadas por talla (opcional). Las tallas que no se mencionan se aceptan completas. `id` es opcional: se completa con la cantidad de esa talla en el traslado.",
+                                        "type": "array",
+                                        "items": {
+                                            "required": [
+                                                "size_id",
+                                                "quantity"
+                                            ],
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer",
+                                                    "example": 9051,
+                                                    "nullable": true
+                                                },
+                                                "size_id": {
+                                                    "type": "integer",
+                                                    "example": 101
+                                                },
+                                                "quantity": {
+                                                    "type": "integer",
+                                                    "minimum": 0,
+                                                    "example": 15
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    },
+                                    "observation": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "example": "LLEGÓ UNA UNIDAD MENOS DE LA TALLA 10",
+                                        "nullable": true
+                                    },
+                                    "movement_origin_id": {
+                                        "description": "Se ignora (lo deriva el backend). Lo manda la pantalla.",
+                                        "type": "integer",
+                                        "example": 88
+                                    },
+                                    "origin": {
+                                        "description": "Se ignora (lo deriva el backend). Lo manda la pantalla.",
+                                        "type": "object"
+                                    },
+                                    "destination": {
+                                        "description": "Se ignora (lo deriva el backend). Lo manda la pantalla.",
+                                        "type": "object"
+                                    },
+                                    "status": {
+                                        "description": "Se ignora: siempre queda Aprobado.",
+                                        "type": "string",
+                                        "example": "Aprobado"
+                                    },
+                                    "redistributions": {
+                                        "description": "Lo manda la pantalla (siempre vacío).",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        }
+                                    }
+                                },
+                                "type": "object",
+                                "example": {
+                                    "movement_detail_id": 2210
+                                }
+                            },
+                            "examples": {
+                                "aprobar_todo": {
+                                    "summary": "Aprobar todo lo enviado",
+                                    "value": {
+                                        "movement_detail_id": 2210
+                                    }
+                                },
+                                "una_talla_diferente": {
+                                    "summary": "Aprobar con una talla diferente (las demás se aceptan completas)",
+                                    "value": {
+                                        "movement_detail_id": 2210,
+                                        "quantities": [
+                                            {
+                                                "size_id": 101,
+                                                "quantity": 15
+                                            }
+                                        ],
+                                        "observation": "LLEGARON 15 DE LA TALLA 101"
+                                    }
+                                },
+                                "una_talla_en_cero": {
+                                    "summary": "Una talla que no llegó (en 0)",
+                                    "value": {
+                                        "movement_detail_id": 2210,
+                                        "quantities": [
+                                            {
+                                                "size_id": 102,
+                                                "quantity": 0
+                                            }
+                                        ],
+                                        "observation": "NO LLEGÓ LA TALLA 102"
+                                    }
+                                },
+                                "cuerpo_completo": {
+                                    "summary": "El cuerpo completo que manda la pantalla (origen, destino y estado se ignoran)",
+                                    "value": {
+                                        "movement_origin_id": 88,
+                                        "movement_detail_id": 2210,
+                                        "origin": {
+                                            "production_order_detail_id": 40122,
+                                            "process": {
+                                                "model_type": "App\\Models\\Process",
+                                                "model_id": 24
+                                            }
+                                        },
+                                        "destination": {
+                                            "production_order_detail_id": 40122,
+                                            "process": {
+                                                "model_type": "App\\Models\\Process",
+                                                "model_id": 25
+                                            }
+                                        },
+                                        "quantities": [
+                                            {
+                                                "id": 9051,
+                                                "size_id": 101,
+                                                "quantity": 15
+                                            },
+                                            {
+                                                "id": 9052,
+                                                "size_id": 102,
+                                                "quantity": 14
+                                            }
+                                        ],
+                                        "redistributions": [],
+                                        "status": "Aprobado",
+                                        "observation": "LLEGÓ UNA UNIDAD MENOS DE LA TALLA 10"
+                                    }
+                                }
                             }
                         }
                     }

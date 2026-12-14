@@ -529,21 +529,31 @@ class MovementController extends Controller
      *     path="/movements/approve",
      *     tags={"Movements"},
      *     summary="Aprobar un traslado (proceso que recibe)",
-     *     description="Marca el traslado como Aprobado y guarda las cantidades realmente recibidas. Si se recibe menos de lo enviado en una talla, se reducen las redistribuciones de esa talla. El traslado debe estar Pendiente. Al cambiar el estado se recalculan el estado del movimiento de origen y el saldo por talla del lote. El proceso del movimiento debe ser uno de los asignados al usuario.",
+     *     description="Marca el traslado como Aprobado y guarda las cantidades realmente recibidas. Basta con `movement_detail_id`: el movimiento de origen, el origen, el destino y el estado se derivan SIEMPRE del traslado real y lo que mande el cliente se ignora (el cuerpo completo que manda la pantalla sigue siendo válido). Sin `quantities` se acepta todo lo enviado. Con `quantities`, las tallas mencionadas usan su valor y las no mencionadas se aceptan COMPLETAS (lo enviado); para «no llegó nada de esta talla» se manda esa talla con cantidad 0. Una talla que el traslado no tenía se acepta como redistribución mientras el total no supere lo enviado. Si se recibe menos de lo enviado en una talla, se reducen las redistribuciones de esa talla. El traslado debe estar Pendiente (si ya lo aprobaron o rechazaron, 422 bajo `movement_detail_id`). Al cambiar el estado se recalculan el estado del movimiento de origen y el saldo por talla del lote. El proceso del movimiento debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
      *         required=true,
      *
-     *         @OA\JsonContent(
-     *             ref="#/components/schemas/MovementTransferRequest",
-     *             example={
-     *                 "movement_origin_id": 88, "movement_detail_id": 2210,
-     *                 "origin": {"production_order_detail_id": 40122, "process": {"model_type": "App\Models\Process", "model_id": 24}},
-     *                 "destination": {"production_order_detail_id": 40122, "process": {"model_type": "App\Models\Process", "model_id": 25}},
-     *                 "quantities": {{"id": 9051, "size_id": 101, "quantity": 15}, {"id": 9052, "size_id": 102, "quantity": 14}},
-     *                 "observation": "LLEGÓ UNA UNIDAD MENOS DE LA TALLA 10"
-     *             }
+     *         @OA\MediaType(
+     *             mediaType="application/json",
+     *             @OA\Schema(
+     *             type="object",
+     *             required={"movement_detail_id"},
+     *             @OA\Property(property="movement_detail_id", type="integer", description="Traslado (detalle del movimiento) que se va a aprobar. Obligatorio.", example=2210),
+     *             @OA\Property(property="quantities", type="array", description="Cantidades aceptadas por talla (opcional). Las tallas que no se mencionan se aceptan completas. `id` es opcional: se completa con la cantidad de esa talla en el traslado.", @OA\Items(type="object", required={"size_id", "quantity"}, @OA\Property(property="id", type="integer", nullable=true, example=9051), @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", minimum=0, example=15))),
+     *             @OA\Property(property="observation", type="string", nullable=true, maxLength=255, example="LLEGÓ UNA UNIDAD MENOS DE LA TALLA 10"),
+     *             @OA\Property(property="movement_origin_id", type="integer", description="Se ignora (lo deriva el backend). Lo manda la pantalla.", example=88),
+     *             @OA\Property(property="origin", type="object", description="Se ignora (lo deriva el backend). Lo manda la pantalla."),
+     *             @OA\Property(property="destination", type="object", description="Se ignora (lo deriva el backend). Lo manda la pantalla."),
+     *             @OA\Property(property="status", type="string", description="Se ignora: siempre queda Aprobado.", example="Aprobado"),
+     *             @OA\Property(property="redistributions", type="array", @OA\Items(type="object"), description="Lo manda la pantalla (siempre vacío)."),
+     *             example={"movement_detail_id": 2210}
+     *             ),
+     *             @OA\Examples(example="aprobar_todo", summary="Aprobar todo lo enviado", value={"movement_detail_id": 2210}),
+     *             @OA\Examples(example="una_talla_diferente", summary="Aprobar con una talla diferente (las demás se aceptan completas)", value={"movement_detail_id": 2210, "quantities": {{"size_id": 101, "quantity": 15}}, "observation": "LLEGARON 15 DE LA TALLA 101"}),
+     *             @OA\Examples(example="una_talla_en_cero", summary="Una talla que no llegó (en 0)", value={"movement_detail_id": 2210, "quantities": {{"size_id": 102, "quantity": 0}}, "observation": "NO LLEGÓ LA TALLA 102"}),
+     *             @OA\Examples(example="cuerpo_completo", summary="El cuerpo completo que manda la pantalla (origen, destino y estado se ignoran)", value={"movement_origin_id": 88, "movement_detail_id": 2210, "origin": {"production_order_detail_id": 40122, "process": {"model_type": "App\Models\Process", "model_id": 24}}, "destination": {"production_order_detail_id": 40122, "process": {"model_type": "App\Models\Process", "model_id": 25}}, "quantities": {{"id": 9051, "size_id": 101, "quantity": 15}, {"id": 9052, "size_id": 102, "quantity": 14}}, "redistributions": {}, "status": "Aprobado", "observation": "LLEGÓ UNA UNIDAD MENOS DE LA TALLA 10"})
      *         )
      *     ),
      *
