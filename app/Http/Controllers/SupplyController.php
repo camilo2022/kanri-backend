@@ -328,7 +328,7 @@ class SupplyController extends Controller
      *     path="/typification/supply_types/supplies/update/{id}",
      *     tags={"Typification › Supplies"},
      *     summary="Editar un insumo",
-     *     description="Reemplaza nombre, descripción y `settings`, sincroniza las relaciones de `class` que lleguen y actualiza las fotos: sube las nuevas, borra las de `deleted_files` y las de elementos del origen que ya no están elegidos. No cambia el tipo de insumo. El frontend lo envía por POST con `_method=PUT` porque lleva archivos.",
+     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía. `values` y `class` son mapas por campo del formulario del tipo de insumo: una llave ausente no se toca, una presente reemplaza y una presente vacía (`''` por FormData) la vacía; un campo obligatorio no se puede vaciar. Las claves guardadas en `settings.values` que no son del formulario (`roll`, `used`, `entry_date`, `exit_date`, `unit` de los rollos migrados) se conservan siempre. Las revisiones que dependen de varios campos (colores de la tela, tallas, listas asociadas, fotos obligatorias) se hacen con lo que quedaría. Las fotos solo se procesan si llegan: sube las nuevas, borra las de `deleted_files` y las de elementos del origen que ya no están elegidos. Si no se envía nada, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. No cambia el tipo de insumo. El frontend lo envía por POST con `_method=PUT` porque lleva archivos.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -364,9 +364,12 @@ class SupplyController extends Controller
     {
         try {
             $supply = Supply::findOrFail($id);
-            $supply->name = $request->input('name');
-            $supply->description = $request->input('description');
-            $supply->settings = $request->input('settings');
+            foreach (['name', 'description', 'settings'] as $field) {
+                if ($request->has($field)) {
+                    $supply->{$field} = $request->input($field);
+                }
+            }
+
             $supply->save();
 
             $supply->load(['supply_type']);
@@ -381,7 +384,9 @@ class SupplyController extends Controller
                     }
                 });
 
-            app(SupplyService::class)->syncFiles($supply, $request, $supply->supply_type->first()?->settings?->form ?? []);
+            if ($request->has('values') || $request->has('class') || $request->has('photos') || $request->has('deleted_files') || $request->allFiles()) {
+                app(SupplyService::class)->syncFiles($supply, $request, $supply->supply_type->first()?->settings?->form ?? []);
+            }
 
             $supply->load(['files']);
 
