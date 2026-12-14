@@ -319,16 +319,18 @@ class ModuleController extends Controller
      *     path="/navegation/modules/update/{id}",
      *     tags={"Navegation › Modules"},
      *     summary="Editar un módulo",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *
      *     @OA\RequestBody(
      *         required=true,
-     *
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/ModuleRequest",
-     *             example={"name": "Inventarios", "icon": "FaBoxes"}
+     *             @OA\Property(property="name", type="string", maxLength=18, description="Nombre del módulo, único."),
+     *             @OA\Property(property="icon", type="string", maxLength=40, description="Ícono de FontAwesome, por ejemplo FaBoxes."),
+     *             example={"icon": "FaBoxes"}
      *         )
      *     ),
      *
@@ -363,8 +365,14 @@ class ModuleController extends Controller
         try {
             $module = Module::findOrFail($id);
 
-            $module->name = $request->input('name');
-            $module->icon = $request->input('icon');
+            if ($request->has('name')) {
+                $module->name = $request->input('name');
+            }
+
+            if ($request->has('icon')) {
+                $module->icon = $request->input('icon');
+            }
+
 
             $module->save();
 

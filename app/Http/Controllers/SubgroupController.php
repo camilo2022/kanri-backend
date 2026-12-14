@@ -245,14 +245,16 @@ class SubgroupController extends Controller
      *     path="/classification/subgroups/update/{id}",
      *     tags={"Classification › Subgroups"},
      *     summary="Editar un subgrupo",
-     *     description="Reemplaza nombre y descripción.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/SubgroupRequest",
-     *             example={"name": "PRETINA MEDIA", "description": "PRETINA DE ALTURA MEDIA"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "PRETINA DE ALTURA MEDIA"}
      *         )
      *     ),
      *     @OA\Response(
@@ -281,8 +283,15 @@ class SubgroupController extends Controller
     {
         try {
             $subgroup = Subgroup::findOrFail($id);
-            $subgroup->name = $request->input('name');
-            $subgroup->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $subgroup->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $subgroup->description = $request->input('description');
+            }
+
             $subgroup->save();
 
             return $this->successResponse(

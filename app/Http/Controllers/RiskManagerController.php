@@ -250,14 +250,16 @@ class RiskManagerController extends Controller
      *     path="/risk_managers/update/{id}",
      *     tags={"Risk Managers"},
      *     summary="Editar una administradora de riesgos",
-     *     description="Reemplaza nombre y descripción.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/RiskManagerRequest",
-     *             example={"name": "COLMENA", "description": "COLMENA SEGUROS RIESGOS LABORALES S.A."}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "COLMENA SEGUROS RIESGOS LABORALES S.A."}
      *         )
      *     ),
      *     @OA\Response(
@@ -286,8 +288,15 @@ class RiskManagerController extends Controller
     {
         try {
             $risk_manager = RiskManager::findOrFail($id);
-            $risk_manager->name = $request->input('name');
-            $risk_manager->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $risk_manager->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $risk_manager->description = $request->input('description');
+            }
+
             $risk_manager->save();
 
             return $this->successResponse(

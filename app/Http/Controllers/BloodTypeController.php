@@ -251,13 +251,16 @@ class BloodTypeController extends Controller
      *     path="/typification/blood_types/update/{id}",
      *     tags={"Typification › Blood Types"},
      *     summary="Editar un tipo de sangre",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/BloodTypeRequest",
-     *             example={"name": "AB-", "description": "AB NEGATIVO"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "AB NEGATIVO"}
      *         )
      *     ),
      *     @OA\Response(
@@ -286,8 +289,15 @@ class BloodTypeController extends Controller
     {
         try {
             $blood_type = BloodType::findOrFail($id);
-            $blood_type->name = $request->input('name');
-            $blood_type->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $blood_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $blood_type->description = $request->input('description');
+            }
+
             $blood_type->save();
 
             return $this->successResponse(

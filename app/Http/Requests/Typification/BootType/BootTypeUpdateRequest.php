@@ -4,6 +4,7 @@ namespace App\Http\Requests\Typification\BootType;
 
 use App\Models\BootType;
 use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -33,10 +34,10 @@ class BootTypeUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . BootType::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . BootType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
-            'settings' => ['required', 'array'],
-            'settings.code' => ['required', 'numeric', 'digits_between:2,5'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . BootType::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:2,5'],
         ];
     }
 
@@ -54,6 +55,23 @@ class BootTypeUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description', 'settings'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\BootType::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
 
             if (!$this->filled('settings.code')) {
                 return;

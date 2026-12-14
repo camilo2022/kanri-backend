@@ -272,14 +272,17 @@ class ColorController extends Controller
      *     path="/colors/update/{id}",
      *     tags={"Color"},
      *     summary="Editar un color",
-     *     description="Reemplaza nombre, descripción y `settings` completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/ColorRequest",
-     *             example={"name": "TERRACOTA", "description": "TONO TIERRA ROJIZO", "settings": {"code": "10102", "finished_product": true}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "TONO TIERRA ROJIZO"}
      *         )
      *     ),
      *     @OA\Response(
@@ -308,9 +311,19 @@ class ColorController extends Controller
     {
         try {
             $color = Color::findOrFail($id);
-            $color->name = $request->input('name');
-            $color->description = $request->input('description');
-            $color->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $color->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $color->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $color->settings = $request->input('settings');
+            }
+
 
             $color->save();
 

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Typification\StopType\Stop;
 
 use App\Models\Stop;
 use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -33,9 +34,9 @@ class StopUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:subitems,id,item_id,'.Stop::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Stop::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
-            'settings' => ['sometimes', 'array'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Stop::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'settings' => ['sometimes', 'required', 'array'],
             'settings.range_time' => ['nullable', 'numeric', 'min:1'],
         ];
     }
@@ -60,9 +61,27 @@ class StopUpdateRequest extends FormRequest
             'settings.range_time',
             'required',
             function () use ($has_defined_time_range) {
-                return $has_defined_time_range;
+                return $has_defined_time_range && $this->has('settings');
             }
         );
+
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description', 'settings'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\Stop::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+        });
     }
 
     protected function prepareForValidation()
@@ -72,6 +91,10 @@ class StopUpdateRequest extends FormRequest
 
     protected function passedValidation()
     {
+        if (! $this->has('settings')) {
+            return;
+        }
+
         // waiting_units la pone el sistema (parada de espera automática del registro de trabajo): editar no la quita ni se asigna a otra
         $settings = array_intersect_key((array) $this->input('settings'), ['range_time' => true]);
 

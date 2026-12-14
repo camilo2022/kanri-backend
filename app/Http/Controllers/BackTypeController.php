@@ -255,14 +255,17 @@ class BackTypeController extends Controller
      *     path="/typification/back_types/update/{id}",
      *     tags={"Typification › Back Types"},
      *     summary="Editar un tipo de trasero",
-     *     description="Reemplaza nombre, descripción y `settings` completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/BackTypeRequest",
-     *             example={"name": "BOLSILLO CON TAPA", "description": "TRASERO CON BOLSILLO DE TAPA Y BOTÓN", "settings": {"code": "1016"}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "TRASERO CON BOLSILLO DE TAPA Y BOTÓN"}
      *         )
      *     ),
      *     @OA\Response(
@@ -291,9 +294,19 @@ class BackTypeController extends Controller
     {
         try {
             $back_type = BackType::findOrFail($id);
-            $back_type->name = $request->input('name');
-            $back_type->description = $request->input('description');
-            $back_type->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $back_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $back_type->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $back_type->settings = $request->input('settings');
+            }
+
 
             $back_type->save();
 

@@ -263,14 +263,17 @@ class WashToneController extends Controller
      *     path="/wash_tones/update/{id}",
      *     tags={"Wash Tones"},
      *     summary="Editar un tono de lavado",
-     *     description="Reemplaza nombre, descripción y `settings` completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/WashToneRequest",
-     *             example={"name": "AZUL ÍNDIGO", "description": "TONO AZUL ÍNDIGO CON DESGASTE SUAVE", "settings": {"code": "71020"}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "TONO AZUL ÍNDIGO CON DESGASTE SUAVE"}
      *         )
      *     ),
      *     @OA\Response(
@@ -299,16 +302,26 @@ class WashToneController extends Controller
     {
         try {
             $wash_tone = WashTone::findOrFail($id);
-            $wash_tone->name = $request->input('name');
-            $wash_tone->description = $request->input('description');
-            $wash_tone->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $wash_tone->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $wash_tone->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $wash_tone->settings = $request->input('settings');
+            }
+
 
             $wash_tone->save();
 
             return $this->successResponse(
                 new WashToneResource($wash_tone),
                 $this->getMessage('Success'),
-                201
+                200
             );
         } catch (\Throwable $e) {
             return $this->errorResponse(

@@ -266,13 +266,16 @@ class PersonTypeController extends Controller
      *     path="/typification/person_types/update/{id}",
      *     tags={"Typification › Person Types"},
      *     summary="Editar un tipo de persona",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/PersonTypeRequest",
-     *             example={"name": "EXTRANJERA", "description": "PERSONA NATURAL EXTRANJERA"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "PERSONA NATURAL EXTRANJERA"}
      *         )
      *     ),
      *     @OA\Response(
@@ -301,8 +304,15 @@ class PersonTypeController extends Controller
     {
         try {
             $person_type = PersonType::findOrFail($id);
-            $person_type->name = $request->input('name');
-            $person_type->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $person_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $person_type->description = $request->input('description');
+            }
+
             $person_type->save();
 
             return $this->successResponse(

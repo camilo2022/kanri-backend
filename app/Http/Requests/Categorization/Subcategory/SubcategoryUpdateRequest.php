@@ -4,6 +4,7 @@ namespace App\Http\Requests\Categorization\Subcategory;
 
 use App\Models\Subcategory;
 use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -33,8 +34,8 @@ class SubcategoryUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . Subcategory::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255']
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . Subcategory::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255']
         ];
     }
 
@@ -45,6 +46,27 @@ class SubcategoryUpdateRequest extends FormRequest
             'name' => 'Nombre',
             'description' => 'Descripción'
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\Subcategory::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+        });
     }
 
     protected function prepareForValidation()

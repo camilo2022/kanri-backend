@@ -4,6 +4,7 @@ namespace App\Http\Requests\Typification\StopType;
 
 use App\Models\StopType;
 use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -33,10 +34,10 @@ class StopTypeUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:subitems,id,item_id,'.StopType::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.StopType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
-            'settings' => ['required', 'array'],
-            'settings.has_defined_time_range' => ['required', 'boolean'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.StopType::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.has_defined_time_range' => ['required_with:settings', 'boolean'],
         ];
     }
 
@@ -48,6 +49,30 @@ class StopTypeUpdateRequest extends FormRequest
             'description' => 'Descripción',
             'settings.has_defined_time_range' => 'Tiene rango de tiempo definido',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description', 'settings'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\StopType::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+
+        });
     }
 
     protected function prepareForValidation()

@@ -244,13 +244,16 @@ class GroupController extends Controller
      *     path="/classification/groups/update/{id}",
      *     tags={"Classification › Groups"},
      *     summary="Editar un grupo",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/GroupRequest",
-     *             example={"name": "UNISEX", "description": "PRENDAS PARA DAMA Y CABALLERO"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "PRENDAS PARA DAMA Y CABALLERO"}
      *         )
      *     ),
      *     @OA\Response(
@@ -279,8 +282,15 @@ class GroupController extends Controller
     {
         try {
             $group = Group::findOrFail($id);
-            $group->name = $request->input('name');
-            $group->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $group->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $group->description = $request->input('description');
+            }
+
             $group->save();
 
             return $this->successResponse(

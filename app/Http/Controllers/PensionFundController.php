@@ -249,13 +249,16 @@ class PensionFundController extends Controller
      *     path="/pension_funds/update/{id}",
      *     tags={"Pension Funds"},
      *     summary="Editar un fondo de pensión",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/PensionFundRequest",
-     *             example={"name": "SKANDIA PENSIONES", "description": "SKANDIA PENSIONES Y CESANTÍAS S.A."}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "SKANDIA PENSIONES Y CESANTÍAS S.A."}
      *         )
      *     ),
      *     @OA\Response(
@@ -284,8 +287,15 @@ class PensionFundController extends Controller
     {
         try {
             $pension_fund = PensionFund::findOrFail($id);
-            $pension_fund->name = $request->input('name');
-            $pension_fund->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $pension_fund->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $pension_fund->description = $request->input('description');
+            }
+
             $pension_fund->save();
 
             return $this->successResponse(

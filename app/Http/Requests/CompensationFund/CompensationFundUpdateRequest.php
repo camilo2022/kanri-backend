@@ -4,6 +4,7 @@ namespace App\Http\Requests\CompensationFund;
 
 use App\Models\CompensationFund;
 use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -33,8 +34,8 @@ class CompensationFundUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . CompensationFund::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . CompensationFund::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255']
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . CompensationFund::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255']
         ];
     }
 
@@ -45,6 +46,27 @@ class CompensationFundUpdateRequest extends FormRequest
             'name' => 'Nombre',
             'description' => 'Descripción'
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\CompensationFund::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+        });
     }
 
     protected function prepareForValidation()

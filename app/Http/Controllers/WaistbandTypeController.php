@@ -256,14 +256,17 @@ class WaistbandTypeController extends Controller
      *     path="/typification/waistband_types/update/{id}",
      *     tags={"Typification › Waistband Types"},
      *     summary="Editar un tipo de pretina",
-     *     description="Reemplaza nombre, descripción y `settings` completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/WaistbandTypeRequest",
-     *             example={"name": "ELÁSTICA CON CORDÓN", "description": "PRETINA CON RESORTE Y CORDÓN AJUSTABLE", "settings": {"code": "1003"}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "PRETINA CON RESORTE Y CORDÓN AJUSTABLE"}
      *         )
      *     ),
      *     @OA\Response(
@@ -292,9 +295,19 @@ class WaistbandTypeController extends Controller
     {
         try {
             $waistband_type = WaistbandType::findOrFail($id);
-            $waistband_type->name = $request->input('name');
-            $waistband_type->description = $request->input('description');
-            $waistband_type->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $waistband_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $waistband_type->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $waistband_type->settings = $request->input('settings');
+            }
+
 
             $waistband_type->save();
 

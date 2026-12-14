@@ -254,13 +254,16 @@ class GenderController extends Controller
      *     path="/genders/update/{id}",
      *     tags={"Genders"},
      *     summary="Editar un género",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/GenderRequest",
-     *             example={"name": "X", "description": "No especificado"}
+     *             @OA\Property(property="name", type="string", minLength=1, maxLength=50, description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "NO ESPECIFICADO"}
      *         )
      *     ),
      *     @OA\Response(
@@ -289,8 +292,15 @@ class GenderController extends Controller
     {
         try {
             $gender = Gender::findOrFail($id);
-            $gender->name = $request->input('name');
-            $gender->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $gender->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $gender->description = $request->input('description');
+            }
+
             $gender->save();
 
             return $this->successResponse(

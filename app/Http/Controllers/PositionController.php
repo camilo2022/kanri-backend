@@ -381,14 +381,17 @@ class PositionController extends Controller
      *     path="/organizational_structure/areas/positions/update/{id}",
      *     tags={"Organizational Structure › Positions"},
      *     summary="Editar un cargo",
-     *     description="Reemplaza el área del cargo por `area_id`. Hoy `area_id` no se valida en este endpoint (ver pendientes): envíalo siempre.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `area_id`, si se envía, reemplaza el área del cargo; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/PositionRequest",
-     *             example={"area_id": 7, "name": "SUPERVISOR DE CALIDAD", "description": "CARGO QUE COORDINA A LOS INSPECTORES DE CALIDAD"}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="area_id", type="integer", description="Área a la que pertenece el cargo."),
+     *             example={"description": "CARGO QUE COORDINA A LOS INSPECTORES DE CALIDAD"}
      *         )
      *     ),
      *     @OA\Response(
@@ -417,11 +420,20 @@ class PositionController extends Controller
     {
         try {
             $position = Position::findOrFail($id);
-            $position->name = $request->input('name');
-            $position->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $position->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $position->description = $request->input('description');
+            }
+
             $position->save();
 
-            $position->area()->sync([$request->integer('area_id')]);
+            if ($request->has('area_id')) {
+                $position->area()->sync([$request->integer('area_id')]);
+            }
 
             return $this->successResponse(
                 new PositionResource($position),

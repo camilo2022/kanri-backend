@@ -275,14 +275,17 @@ class CollectionController extends Controller
      *     path="/collections/update/{id}",
      *     tags={"Collections"},
      *     summary="Editar una colección",
-     *     description="Guarda nombre, descripción y `settings`. El código es único y las fechas no se cruzan con otra colección (activa o desactivada); las colecciones sin fechas no cuentan.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/CollectionRequest",
-     *             example={"name": "C42026", "description": "COLECCIÓN INVIERNO DENIM", "settings": {"code": "42026", "start_date": "2027-04-01", "end_date": "2027-06-30"}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "COLECCIÓN INVIERNO DENIM"}
      *         )
      *     ),
      *     @OA\Response(
@@ -311,9 +314,18 @@ class CollectionController extends Controller
     {
         try {
             $collection = Collection::findOrFail($id);
-            $collection->name = $request->input('name');
-            $collection->description = $request->input('description');
-            $collection->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $collection->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $collection->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $collection->settings = $request->input('settings');
+            }
 
             $collection->save();
 

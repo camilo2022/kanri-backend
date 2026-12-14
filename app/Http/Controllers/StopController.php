@@ -277,14 +277,17 @@ class StopController extends Controller
      *     path="/typification/stop_types/stops/update/{id}",
      *     tags={"Typification › Stops"},
      *     summary="Editar una parada",
-     *     description="Reemplaza nombre, descripción y `settings`; no cambia el tipo de parada. Si no se envía `settings`, queda en `null`.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/StopRequest",
-     *             example={"name": "REUNIÓN DE ÁREA", "description": "REUNIÓN SEMANAL DEL EQUIPO DE CONFECCIÓN", "settings": {"range_time": "20"}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "REUNIÓN SEMANAL DEL EQUIPO DE CONFECCIÓN"}
      *         )
      *     ),
      *     @OA\Response(
@@ -313,9 +316,19 @@ class StopController extends Controller
     {
         try {
             $stop = Stop::findOrFail($id);
-            $stop->name = $request->input('name');
-            $stop->description = $request->input('description');
-            $stop->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $stop->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $stop->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $stop->settings = $request->input('settings');
+            }
+
             $stop->save();
 
             return $this->successResponse(

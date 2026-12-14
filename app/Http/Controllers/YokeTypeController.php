@@ -258,14 +258,17 @@ class YokeTypeController extends Controller
      *     path="/typification/yoke_types/update/{id}",
      *     tags={"Typification › Yoke Types"},
      *     summary="Editar un tipo de cotilla",
-     *     description="Reemplaza nombre, descripción y `settings` completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/YokeTypeRequest",
-     *             example={"name": "COTILLA EN V", "description": "COTILLA EN V CON DOBLE PESPUNTE", "settings": {"code": "1003"}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "COTILLA EN V CON DOBLE PESPUNTE"}
      *         )
      *     ),
      *     @OA\Response(
@@ -294,16 +297,26 @@ class YokeTypeController extends Controller
     {
         try {
             $yoke_type = YokeType::findOrFail($id);
-            $yoke_type->name = $request->input('name');
-            $yoke_type->description = $request->input('description');
-            $yoke_type->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $yoke_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $yoke_type->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $yoke_type->settings = $request->input('settings');
+            }
+
 
             $yoke_type->save();
 
             return $this->successResponse(
                 new YokeTypeResource($yoke_type),
                 $this->getMessage('Success'),
-                201
+                200
             );
         } catch (\Throwable $e) {
             return $this->errorResponse(

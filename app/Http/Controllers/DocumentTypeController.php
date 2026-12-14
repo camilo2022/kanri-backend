@@ -290,14 +290,16 @@ class DocumentTypeController extends Controller
      *     path="/typification/person_types/document_types/update/{id}",
      *     tags={"Typification › Document Types"},
      *     summary="Editar un tipo de documento",
-     *     description="Solo cambia nombre y descripción: no cambia el tipo de persona ni las reglas.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/DocumentTypeRequest",
-     *             example={"name": "PASAPORTE", "description": "PASAPORTE VIGENTE EXPEDIDO POR EL PAÍS DE ORIGEN"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "PASAPORTE VIGENTE EXPEDIDO POR EL PAÍS DE ORIGEN"}
      *         )
      *     ),
      *     @OA\Response(
@@ -326,8 +328,15 @@ class DocumentTypeController extends Controller
     {
         try {
             $document_type = DocumentType::findOrFail($id);
-            $document_type->name = $request->input('name');
-            $document_type->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $document_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $document_type->description = $request->input('description');
+            }
+
             $document_type->save();
 
             return $this->successResponse(

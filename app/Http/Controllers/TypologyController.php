@@ -287,14 +287,18 @@ class TypologyController extends Controller
      *     path="/typification/typologies/update/{id}",
      *     tags={"Typification › Typologies"},
      *     summary="Editar una tipología",
-     *     description="Reemplaza nombre, descripción, `settings` y la lista de procesos.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca. `processes`, si se envía, es la lista completa de procesos y reemplaza la anterior; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/TypologyRequest",
-     *             example={"name": "BÁSICO STRETCH", "description": "JEAN BÁSICO EN TELA STRETCH CON LAVADO", "settings": {"code": "1003"}, "processes": {205, 206, 208, 211}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             @OA\Property(property="processes", type="array", @OA\Items(type="integer"), description="Procesos de la tipología. Si se envía reemplaza la lista completa."),
+     *             example={"description": "JEAN BÁSICO EN TELA STRETCH CON LAVADO"}
      *         )
      *     ),
      *     @OA\Response(
@@ -323,13 +327,25 @@ class TypologyController extends Controller
     {
         try {
             $typology = Typology::findOrFail($id);
-            $typology->name = $request->input('name');
-            $typology->description = $request->input('description');
-            $typology->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $typology->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $typology->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $typology->settings = $request->input('settings');
+            }
+
 
             $typology->save();
 
-            $typology->auditSync('processes', $request->array('processes'));
+            if ($request->has('processes')) {
+                $typology->auditSync('processes', $request->array('processes'));
+            }
 
             return $this->successResponse(
                 new TypologyResource($typology),

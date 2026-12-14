@@ -356,17 +356,19 @@ class SupplyTypeController extends Controller
      *     path="/typification/supply_types/update/{id}",
      *     tags={"Typification › Supply Types"},
      *     summary="Editar un tipo de insumo",
-     *     description="Reemplaza nombre, descripción y `settings` completo: si no se envía `form`, el formulario de sus insumos se pierde (ver pendientes).",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *
      *     @OA\RequestBody(
      *         required=true,
-     *
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/SupplyTypeRequest",
-     *             example={"name": "BOTONES", "description": "BOTONES Y REMACHES METÁLICOS", "settings": {"has_supplies": true, "in_technical_sheet": true, "in_production_order": false}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "BOTONES Y REMACHES METÁLICOS"}
      *         )
      *     ),
      *
@@ -400,9 +402,19 @@ class SupplyTypeController extends Controller
     {
         try {
             $supply_type = SupplyType::findOrFail($id);
-            $supply_type->name = $request->input('name');
-            $supply_type->description = $request->input('description');
-            $supply_type->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $supply_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $supply_type->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $supply_type->settings = $request->input('settings');
+            }
+
             $supply_type->save();
 
             return $this->successResponse(

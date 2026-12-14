@@ -249,13 +249,16 @@ class HealthEntityController extends Controller
      *     path="/health_entities/update/{id}",
      *     tags={"Health Entities"},
      *     summary="Editar una entidad de salud",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/HealthEntityRequest",
-     *             example={"name": "CAPRESOCA", "description": "CAPRESOCA EPS"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "CAPRESOCA EPS"}
      *         )
      *     ),
      *     @OA\Response(
@@ -284,8 +287,15 @@ class HealthEntityController extends Controller
     {
         try {
             $health_entity = HealthEntity::findOrFail($id);
-            $health_entity->name = $request->input('name');
-            $health_entity->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $health_entity->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $health_entity->description = $request->input('description');
+            }
+
             $health_entity->save();
 
             return $this->successResponse(

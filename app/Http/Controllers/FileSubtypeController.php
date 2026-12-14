@@ -269,14 +269,16 @@ class FileSubtypeController extends Controller
      *     path="/typification/file_types/file_subtypes/update/{id}",
      *     tags={"Typification › File Subtypes"},
      *     summary="Editar un subtipo de archivo",
-     *     description="Solo cambia nombre y descripción: no cambia el tipo de archivo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/FileSubtypeRequest",
-     *             example={"name": "PÓLIZA DE CUMPLIMIENTO", "description": "PÓLIZA QUE GARANTIZA EL CUMPLIMIENTO DEL CONTRATO"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "PÓLIZA QUE GARANTIZA EL CUMPLIMIENTO DEL CONTRATO"}
      *         )
      *     ),
      *     @OA\Response(
@@ -305,8 +307,15 @@ class FileSubtypeController extends Controller
     {
         try {
             $file_subtype = FileSubtype::findOrFail($id);
-            $file_subtype->name = $request->input('name');
-            $file_subtype->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $file_subtype->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $file_subtype->description = $request->input('description');
+            }
+
             $file_subtype->save();
 
             return $this->successResponse(

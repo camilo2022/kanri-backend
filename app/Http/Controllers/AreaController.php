@@ -279,13 +279,16 @@ class AreaController extends Controller
      *     path="/organizational_structure/areas/update/{id}",
      *     tags={"Organizational Structure › Areas"},
      *     summary="Editar un área",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/AreaRequest",
-     *             example={"name": "PLANEACIÓN DE PRODUCCIÓN", "description": "ÁREA QUE PROGRAMA LAS ÓRDENES DE PRODUCCIÓN"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "ÁREA QUE PROGRAMA LAS ÓRDENES DE PRODUCCIÓN"}
      *         )
      *     ),
      *     @OA\Response(
@@ -314,8 +317,15 @@ class AreaController extends Controller
     {
         try {
             $area = Area::findOrFail($id);
-            $area->name = $request->input('name');
-            $area->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $area->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $area->description = $request->input('description');
+            }
+
             $area->save();
 
             return $this->successResponse(

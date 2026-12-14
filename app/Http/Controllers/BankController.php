@@ -256,13 +256,16 @@ class BankController extends Controller
      *     path="/banks/update/{id}",
      *     tags={"Bank"},
      *     summary="Editar un banco",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/BankRequest",
-     *             example={"name": "BANCO UNIÓN", "description": "BANCO UNIÓN S.A."}
+     *             @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "BANCO UNIÓN S.A."}
      *         )
      *     ),
      *     @OA\Response(
@@ -291,8 +294,14 @@ class BankController extends Controller
     {
         try {
             $bank = Bank::findOrFail($id);
-            $bank->name = $request->input('name');
-            $bank->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $bank->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $bank->description = $request->input('description');
+            }
 
             $bank->save();
 

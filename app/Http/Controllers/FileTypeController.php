@@ -266,13 +266,16 @@ class FileTypeController extends Controller
      *     path="/typification/file_types/update/{id}",
      *     tags={"Typification › File Types"},
      *     summary="Editar un tipo de archivo",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/FileTypeRequest",
-     *             example={"name": "CONTRATOS", "description": "CONTRATOS Y ACUERDOS COMERCIALES"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "CONTRATOS Y ACUERDOS COMERCIALES"}
      *         )
      *     ),
      *     @OA\Response(
@@ -301,8 +304,15 @@ class FileTypeController extends Controller
     {
         try {
             $file_type = FileType::findOrFail($id);
-            $file_type->name = $request->input('name');
-            $file_type->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $file_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $file_type->description = $request->input('description');
+            }
+
             $file_type->save();
 
             return $this->successResponse(

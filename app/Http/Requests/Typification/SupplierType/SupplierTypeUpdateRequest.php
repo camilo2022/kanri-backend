@@ -4,6 +4,7 @@ namespace App\Http\Requests\Typification\SupplierType;
 
 use App\Models\SupplierType;
 use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -33,12 +34,12 @@ class SupplierTypeUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:subitems,id,item_id,'.SupplierType::ITEM_ID],
-            'name' => ['required', 'string', 'min:4', 'max:50', 'uppercase', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.SupplierType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
-            'settings' => ['required', 'array'],
-            'settings.has_person' => ['required', 'boolean'],
-            'settings.has_account_bank' => ['required', 'boolean'],
-            'settings.in_production_order' => ['required', 'boolean'],
+            'name' => ['sometimes', 'required', 'string', 'min:4', 'max:50', 'uppercase', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.SupplierType::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.has_person' => ['required_with:settings', 'boolean'],
+            'settings.has_account_bank' => ['required_with:settings', 'boolean'],
+            'settings.in_production_order' => ['required_with:settings', 'boolean'],
             'settings.paragraph' => ['nullable', 'required_if:settings.in_production_order,true', 'in:production'],
         ];
     }
@@ -59,6 +60,24 @@ class SupplierTypeUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description', 'settings'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\SupplierType::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+
             if (empty($this->settings['in_production_order'])) {
                 return;
             }
@@ -74,7 +93,7 @@ class SupplierTypeUpdateRequest extends FormRequest
 
             if ($exist) {
                 $validator->errors()->add(
-                    'paragraph',
+                    'settings.paragraph',
                     'Ya existe un tipo de insumo configurado con este apartado. Solo puede existir uno por apartado.'
                 );
             }

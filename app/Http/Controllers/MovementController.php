@@ -678,13 +678,18 @@ class MovementController extends Controller
      *     path="/movements/decline",
      *     tags={"Movements"},
      *     summary="Rechazar un traslado (proceso que recibe)",
-     *     description="Marca el traslado como Rechazado con una observación. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
+     *     description="Marca el traslado como Rechazado con una observación. Solo recibe `movement_detail_id` y `observation`. El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
      *         required=true,
      *
-     *         @OA\JsonContent(ref="#/components/schemas/MovementTransferRequest")
+     *         @OA\JsonContent(
+     *             required={"movement_detail_id"},
+     *             @OA\Property(property="movement_detail_id", type="integer", description="Traslado (detalle del movimiento) que se va a rechazar."),
+     *             @OA\Property(property="observation", type="string", nullable=true, maxLength=255, description="Motivo u observación."),
+     *             example={"movement_detail_id": 15, "observation": "Cantidad enviada no coincide"}
+     *         )
      *     ),
      *
      *     @OA\Response(
@@ -696,14 +701,14 @@ class MovementController extends Controller
      *
      *     @OA\Response(
      *         response=422,
-     *         description="Datos inválidos: proceso destino no relacionado, traslado que no pertenece al movimiento o que ya no está Pendiente, cantidad recibida mayor a la enviada, redistribución entre la misma talla o sin unidades suficientes en la talla que presta, etc.",
+     *         description="Datos inválidos: el traslado ya no está Pendiente, no existe, o el proceso del movimiento no está asignado al usuario.",
      *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"movement_origin_id": "Identificador del movimiento de origen", "destination.process.model_id": "Proceso de destino", "quantities": "Cantidades del traslado"},
-     *                 "errors": {"destination.process.model_id": {"El proceso destino debe ser el mismo proceso o un proceso anterior o siguiente del proceso origen."}}
+     *                 "attributes": {"movement_detail_id": "Traslado", "observation": "Observación"},
+     *                 "errors": {"movement_detail_id": {"Solo se pueden rechazar movimientos que estén pendientes."}}
      *             }
      *         )
      *     ),
@@ -766,13 +771,18 @@ class MovementController extends Controller
      *     path="/movements/cancel",
      *     tags={"Movements"},
      *     summary="Cancelar un traslado (proceso que envía)",
-     *     description="Marca el traslado como Cancelado con una observación, antes de que el destino lo reciba. Solo usa `movement_detail_id` y `observation`, pero hoy el Request exige el cuerpo completo del traslado (ver pendientes). El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
+     *     description="Marca el traslado como Cancelado con una observación, antes de que el destino lo reciba. Solo recibe `movement_detail_id` y `observation`. El traslado debe estar Pendiente. El proceso del movimiento debe ser uno de los asignados al usuario.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
      *         required=true,
      *
-     *         @OA\JsonContent(ref="#/components/schemas/MovementTransferRequest")
+     *         @OA\JsonContent(
+     *             required={"movement_detail_id"},
+     *             @OA\Property(property="movement_detail_id", type="integer", description="Traslado (detalle del movimiento) que se va a cancelar."),
+     *             @OA\Property(property="observation", type="string", nullable=true, maxLength=255, description="Motivo u observación."),
+     *             example={"movement_detail_id": 15, "observation": "Cantidad enviada no coincide"}
+     *         )
      *     ),
      *
      *     @OA\Response(
@@ -784,14 +794,14 @@ class MovementController extends Controller
      *
      *     @OA\Response(
      *         response=422,
-     *         description="Datos inválidos: proceso destino no relacionado, traslado que no pertenece al movimiento o que ya no está Pendiente, cantidad recibida mayor a la enviada, redistribución entre la misma talla o sin unidades suficientes en la talla que presta, etc.",
+     *         description="Datos inválidos: el traslado ya no está Pendiente, no existe, o el proceso del movimiento no está asignado al usuario.",
      *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"movement_origin_id": "Identificador del movimiento de origen", "destination.process.model_id": "Proceso de destino", "quantities": "Cantidades del traslado"},
-     *                 "errors": {"destination.process.model_id": {"El proceso destino debe ser el mismo proceso o un proceso anterior o siguiente del proceso origen."}}
+     *                 "attributes": {"movement_detail_id": "Traslado", "observation": "Observación"},
+     *                 "errors": {"movement_detail_id": {"Solo se pueden cancelar movimientos que estén pendientes."}}
      *             }
      *         )
      *     ),

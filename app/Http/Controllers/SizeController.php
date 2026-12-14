@@ -275,14 +275,17 @@ class SizeController extends Controller
      *     path="/sizes/update/{id}",
      *     tags={"Sizes"},
      *     summary="Editar una talla",
-     *     description="Reemplaza nombre, descripción y `settings` completo. Al editar `settings.code` no se valida: si no se envía, se pierde (ver pendientes).",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/SizeRequest",
-     *             example={"name": "26", "description": "T26", "settings": {"code": "26", "finished_product": true}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "T26"}
      *         )
      *     ),
      *     @OA\Response(
@@ -311,9 +314,19 @@ class SizeController extends Controller
     {
         try {
             $size = Size::findOrFail($id);
-            $size->name = $request->input('name');
-            $size->description = $request->input('description');
-            $size->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $size->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $size->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $size->settings = $request->input('settings');
+            }
+
             $size->save();
 
             return $this->successResponse(

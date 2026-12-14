@@ -250,13 +250,16 @@ class CompensationFundController extends Controller
      *     path="/compensation_funds/update/{id}",
      *     tags={"Compensation Funds"},
      *     summary="Editar una caja de compensación",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/CompensationFundRequest",
-     *             example={"name": "COMPENSAR", "description": "CAJA DE COMPENSACION FAMILIAR COMPENSAR"}
+     *             @OA\Property(property="name", type="string", description="Nombre en mayúsculas, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción en mayúsculas."),
+     *             example={"description": "CAJA DE COMPENSACION FAMILIAR COMPENSAR"}
      *         )
      *     ),
      *     @OA\Response(
@@ -285,8 +288,15 @@ class CompensationFundController extends Controller
     {
         try {
             $compensation_fund = CompensationFund::findOrFail($id);
-            $compensation_fund->name = $request->input('name');
-            $compensation_fund->description = $request->input('description');
+
+            if ($request->has('name')) {
+                $compensation_fund->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $compensation_fund->description = $request->input('description');
+            }
+
             $compensation_fund->save();
 
             return $this->successResponse(

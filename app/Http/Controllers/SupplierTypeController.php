@@ -287,17 +287,19 @@ class SupplierTypeController extends Controller
      *     path="/typification/supplier_types/update/{id}",
      *     tags={"Typification › Supplier Types"},
      *     summary="Editar un tipo de proveedor",
-     *     description="Reemplaza nombre, descripción y `settings` completo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están. Un campo enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. `settings` se trata como un bloque: si se envía, reemplaza el JSON completo y debe traer todas sus claves; si no se envía, no se toca.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *
      *     @OA\RequestBody(
      *         required=true,
-     *
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/SupplierTypeRequest",
-     *             example={"name": "LAVANDERÍA", "description": "PROVEEDORES DE LAVADO DE PRENDAS", "settings": {"has_person": true, "has_account_bank": true, "in_production_order": false}}
+     *             @OA\Property(property="name", type="string", description="Nombre, único en el catálogo."),
+     *             @OA\Property(property="description", type="string", maxLength=255, description="Descripción."),
+     *             @OA\Property(property="settings", type="object", description="Configuración completa del registro. Si se envía reemplaza todo el JSON."),
+     *             example={"description": "PROVEEDORES DE LAVADO DE PRENDAS"}
      *         )
      *     ),
      *
@@ -331,9 +333,19 @@ class SupplierTypeController extends Controller
     {
         try {
             $supplier_type = SupplierType::findOrFail($id);
-            $supplier_type->name = $request->input('name');
-            $supplier_type->description = $request->input('description');
-            $supplier_type->settings = $request->input('settings');
+
+            if ($request->has('name')) {
+                $supplier_type->name = $request->input('name');
+            }
+
+            if ($request->has('description')) {
+                $supplier_type->description = $request->input('description');
+            }
+
+            if ($request->has('settings')) {
+                $supplier_type->settings = $request->input('settings');
+            }
+
 
             $supplier_type->save();
 
