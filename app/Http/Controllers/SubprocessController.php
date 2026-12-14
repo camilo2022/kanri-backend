@@ -360,7 +360,7 @@ class SubprocessController extends Controller
      *         )
      *     ),
      *     @OA\Response(
-     *         response=201,
+     *         response=200,
      *         description="Subproceso editado correctamente",
      *         @OA\JsonContent(ref="#/components/schemas/SubprocessResponse")
      *     ),
@@ -417,7 +417,7 @@ class SubprocessController extends Controller
             return $this->successResponse(
                 new SubprocessResource($subprocess),
                 $this->getMessage('Success'),
-                201
+                200
             );
         } catch (\Throwable $e) {
             return $this->errorResponse(

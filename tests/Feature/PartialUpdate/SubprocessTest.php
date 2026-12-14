@@ -222,4 +222,11 @@ class SubprocessTest extends TestCase
         $audit = $this->third->audits()->where('event', 'updated')->latest('id')->first();
         $this->assertSame(['name'], array_keys($audit->new_values));
     }
+
+    public function test_editing_responds_200(): void
+    {
+        $this->actingAsUpdater('Subprocess');
+
+        $this->edit($this->first, ['name' => 'ZTEST SUBPROCESO CODIGO'])->assertStatus(200);
+    }
 }

@@ -14693,7 +14693,7 @@
                     "Authorization › Permissions"
                 ],
                 "summary": "Editar un permiso",
-                "description": "Cambia nombre, título y descripción, y deja el permiso solo en el rol indicado. Cambiar el nombre afecta a las rutas que lo exigen en `can:`.",
+                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía. El nombre técnico del permiso no se puede cambiar (422 si es distinto): lo exigen las rutas en sus Requests; sí se editan el título y la descripción. `role_id`, si llega, deja el permiso solo en ese rol; si no, sus roles no se tocan. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "a08643a173b55bb07e7d17a179860685",
                 "parameters": [
                     {
@@ -16811,7 +16811,7 @@
                     }
                 },
                 "responses": {
-                    "201": {
+                    "200": {
                         "description": "Proceso editado correctamente",
                         "content": {
                             "application/json": {
@@ -21769,7 +21769,7 @@
                     "Authorization › Roles"
                 ],
                 "summary": "Editar un rol",
-                "description": "Cambia nombre, título y descripción; no toca sus permisos. Cambiar el nombre no renombra los permisos que empiezan con el nombre anterior.",
+                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. Cambiar el nombre no renombra los permisos que empiezan con el nombre anterior, y el nombre de los roles que el código busca por nombre (`assistant`) no se puede cambiar. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "b1f8d6bb57415fda3fc006985628c510",
                 "parameters": [
                     {
@@ -25273,7 +25273,7 @@
                     "Navegation › Submodules"
                 ],
                 "summary": "Editar un submódulo",
-                "description": "Reemplaza módulo, permiso, nombre, URL e icono.",
+                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía (módulo, permiso, nombre, URL e icono). Los únicos (permiso, nombre y URL) se revisan solo si llegan, ignorando el propio submódulo. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "9f2fc23b0456111fe80b797df2c7d9ff",
                 "parameters": [
                     {
@@ -25796,7 +25796,7 @@
                     }
                 },
                 "responses": {
-                    "201": {
+                    "200": {
                         "description": "Subproceso editado correctamente",
                         "content": {
                             "application/json": {
@@ -30405,6 +30405,7 @@
                     "Users"
                 ],
                 "summary": "Editar un usuario específico",
+                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía. `employee_id` no se puede vaciar (el usuario siempre tiene un empleado) y cambiarlo no regenera el nombre de usuario ni vuelve a sincronizar sus roles y permisos desde el cargo. La contraseña nunca cambia ni se borra por no llegar: solo se cambia si se envía una nueva distinta de la actual (con su confirmación), y entonces se cierran las sesiones del usuario; una contraseña igual a la actual cuenta como no enviada. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "0e590e5db93b350a5624ee1d04edbca0",
                 "parameters": [
                     {

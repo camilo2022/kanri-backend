@@ -357,7 +357,7 @@ class ProcessController extends Controller
      *         )
      *     ),
      *     @OA\Response(
-     *         response=201,
+     *         response=200,
      *         description="Proceso editado correctamente",
      *         @OA\JsonContent(ref="#/components/schemas/ProcessSavedResponse")
      *     ),
@@ -421,7 +421,7 @@ class ProcessController extends Controller
                     'process' => $process,
                 ],
                 $this->getMessage('Success'),
-                201
+                200
             );
         } catch (\Throwable $e) {
             return $this->errorResponse(
