@@ -19,11 +19,12 @@ trait ValidatesWorkflowChain
      * @param  string  $flowKey  Clave del flujo en settings del padre (subprocess_flow u operation_flow)
      * @param  string  $children  Relación del padre con sus hijos (subprocesses u operations)
      * @param  string  $after  Relación de los hijos con sus siguientes (after_subprocesses u after_operations)
+     * @param  array<int, int|string>|null  $nextIds  Los siguientes que quedarían: los que llegan en el formulario o, si no traen la lista (edición parcial), los guardados
      * @param  array<int|string, mixed>|null  $ownConditions  Condiciones de tono de los siguientes propios: las que llegan en el formulario (settings.next_conditions) o, si el formulario no las trae (edición parcial), las guardadas
      */
-    protected function validateChain(Validator $validator, ?Model $parent, string $flowKey, string $children, string $after, ?int $selfId = null, ?array $ownConditions = null): void
+    protected function validateChain(Validator $validator, ?Model $parent, string $flowKey, string $children, string $after, ?int $selfId = null, ?array $ownConditions = null, ?array $nextIds = null): void
     {
-        $next = collect($this->input($after, []))->map(fn ($id) => (int) $id);
+        $next = collect($nextIds ?? $this->input($after, []))->map(fn ($id) => (int) $id);
 
         if ($next->isEmpty() || ! $parent) {
             return;

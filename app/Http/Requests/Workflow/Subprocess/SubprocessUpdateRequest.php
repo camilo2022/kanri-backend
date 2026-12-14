@@ -6,6 +6,7 @@ use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
 use App\Models\WashTone;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
@@ -40,16 +41,15 @@ class SubprocessUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID],
-            'process_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
-            'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Subprocess::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase'],
-            'settings' => ['required', 'array'],
-            'settings.operations' => ['required', 'boolean'],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Subprocess::ITEM_ID],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.operations' => ['required_with:settings', 'boolean'],
             'settings.operation_flow' => ['nullable', 'required_if_accepted:settings.operations', 'in:'.implode(',', Process::FLOWS)],
-            'after_subprocesses' => ['nullable', 'array'],
+            'after_subprocesses' => ['sometimes', 'nullable', 'array'],
             'after_subprocesses.*' => ['numeric', 'distinct', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID.',deleted_at,NULL'],
-            'settings.in_technical_sheet' => ['required', 'boolean'],
-            'settings.in_production_order' => ['required', 'boolean'],
+            'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
+            'settings.in_production_order' => ['required_with:settings', 'boolean'],
             // Color con el que se reconoce en tablas y botones (#RRGGBB); no se repite entre procesos, subprocesos ni operaciones
             'settings.color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             // Cómo se mide en productividad; si no se envía, se hereda la del subproceso o la del proceso
@@ -87,8 +87,16 @@ class SubprocessUpdateRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {
+            $fields = ['name', 'description', 'settings', 'after_subprocesses'];
+
+            if (! $this->hasAny($fields)) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
             // El color no se repite nunca entre procesos, subprocesos y operaciones
-            if ($color = $this->input('settings.color')) {
+            if ($this->has('settings') && ($color = $this->input('settings.color'))) {
                 $taken = DB::table('subitems')
                     ->whereIn('item_id', [Process::ITEM_ID, Subprocess::ITEM_ID, Operation::ITEM_ID])
                     ->whereNull('deleted_at')
@@ -101,22 +109,55 @@ class SubprocessUpdateRequest extends FormRequest
                 }
             }
 
+            $subprocess = Subprocess::find($this->route('id'));
+            $stored_next = $subprocess ? $subprocess->after_subprocesses()->pluck('subitems.id')->map(fn ($id) => (int) $id)->all() : [];
+            $stored_conditions = (array) (json_decode(json_encode($subprocess?->settings->next_conditions ?? []), true) ?: []);
+            $settings_sent = $this->has('settings');
+            $list_sent = $this->has('after_subprocesses');
+
+            // Lo que quedaría: los siguientes y las condiciones enviados o, si no llegan, los guardados
+            $next = collect($list_sent ? ($this->input('after_subprocesses') ?? []) : $stored_next)->map(fn ($id) => (int) $id);
+            $conditions = $settings_sent ? (array) $this->input('settings.next_conditions', []) : $stored_conditions;
+
             // Las condiciones solo pueden ser de subprocesos que están en los siguientes, y tienen tonos o son un regreso
-            $next = collect($this->input('after_subprocesses', []))->map(fn ($id) => (int) $id);
-            foreach ((array) $this->input('settings.next_conditions', []) as $id => $condition) {
-                if (! $next->contains((int) $id)) {
-                    $validator->errors()->add('settings.next_conditions', 'Hay una condición para un subproceso que no está en los siguientes.');
-                } elseif (empty($condition['wash_tone_ids']) && empty($condition['returns'])) {
-                    $validator->errors()->add('settings.next_conditions', 'Cada condición debe tener tonos o ser un regreso.');
+            if ($settings_sent || $list_sent) {
+                foreach ($conditions as $id => $condition) {
+                    if (! $next->contains((int) $id)) {
+                        $validator->errors()->add(
+                            'settings.next_conditions',
+                            $settings_sent
+                                ? 'Hay una condición para un subproceso que no está en los siguientes.'
+                                : 'Hay una condición guardada para un subproceso que ya no está en los siguientes: envía también la configuración.'
+                        );
+                    } elseif ($settings_sent && empty($condition['wash_tone_ids']) && empty($condition['returns'])) {
+                        $validator->errors()->add('settings.next_conditions', 'Cada condición debe tener tonos o ser un regreso.');
+                    }
                 }
             }
 
-            if ($validator->errors()->isEmpty()) {
-                $this->validateChain($validator, Subprocess::find($this->integer('id'))?->process()->first(), 'subprocess_flow', 'subprocesses', 'after_subprocesses', $this->integer('id'));
+            // La cadena se revisa si cambian los siguientes o las condiciones, con lo que quedaría
+            $normalize = fn (array $items) => json_encode(collect($items)->map(fn ($item) => is_array($item) ? $item : (array) $item)->sortKeys()->all());
+            $conditions_changed = $settings_sent && $normalize($conditions) !== $normalize($stored_conditions);
+
+            if ($validator->errors()->isEmpty() && ($list_sent || $conditions_changed)) {
+                $this->validateChain($validator, $subprocess?->process()->first(), 'subprocess_flow', 'subprocesses', 'after_subprocesses', $this->integer('id'), $conditions, $next->all());
+            }
+
+            if ($validator->errors()->isNotEmpty() || ! $subprocess) {
+                return;
+            }
+
+            $sent = $this->only($fields);
+
+            if (array_key_exists('after_subprocesses', $sent)) {
+                $sent['after_subprocesses'] = $sent['after_subprocesses'] ?? [];
+            }
+
+            if (app(PartialUpdateService::class)->unchanged($subprocess, $sent, ['after_subprocesses' => $stored_next])) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });
     }
-
     public function attributes(): array
     {
         return [

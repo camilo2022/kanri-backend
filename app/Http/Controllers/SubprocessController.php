@@ -345,14 +345,18 @@ class SubprocessController extends Controller
      *     path="/workflow/processes/subprocesses/update/{id}",
      *     tags={"Workflow › Processes › Subprocesses"},
      *     summary="Editar un subproceso",
-     *     description="Reemplaza nombre, descripción y `settings`. El `schema` guardado con `setting` se conserva aunque no se envíe. `after_subprocesses` solo se sincroniza si se envía. `process_id` es obligatorio pero no cambia el proceso del subproceso. Las cadenas se validan: no se puede ser su propio siguiente, ni formar ciclos (salvo un regreso a un paso anterior con `returns`). Hoy responde 201 (no 200), tal como está escrito el controlador.",
+     *     description="Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting` y la clave heredada `simultaneous_operations`. `after_subprocesses` solo se sincroniza si se envía y `[]` lo vacía. `process_id` ya no se usa: el subproceso conserva su proceso. Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Las condiciones de `settings.next_conditions` deben apuntar a subprocesos que estén en los siguientes (los enviados o, si la lista no llega, los guardados). Las cadenas se validan, con los siguientes y las condiciones que quedarían: no se puede ser su propio siguiente, ni formar ciclos (salvo un regreso a un paso anterior con `returns`). Hoy responde 201 (no 200), tal como está escrito el controlador.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         description="Todos los campos son opcionales.",
      *         @OA\JsonContent(
-     *             ref="#/components/schemas/SubprocessRequest",
-     *             example={"process_id": 211, "name": "LAVADO 1", "description": "PRIMER LAVADO DE LA PRENDA", "after_subprocesses": {1301}, "settings": {"operations": true, "operation_flow": "sequence", "in_technical_sheet": true, "in_production_order": true, "productivity_measurement": "lots"}}
+     *             @OA\Property(property="name", type="string", example="LAVADO 1"),
+     *             @OA\Property(property="description", type="string", example="PRIMER LAVADO DE LA PRENDA"),
+     *             @OA\Property(property="settings", type="object", description="Reemplaza el bloque completo (conserva schema)."),
+     *             @OA\Property(property="after_subprocesses", type="array", @OA\Items(type="integer"), description="Siguientes. `[]` los vacía."),
+     *             example={"after_subprocesses": {1301}, "settings": {"operations": true, "operation_flow": "sequence", "in_technical_sheet": true, "in_production_order": true, "productivity_measurement": "lots"}}
      *         )
      *     ),
      *     @OA\Response(
@@ -381,15 +385,27 @@ class SubprocessController extends Controller
     {
         try {
             $subprocess = Subprocess::findOrFail($id);
-            $subprocess->name = $request->input('name');
-            $subprocess->description = $request->input('description');
-            // La edición no maneja el schema (tablas dinámicas y estáticas): se conserva el guardado desde Configuración
-            $settings = $request->input('settings');
-            $stored = json_decode(json_encode($subprocess->settings), true) ?? [];
-            if (array_key_exists('schema', $stored) && is_array($settings)) {
-                $settings['schema'] = $stored['schema'];
+
+            foreach (['name', 'description'] as $field) {
+                if ($request->has($field)) {
+                    $subprocess->{$field} = $request->input($field);
+                }
             }
-            $subprocess->settings = $settings;
+
+            // La edición no maneja lo que escribe Configurar (el schema de las tablas dinámicas y estáticas) ni la clave
+            // heredada simultaneous_operations: si llega settings, esas claves se conservan
+            if ($request->has('settings')) {
+                $settings = $request->input('settings');
+                $stored = json_decode(json_encode($subprocess->settings), true) ?? [];
+
+                foreach (['schema', 'simultaneous_operations'] as $key) {
+                    if (array_key_exists($key, $stored) && is_array($settings)) {
+                        $settings[$key] = $stored[$key];
+                    }
+                }
+
+                $subprocess->settings = $settings;
+            }
 
             $subprocess->save();
 

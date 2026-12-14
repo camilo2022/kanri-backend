@@ -25624,7 +25624,7 @@
                     "Workflow › Processes › Subprocesses"
                 ],
                 "summary": "Editar un subproceso",
-                "description": "Reemplaza nombre, descripción y `settings`. El `schema` guardado con `setting` se conserva aunque no se envíe. `after_subprocesses` solo se sincroniza si se envía. `process_id` es obligatorio pero no cambia el proceso del subproceso. Las cadenas se validan: no se puede ser su propio siguiente, ni formar ciclos (salvo un regreso a un paso anterior con `returns`). Hoy responde 201 (no 200), tal como está escrito el controlador.",
+                "description": "Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting` y la clave heredada `simultaneous_operations`. `after_subprocesses` solo se sincroniza si se envía y `[]` lo vacía. `process_id` ya no se usa: el subproceso conserva su proceso. Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Las condiciones de `settings.next_conditions` deben apuntar a subprocesos que estén en los siguientes (los enviados o, si la lista no llega, los guardados). Las cadenas se validan, con los siguientes y las condiciones que quedarían: no se puede ser su propio siguiente, ni formar ciclos (salvo un regreso a un paso anterior con `returns`). Hoy responde 201 (no 200), tal como está escrito el controlador.",
                 "operationId": "3f7760669ca39bdeeb591afcb583e14d",
                 "parameters": [
                     {
@@ -25632,16 +25632,35 @@
                     }
                 ],
                 "requestBody": {
+                    "description": "Todos los campos son opcionales.",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SubprocessRequest"
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "LAVADO 1"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "PRIMER LAVADO DE LA PRENDA"
+                                    },
+                                    "settings": {
+                                        "description": "Reemplaza el bloque completo (conserva schema).",
+                                        "type": "object"
+                                    },
+                                    "after_subprocesses": {
+                                        "description": "Siguientes. `[]` los vacía.",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                },
+                                "type": "object"
                             },
                             "example": {
-                                "process_id": 211,
-                                "name": "LAVADO 1",
-                                "description": "PRIMER LAVADO DE LA PRENDA",
                                 "after_subprocesses": [
                                     1301
                                 ],
