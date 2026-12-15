@@ -396,4 +396,113 @@ class ProductivityDetailTest extends TestCase
 
         $this->assertEquivalent([], ['units' => 40]);
     }
+
+    private function standardOf(ProductivityDetail $detail): array
+    {
+        return json_decode(json_encode($detail->fresh()->settings->standard ?? null), true) ?? [];
+    }
+
+    private function setRuleTime(Rule $rule, int $time): void
+    {
+        $rule->settings = ['capacities' => [['people' => 1, 'time' => $time, 'time_unit' => 'seg']]];
+        $rule->save();
+    }
+
+    public function test_scheduling_freezes_the_standard_of_the_rule(): void
+    {
+        $this->actAs();
+        $detail = $this->schedule($this->shift);
+
+        $this->assertEquals([
+            'measurement' => 'units',
+            'capacities' => [['people' => 1, 'time' => 30.0, 'time_unit' => 'seg']],
+            'factor' => ['mode' => 'manual', 'value' => 2.0],
+        ], $this->standardOf($detail));
+
+        // Editar la regla después no cambia lo ya programado
+        $this->setRuleTime($this->rule, 99);
+        $this->assertEquals(30.0, $this->standardOf($detail)['capacities'][0]['time']);
+    }
+
+    public function test_the_standard_is_kept_when_only_the_hour_or_the_employees_change(): void
+    {
+        $this->actAs();
+        $detail = $this->schedule($this->shift);
+        $this->setRuleTime($this->rule, 99);
+
+        $this->edit($detail, ['start' => '09:00'])->assertSuccessful();
+        $this->edit($detail, ['employees' => [$this->employees[1]->id, $this->employees[4]->id]])->assertSuccessful();
+
+        $this->assertEquals(30.0, $this->standardOf($detail)['capacities'][0]['time']);
+    }
+
+    public function test_the_standard_is_rewritten_when_the_reference_or_the_workstation_change(): void
+    {
+        $this->actAs();
+        $detail = $this->schedule($this->shift);
+        $better = $this->rule('ZTEST REGLA PROG DOS', [$this->trademark->id]);
+        $this->setRuleTime($better, 45);
+
+        $this->edit($detail, ['production_order_id' => $this->second_order->id])->assertSuccessful();
+
+        $this->assertEquals($better->id, $detail->fresh()->rule_id);
+        $this->assertEquals(45.0, $this->standardOf($detail)['capacities'][0]['time']);
+    }
+
+    public function test_editing_the_multiplier_only_moves_the_factor_of_a_manual_station(): void
+    {
+        $this->actAs();
+        $detail = $this->schedule($this->shift);
+        $this->assertEquals(['mode' => 'manual', 'value' => 2.0], $this->standardOf($detail)['factor']);
+        $this->setRuleTime($this->rule, 99);
+
+        $this->edit($detail, ['multiplier' => 5])->assertSuccessful();
+
+        $this->assertEquals(['mode' => 'manual', 'value' => 5.0], $this->standardOf($detail)['factor']);
+        $this->assertEquals(30.0, $this->standardOf($detail)['capacities'][0]['time']);
+    }
+
+    public function test_changing_the_buttons_of_the_sheet_does_not_change_the_factor_already_frozen(): void
+    {
+        $this->actAs();
+        $sheet = $this->order->technical_sheet;
+        $sheet->number_of_buttons = 4;
+        $sheet->save();
+        $this->units_station->settings = array_merge((array) $this->units_station->settings, ['time_multiplier' => 'buttons']);
+        $this->units_station->save();
+
+        $detail = $this->schedule($this->shift);
+        $this->assertEquals(['mode' => 'buttons', 'value' => 4.0], $this->standardOf($detail)['factor']);
+
+        $sheet->number_of_buttons = 6;
+        $sheet->save();
+        $this->edit($detail, ['start' => '09:00'])->assertSuccessful();
+
+        $this->assertEquals(['mode' => 'buttons', 'value' => 4.0], $this->standardOf($detail)['factor']);
+    }
+
+    public function test_starting_rewrites_the_standard_with_the_rule_of_the_start(): void
+    {
+        $this->actAs();
+        $detail = $this->schedule($this->shift);
+        $this->setRuleTime($this->rule, 77);
+
+        $controller = app(\App\Http\Controllers\ProductivityDetailController::class);
+        $method = new \ReflectionMethod($controller, 'startRow');
+        $method->invoke(
+            $controller,
+            app(\App\Services\ProductivityDetailService::class),
+            $this->shift,
+            $this->process,
+            $this->units_station,
+            $this->order,
+            $detail,
+            collect([$this->employees[1]->id]),
+            collect()
+        );
+
+        $this->assertEquals(77.0, $this->standardOf($detail)['capacities'][0]['time']);
+        $this->assertNotNull($detail->fresh()->settings->scanned_at);
+        $this->assertEquals('units', $this->standardOf($detail)['measurement']);
+    }
 }

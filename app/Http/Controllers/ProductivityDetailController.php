@@ -649,7 +649,9 @@ class ProductivityDetailController extends Controller
             (array) $productivity_detail->settings,
             ['scanned_at' => now()->format('Y-m-d H:i:s')],
             $limit && $limit['limit'] < 1 && ! $limit['chain'] ? ['took_lot' => true] : [],
-            $service->measuredByUnits($workstation) ? [] : ['capacity' => $service->capacity($rule, $workstation, $employees->count())]
+            $service->measuredByUnits($workstation) ? [] : ['capacity' => $service->capacity($rule, $workstation, $employees->count())],
+            // Manda la regla del inicio: la lista de capacidades y el factor de ese momento quedan congelados en el trabajo
+            ['standard' => $service->standardFor($rule, $production_order, $workstation, ((array) $productivity_detail->settings)['multiplier'] ?? null)]
         );
         // Reserva el inicio con una sola sentencia: si dos envíos llegan a la vez, solo uno toma el registro programado
         if ($scheduled && ! ProductivityDetail::whereKey($scheduled->id)->whereNull('settings->scanned_at')->update(['settings->scanned_at' => now()->format('Y-m-d H:i:s')])) {
@@ -809,12 +811,14 @@ class ProductivityDetailController extends Controller
             $productivity_detail->model_type = $request->input('model_type');
             $productivity_detail->model_id = $request->integer('model_id');
             $productivity_detail->production_order_id = $production_order->id;
-            $productivity_detail->rule_id = $service->unitTime($production_order, $productivity_detail->model, $shift->model)['rule']->id;
+            $rule = $service->unitTime($production_order, $productivity_detail->model, $shift->model)['rule'];
+            $productivity_detail->rule_id = $rule->id;
             $productivity_detail->start = $shift->date->format('Y-m-d').' '.$request->input('start');
             // Cantidad que multiplica el tiempo (golpes por prenda…), solo en los puestos que la piden
             $productivity_detail->settings = ($service->multiplierOf($productivity_detail->model)['mode'] ?? null) === 'manual'
                 ? ['multiplier' => (float) $request->input('multiplier')]
                 : [];
+            $productivity_detail->settings = [...(array) $productivity_detail->settings, 'standard' => $service->standardFor($rule, $production_order, $productivity_detail->model, $request->input('multiplier'))];
             // Tandas: las unidades las digita quien programa; el reparto las conserva
             if ($service->typedUnits($shift->model, $productivity_detail->model)) {
                 $productivity_detail->settings = [...(array) $productivity_detail->settings, 'scheduled' => ['units' => $request->integer('units')]];
@@ -929,6 +933,7 @@ class ProductivityDetailController extends Controller
                                 'minutes' => round($row['minutes'], 2),
                                 'end' => $row['end']->format('Y-m-d H:i:s'),
                             ],
+                            'standard' => $service->standardFor($row['rule'], $row['production_order'], $row['workstation']),
                         ];
                         $productivity_detail->save();
                         $created->push($productivity_detail);
@@ -1007,8 +1012,10 @@ class ProductivityDetailController extends Controller
             $productivity_detail->model_id = $request->integer('model_id');
             $productivity_detail->production_order_id = $production_order->id;
             // La regla de tiempo se calcula al programar: solo se recalcula si cambia el puesto o la referencia
+            $rule = null;
             if ($request->boolean('recalculate_rule')) {
-                $productivity_detail->rule_id = $service->unitTime($production_order, $productivity_detail->model, $shift->model)['rule']->id;
+                $rule = $service->unitTime($production_order, $productivity_detail->model, $shift->model)['rule'];
+                $productivity_detail->rule_id = $rule->id;
             }
             $productivity_detail->start = $shift->date->format('Y-m-d').' '.$request->input('start');
             $settings = (array) $productivity_detail->settings;
@@ -1019,6 +1026,15 @@ class ProductivityDetailController extends Controller
             // Tandas: las unidades las digita quien programa; el reparto las conserva
             if ($service->typedUnits($shift->model, $productivity_detail->model)) {
                 $settings['scheduled'] = [...(array) ($settings['scheduled'] ?? []), 'units' => $request->integer('units')];
+            }
+            // El estándar solo se vuelve a escribir si cambia el puesto o el lote (puede aplicar otra regla); si no, se conserva
+            // y solo sigue a la cantidad digitada cuando el puesto la pide
+            if ($rule) {
+                $settings['standard'] = $service->standardFor($rule, $production_order, $productivity_detail->model, $request->input('multiplier'));
+            } elseif (isset($settings['standard']) && ($settings['standard']->factor->mode ?? null) === 'manual') {
+                $standard = json_decode(json_encode($settings['standard']), true);
+                $standard['factor']['value'] = (float) ($request->input('multiplier') ?: 1);
+                $settings['standard'] = $standard;
             }
             $productivity_detail->settings = $settings;
             $productivity_detail->save();

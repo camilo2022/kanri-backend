@@ -21,6 +21,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use OwenIt\Auditing\Contracts\Auditor;
 use DomainException;
 
@@ -1923,6 +1924,26 @@ class ProductivityDetailService
         };
     }
 
+    /**
+     * Los datos de la regla que entran en el cálculo del estándar, congelados en el trabajo (`settings.standard`): cómo se
+     * mide el puesto, la lista de capacidades de la regla y el factor (modo y valor de ese día). No guarda el nombre ni
+     * los criterios de la regla: el `rule_id` es la referencia. Así editar la regla o los botones de la ficha no cambia
+     * lo que ya se programó o se hizo.
+     *
+     * @return array{measurement: string, capacities: array<int, array{people: int, time: float, time_unit: string}>, factor: array{mode: string, value: float}}
+     */
+    public function standardFor(Rule $rule, ProductionOrder $production_order, Model $workstation, mixed $manual = null): array
+    {
+        return [
+            'measurement' => $this->measuredByUnits($workstation) ? 'units' : 'lot',
+            'capacities' => $rule->capacities(),
+            'factor' => [
+                'mode' => $this->multiplierOf($workstation)['mode'] ?? 'none',
+                'value' => $this->factor($production_order, $workstation, $manual),
+            ],
+        ];
+    }
+
     public function detailFactor(ProductivityDetail $detail): float
     {
         return $detail->model && $detail->production_order
@@ -2408,9 +2429,11 @@ class ProductivityDetailService
 
             $take = min($units, max(0, $received['received'] - $received['produced']));
             if ($take > 0) {
+                $this->producedRow($detail, $received['movement_detail_id'], $this->producedIn($old, $received['movement_detail_id']));
                 ProductivityDetail::whereKey($detail->id)->update([
                     'settings->produced' => $this->incrementedProduced($received['movement_detail_id'], $take),
                 ]);
+                $this->addProducedRows($detail, $received['movement_detail_id'], $take);
                 $units -= $take;
             }
         }
@@ -2877,6 +2900,9 @@ class ProductivityDetailService
         $old = (array) $detail->refresh()->settings;
         $units_at = "COALESCE(JSON_EXTRACT(settings, '$.units_at'), JSON_ARRAY())";
 
+        // La fila del producido se asegura antes de tocar el JSON: quien ve el JSON actualizado ya la encuentra creada
+        $this->producedRow($detail, $movement_detail_id, $this->producedIn($old, $movement_detail_id));
+
         ProductivityDetail::whereKey($detail->id)->update([
             'settings->produced' => $this->incrementedProduced($movement_detail_id, $units),
             // Hora de cada +1 (el −1 quita la última), para el estado de la hora en curso
@@ -2885,7 +2911,65 @@ class ProductivityDetailService
                 : "IF(JSON_LENGTH({$units_at}) > 0, JSON_REMOVE({$units_at}, CONCAT('$[', JSON_LENGTH({$units_at}) - 1, ']')), JSON_ARRAY())"),
         ]);
 
+        $this->addProducedRows($detail, $movement_detail_id, $units);
+
         $this->recordSettingsAudit($detail, $old);
+    }
+
+    /**
+     * Lo que el JSON (`settings.produced`) lleva hecho en ese traslado: es la semilla de la fila cuando todavía no existe.
+     */
+    protected function producedIn(array $settings, int $movement_detail_id): int
+    {
+        return (int) (((array) ($settings['produced'] ?? []))[$movement_detail_id] ?? 0);
+    }
+
+    /**
+     * Fila de producido del trabajo sobre un traslado recibido (sin talla, vinculada en productivity_detail_models). Si no
+     * existe se crea con un candado por trabajo y traslado, para que dos primeros +1 a la vez no creen dos filas: el
+     * segundo la encuentra ya creada. La semilla es lo que el trabajo ya llevaba (registros anteriores a la fila).
+     */
+    public function producedRow(ProductivityDetail $detail, int $movement_detail_id, int $seed = 0): MovementDetailQuantity
+    {
+        $find = fn () => $detail->produced_quantities()->where('movement_detail_quantities.movement_detail_id', $movement_detail_id)->first();
+
+        if ($row = $find()) {
+            return $row;
+        }
+
+        return Cache::lock("produced-{$detail->id}-{$movement_detail_id}", 10)->block(5, function () use ($detail, $movement_detail_id, $seed, $find) {
+            if ($row = $find()) {
+                return $row;
+            }
+
+            $row = new MovementDetailQuantity;
+            $row->movement_detail_id = $movement_detail_id;
+            $row->size_id = null;
+            $row->quantity = max(0, $seed);
+            $row->save();
+
+            $detail->models()->create([
+                'model_type' => MovementDetailQuantity::class,
+                'model_id' => $row->id,
+                'settings' => [],
+            ]);
+
+            return $row;
+        });
+    }
+
+    /**
+     * +N / −N sobre la fila de producido en una sola sentencia (la base suma sobre lo que tiene en ese momento). El −1 no baja de 0.
+     */
+    protected function addProducedRows(ProductivityDetail $detail, int $movement_detail_id, int $units): void
+    {
+        $row = $this->producedRow($detail, $movement_detail_id);
+        $units = (int) $units;
+        $step = abs($units);
+
+        MovementDetailQuantity::produced()->whereKey($row->id)->update([
+            'quantity' => new Expression($units > 0 ? "quantity + {$step}" : "IF(quantity > {$step}, quantity - {$step}, 0)"),
+        ]);
     }
 
     protected function incrementedProduced(int $movement_detail_id, int $units): Expression
