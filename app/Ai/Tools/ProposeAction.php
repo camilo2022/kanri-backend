@@ -36,6 +36,7 @@ class ProposeAction implements Tool
                 'quantity' => $schema->integer()->description('Unidades aceptadas de esa talla (0 si no llegó nada).')->required(),
             ]))->description('Solo al aprobar y solo si la persona dijo que llegó una cantidad distinta en alguna talla. Las tallas que no menciones se aceptan completas.'),
             'observation' => $schema->string()->description('Observación del traslado. Al rechazar es el motivo y lo debe haber dicho la persona: nunca lo inventes.'),
+            'show_curve' => $schema->boolean()->description('true SOLO si la persona pidió ver o alterar la curva (por ejemplo «muéstrame la curva» o «quiero cambiar las cantidades»): la tarjeta muestra entonces la tabla de tallas editable. Si no, déjalo en false: la tarjeta es compacta y se confirma tal como la propones.'),
         ];
     }
 
@@ -47,15 +48,21 @@ class ProposeAction implements Tool
             'quantities' => $request['quantities'] ?? null,
             'observation' => $request['observation'] ?? null,
         ], fn ($value) => $value !== null);
+        $show_curve = $request->boolean('show_curve');
 
-        return $this->execute($this->user, 'propose_action', ['accion' => $action], function () use ($action, $data) {
-            $card = app(AssistantActionService::class)->propose($this->user, $this->run_id, $this->conversation_id, $action, $data);
+        return $this->execute($this->user, 'propose_action', ['accion' => $action], function () use ($action, $data, $show_curve) {
+            $card = app(AssistantActionService::class)->propose($this->user, $this->run_id, $this->conversation_id, $action, $data, $show_curve);
 
             $needs_reason = $card['observation_required'] && blank($card['observation']);
 
             return [
                 'ok' => true,
-                'message' => 'La tarjeta ya está en la pantalla y no se ha guardado nada.'.($needs_reason ? ' La tarjeta pide el motivo del rechazo: dile que lo escriba allí.' : '').' Termina tu turno con UNA frase corta que le pida revisar y confirmar, sin repetir los datos de la tarjeta ni nombrar ids.',
+                'message' => 'La tarjeta ya está en la pantalla y no se ha guardado nada.'.($needs_reason ? ' La tarjeta pide el motivo del rechazo: dile que lo escriba allí.' : '').' Ahora escribe un mensaje corto que cuente qué va a pasar con estos datos (referencia, de dónde a dónde y la curva como queda) y pídele que confirme con los botones. No nombres ids.',
+                'referencia' => $card['reference'],
+                'de' => $card['from'],
+                'a' => $card['to'],
+                'resumen' => $card['summary'],
+                'tallas' => collect($card['sizes'])->map(fn ($size) => 'Talla '.$size['name'].': '.($size['accepted'] ?? $size['sent']).($size['accepted'] !== null && $size['accepted'] < $size['sent'] ? ' de '.$size['sent'] : ''))->all(),
             ];
         });
     }

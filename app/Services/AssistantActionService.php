@@ -73,7 +73,7 @@ class AssistantActionService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function propose(User $user, string $run_id, string $conversation_id, string $action, array $data): array
+    public function propose(User $user, string $run_id, string $conversation_id, string $action, array $data, bool $show_curve = false): array
     {
         $config = $this->enabled()[$action] ?? null;
 
@@ -104,7 +104,7 @@ class AssistantActionService
         $detail = MovementDetail::with(['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => ['model'], 'movement_detail_quantities' => ['size']])->find($data['movement_detail_id']);
 
         $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $data);
-        $card = $this->card($action, $config, $detail, $data, $ticket);
+        $card = $this->card($action, $config, $detail, $data, $ticket, $show_curve);
 
         Cache::put('ai_run_action:'.$run_id, $card, now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
 
@@ -119,11 +119,18 @@ class AssistantActionService
      * @param  array{code: string, expires_at: string}  $ticket
      * @return array<string, mixed>
      */
-    private function card(string $action, array $config, MovementDetail $detail, array $data, array $ticket): array
+    private function card(string $action, array $config, MovementDetail $detail, array $data, array $ticket, bool $show_curve): array
     {
         $order_detail = $detail->movement?->production_order_detail;
         $proposed = collect($data['quantities'] ?? [])->mapWithKeys(fn ($row) => [(int) ($row['size_id'] ?? 0) => (int) ($row['quantity'] ?? 0)]);
         $approves = $config['kind'] === 'approve';
+
+        $sizes = $detail->movement_detail_quantities->map(fn ($row) => [
+            'size_id' => $row->size_id,
+            'name' => $row->size?->name,
+            'sent' => (int) $row->quantity,
+            'accepted' => $approves ? min((int) $row->quantity, (int) ($proposed[$row->size_id] ?? $row->quantity)) : null,
+        ])->values()->all();
 
         return [
             'ticket' => $ticket['code'],
@@ -136,17 +143,41 @@ class AssistantActionService
             'reference' => collect([$order_detail?->model?->code, $order_detail?->production_order?->cut])->filter()->implode('-'),
             'from' => $detail->model?->model?->name,
             'to' => $detail->movement?->model?->name,
-            'sizes' => $detail->movement_detail_quantities->map(fn ($row) => [
-                'size_id' => $row->size_id,
-                'name' => $row->size?->name,
-                'sent' => (int) $row->quantity,
-                'accepted' => $approves ? min((int) $row->quantity, (int) ($proposed[$row->size_id] ?? $row->quantity)) : null,
-            ])->values()->all(),
+            'show_curve' => $show_curve,
+            'sizes' => $sizes,
+            'summary' => $this->summary($config['kind'], $sizes),
             'observation' => $data['observation'] ?? null,
             'observation_required' => ! $approves,
-            'editable' => $config['editable'],
+            'editable' => $show_curve ? $config['editable'] : array_values(array_diff($config['editable'], ['quantities'])),
             'done' => $config['done'],
         ];
+    }
+
+    /**
+     * El resumen que Kanri arma con las cantidades del ticket (nunca con el texto de Blessi): el total aceptado de lo enviado, cada
+     * talla que cambia y, si no cambia ninguna, que todas van completas.
+     *
+     * @param  array<int, array{name: ?string, sent: int, accepted: ?int}>  $sizes
+     * @return array<int, string>
+     */
+    private function summary(string $kind, array $sizes): array
+    {
+        $sent = array_sum(array_column($sizes, 'sent'));
+
+        if ($kind !== 'approve') {
+            return ["Rechazas el traslado completo ($sent unidades)"];
+        }
+
+        $changes = array_values(array_filter($sizes, fn ($size) => $size['accepted'] < $size['sent']));
+
+        if ($changes === []) {
+            return ["Todas las tallas completas ($sent)"];
+        }
+
+        return array_merge(
+            ['Aceptas '.array_sum(array_column($sizes, 'accepted'))." de $sent"],
+            array_map(fn ($size) => 'Talla '.$size['name'].": {$size['accepted']} de {$size['sent']}", $changes)
+        );
     }
 
     /**
@@ -237,7 +268,7 @@ class AssistantActionService
         }
 
         $detail = MovementDetail::with(['movement_detail_quantities'])->find($ticket['data']['movement_detail_id']);
-        $data = $this->executable($config, $ticket['data'], $input, $detail);
+        $data = $this->executable($config, $ticket['data'], $input, $detail, $card['editable'] ?? $config['editable']);
 
         if (! $tickets->claim($code, $user)) {
             return $this->resolve($message, self::EXPIRED, 'La tarjeta ya se usó o venció.');
@@ -324,13 +355,14 @@ class AssistantActionService
      * @param  array<string, mixed>  $config
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $input
+     * @param  array<int, string>  $editable  Lo que la tarjeta dejó editar (sin las cantidades si no se mostró la curva).
      * @return array<string, mixed>
      */
-    private function executable(array $config, array $data, array $input, ?MovementDetail $detail): array
+    private function executable(array $config, array $data, array $input, ?MovementDetail $detail, array $editable): array
     {
         $errors = [];
 
-        if (in_array('observation', $config['editable'], true) && array_key_exists('observation', $input)) {
+        if (in_array('observation', $editable, true) && array_key_exists('observation', $input)) {
             $observation = trim((string) $input['observation']);
 
             if ($observation === '') {
@@ -348,7 +380,7 @@ class AssistantActionService
             $errors['observation'] = 'Escribe el motivo del rechazo.';
         }
 
-        if ($config['kind'] === 'approve' && in_array('quantities', $config['editable'], true) && is_array($input['quantities'] ?? null)) {
+        if ($config['kind'] === 'approve' && in_array('quantities', $editable, true) && is_array($input['quantities'] ?? null)) {
             $sent = $detail?->movement_detail_quantities->mapWithKeys(fn ($row) => [(int) $row->size_id => (int) $row->quantity]) ?? collect();
             $quantities = [];
 

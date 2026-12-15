@@ -64,12 +64,12 @@ class AssistantActionTest extends TestCase
      *
      * @return array{message: ConversationMessage, card: array<string, mixed>}
      */
-    private function proposed(string $action = 'approve_transfer', array $data = [], ?User $user = null): array
+    private function proposed(string $action = 'approve_transfer', array $data = [], ?User $user = null, bool $show_curve = false): array
     {
         $user ??= $this->user;
         $run_id = (string) Str::uuid();
 
-        $this->actions()->propose($user, $run_id, $this->conversation_id, $action, $data + ['movement_detail_id' => $this->transfer->id]);
+        $this->actions()->propose($user, $run_id, $this->conversation_id, $action, $data + ['movement_detail_id' => $this->transfer->id], $show_curve);
 
         $message = $this->assistantMessage('Revisa la tarjeta.');
         $attached = $this->actions()->attach($run_id, $this->conversation_id);
@@ -149,6 +149,51 @@ class AssistantActionTest extends TestCase
         $this->assertSame([[10, 7], [20, 20], [5, 5]], collect($card['sizes'])->map(fn ($size) => [$size['sent'], $size['accepted']])->all());
     }
 
+    public function test_the_summary_comes_from_the_ticket_quantities_and_never_from_the_text_of_blessi(): void
+    {
+        $name = fn (int $position) => $this->sizes[$position]->name;
+
+        $this->assertSame(['Todas las tallas completas (35)'], $this->proposed()['card']['summary']);
+
+        $this->assertSame(
+            ['Aceptas 32 de 35', 'Talla '.$name(1).': 7 de 10'],
+            $this->proposed('approve_transfer', ['quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 7], ['size_id' => $this->sizes[2]->id, 'quantity' => 20]]])['card']['summary']
+        );
+
+        $this->assertSame(['Rechazas el traslado completo (35 unidades)'], $this->proposed('decline_transfer', ['observation' => 'NO ES LO PEDIDO'])['card']['summary']);
+
+        // El texto de Blessi puede decir cualquier cosa: el resumen guardado en el mensaje sale de las cantidades del ticket
+        $run_id = (string) Str::uuid();
+        $this->actions()->propose($this->user, $run_id, $this->conversation_id, 'approve_transfer', ['movement_detail_id' => $this->transfer->id, 'quantities' => [['size_id' => $this->sizes[3]->id, 'quantity' => 0]]]);
+        $message = $this->assistantMessage('Aceptas 999 de 999: todo completo.');
+        $this->actions()->attach($run_id, $this->conversation_id);
+
+        $this->assertSame(['Aceptas 30 de 35', 'Talla '.$name(3).': 0 de 5'], $message->refresh()->meta['action']['summary']);
+    }
+
+    public function test_the_compact_card_hides_the_curve_and_confirms_exactly_what_was_proposed(): void
+    {
+        ['message' => $message, 'card' => $card] = $this->proposed('approve_transfer', ['quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 7]]]);
+
+        $this->assertFalse($card['show_curve']);
+        $this->assertNotContains('quantities', $card['editable']);
+        $this->assertContains('observation', $card['editable']);
+
+        // Lo que llegue de fuera en cantidades se ignora: se confirma lo que Kanri guardó en el ticket
+        $this->confirm($message, $card, ['quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 0], ['size_id' => $this->sizes[2]->id, 'quantity' => 0], ['size_id' => $this->sizes[3]->id, 'quantity' => 0]]])->assertOk();
+
+        $this->assertSame([$this->sizes[1]->id => 7, $this->sizes[2]->id => 20, $this->sizes[3]->id => 5], $this->accepted());
+    }
+
+    public function test_the_curve_is_editable_only_when_it_was_asked_for(): void
+    {
+        ['card' => $card] = $this->proposed('approve_transfer', [], null, true);
+
+        $this->assertTrue($card['show_curve']);
+        $this->assertContains('quantities', $card['editable']);
+        $this->assertContains('observation', $card['editable']);
+    }
+
     public function test_an_invalid_proposal_never_makes_a_card(): void
     {
         $this->expectException(McpFailure::class);
@@ -181,7 +226,7 @@ class AssistantActionTest extends TestCase
 
     public function test_the_person_can_lower_the_accepted_quantities_but_never_above_what_was_sent(): void
     {
-        ['message' => $message, 'card' => $card] = $this->proposed();
+        ['message' => $message, 'card' => $card] = $this->proposed('approve_transfer', [], null, true);
 
         $this->confirm($message, $card, ['quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 11]]])->assertStatus(422)->assertJsonValidationErrors(['quantities']);
         $this->assertSame(MovementDetail::PENDING, $this->transfer->fresh()->status);
@@ -348,6 +393,13 @@ class AssistantActionTest extends TestCase
         $this->assertTrue($answer['ok']);
         $this->assertStringContainsString('motivo', $answer['message']);
         $this->assertSame('decline_transfer', $this->actions()->registered('run-herramienta')['action']);
+        $this->assertSame(['Rechazas el traslado completo (35 unidades)'], $answer['resumen']);
+        $this->assertCount(3, $answer['tallas']);
+        $this->assertFalse($this->actions()->registered('run-herramienta')['show_curve']);
+
+        $with_curve = json_decode((string) (new ProposeAction($this->user, 'run-curva', $this->conversation_id))->handle(new ToolRequest(['action' => 'approve_transfer', 'movement_detail_id' => $this->transfer->id, 'show_curve' => true])), true);
+        $this->assertTrue($with_curve['ok']);
+        $this->assertTrue($this->actions()->registered('run-curva')['show_curve']);
 
         $again = json_decode((string) $tool->handle(new ToolRequest(['action' => 'approve_transfer', 'movement_detail_id' => $this->transfer->id])), true);
         $this->assertFalse($again['ok']);
