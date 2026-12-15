@@ -97,14 +97,14 @@ class AssistantActionTest extends TestCase
 
     private function confirm(ConversationMessage $message, array $card, array $body = [], ?User $as = null)
     {
-        $route = Route::getRoutes()->getByAction('App\\Http\\Controllers\\AssistantChatActionController@confirm');
+        $route = Route::getRoutes()->getByAction('App\\Http\\Controllers\\AssistantChatController@confirm');
 
         return $this->actingAs($as ?? $this->user, 'sanctum')->postJson('/'.str_replace('{message_id}', $message->id, $route->uri()), ['ticket' => $card['ticket']] + $body);
     }
 
     private function cancel(ConversationMessage $message, array $card)
     {
-        $route = Route::getRoutes()->getByAction('App\\Http\\Controllers\\AssistantChatActionController@cancel');
+        $route = Route::getRoutes()->getByAction('App\\Http\\Controllers\\AssistantChatController@cancel');
 
         return $this->postJson('/'.str_replace('{message_id}', $message->id, $route->uri()), ['ticket' => $card['ticket']]);
     }
