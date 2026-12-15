@@ -2427,25 +2427,24 @@ class ProductivityDetailService
      */
     protected function addProducedTotal(ProductivityDetail $detail, Process $process, int $units): void
     {
-        $old = (array) $detail->refresh()->settings;
+        $this->clickLock($detail, function () use ($detail, $process, $units) {
+            $old = (array) $detail->refresh()->settings;
+            $before = $this->producedMapOf($detail);
 
-        foreach ($this->counters($detail->production_order, $process, $detail->model)['details'] as $received) {
-            if ($units < 1) {
-                break;
+            foreach ($this->counters($detail->production_order, $process, $detail->model)['details'] as $received) {
+                if ($units < 1) {
+                    break;
+                }
+
+                $take = min($units, max(0, $received['received'] - $received['produced']));
+                if ($take > 0) {
+                    $this->addProducedRows($detail, $received['movement_detail_id'], $take);
+                    $units -= $take;
+                }
             }
 
-            $take = min($units, max(0, $received['received'] - $received['produced']));
-            if ($take > 0) {
-                $this->producedRow($detail, $received['movement_detail_id'], $this->producedIn($old, $received['movement_detail_id']));
-                ProductivityDetail::whereKey($detail->id)->update([
-                    'settings->produced' => $this->incrementedProduced($received['movement_detail_id'], $take),
-                ]);
-                $this->addProducedRows($detail, $received['movement_detail_id'], $take);
-                $units -= $take;
-            }
-        }
-
-        $this->recordSettingsAudit($detail, $old);
+            $this->recordSettingsAudit($detail, $old, $before, $this->producedMapOf($detail));
+        });
     }
 
     /**
@@ -2945,31 +2944,46 @@ class ProductivityDetailService
      */
     protected function addProduced(ProductivityDetail $detail, int $movement_detail_id, int $units): void
     {
-        $old = (array) $detail->refresh()->settings;
-        $units_at = "COALESCE(JSON_EXTRACT(settings, '$.units_at'), JSON_ARRAY())";
+        $this->clickLock($detail, function () use ($detail, $movement_detail_id, $units) {
+            $old = (array) $detail->refresh()->settings;
+            $before = $this->producedMapOf($detail);
+            $units_at = "COALESCE(JSON_EXTRACT(settings, '$.units_at'), JSON_ARRAY())";
 
-        // La fila del producido se asegura antes de tocar el JSON: quien ve el JSON actualizado ya la encuentra creada
-        $this->producedRow($detail, $movement_detail_id, $this->producedIn($old, $movement_detail_id));
+            // Hora de cada +1 (el −1 quita la última), para el estado de la hora en curso; lo producido va en sus filas
+            ProductivityDetail::whereKey($detail->id)->update([
+                'settings->units_at' => new Expression($units > 0
+                    ? "JSON_ARRAY_APPEND({$units_at}, '$', '".now()->format('Y-m-d H:i:s')."')"
+                    : "IF(JSON_LENGTH({$units_at}) > 0, JSON_REMOVE({$units_at}, CONCAT('$[', JSON_LENGTH({$units_at}) - 1, ']')), JSON_ARRAY())"),
+            ]);
 
-        ProductivityDetail::whereKey($detail->id)->update([
-            'settings->produced' => $this->incrementedProduced($movement_detail_id, $units),
-            // Hora de cada +1 (el −1 quita la última), para el estado de la hora en curso
-            'settings->units_at' => new Expression($units > 0
-                ? "JSON_ARRAY_APPEND({$units_at}, '$', '".now()->format('Y-m-d H:i:s')."')"
-                : "IF(JSON_LENGTH({$units_at}) > 0, JSON_REMOVE({$units_at}, CONCAT('$[', JSON_LENGTH({$units_at}) - 1, ']')), JSON_ARRAY())"),
-        ]);
+            $this->addProducedRows($detail, $movement_detail_id, $units);
 
-        $this->addProducedRows($detail, $movement_detail_id, $units);
-
-        $this->recordSettingsAudit($detail, $old);
+            $this->recordSettingsAudit($detail, $old, $before, $this->producedMapOf($detail));
+        });
     }
 
     /**
-     * Lo que el JSON (`settings.produced`) lleva hecho en ese traslado: es la semilla de la fila cuando todavía no existe.
+     * Un clic a la vez por trabajo: el mapa de lo producido antes, la escritura, el mapa de después y la auditoría van dentro del
+     * mismo candado, así las auditorías de dos toques seguidos quedan encadenadas (4→5, 5→6) sin saltos ni repetidos.
      */
-    protected function producedIn(array $settings, int $movement_detail_id): int
+    protected function clickLock(ProductivityDetail $detail, callable $callback): mixed
     {
-        return (int) (((array) ($settings['produced'] ?? []))[$movement_detail_id] ?? 0);
+        return Cache::lock("produced-click-{$detail->id}", 15)->block(10, $callback);
+    }
+
+    /**
+     * Lo producido por el trabajo ahora mismo, `{movement_detail_id: unidades}`, siempre desde la base (nunca de una relación cargada).
+     *
+     * @return array<int, int>
+     */
+    public function producedMapOf(ProductivityDetail $detail): array
+    {
+        return MovementDetailQuantity::produced()
+            ->whereIn('id', ProductivityDetailModel::select('model_id')->where('productivity_detail_id', $detail->id)->where('model_type', MovementDetailQuantity::class))
+            ->orderBy('movement_detail_id')
+            ->pluck('quantity', 'movement_detail_id')
+            ->map(fn ($units) => (int) $units)
+            ->all();
     }
 
     /**
@@ -3020,14 +3034,6 @@ class ProductivityDetailService
         ]);
     }
 
-    protected function incrementedProduced(int $movement_detail_id, int $units): Expression
-    {
-        return new Expression(
-            "JSON_SET(COALESCE(JSON_EXTRACT(settings, '$.produced'), JSON_OBJECT()), '$.\"{$movement_detail_id}\"', "
-            ."CAST(GREATEST(0, COALESCE(JSON_EXTRACT(settings, '$.produced.\"{$movement_detail_id}\"'), 0) + {$units}) AS SIGNED))"
-        );
-    }
-
     /**
      * Agrega un reproceso a settings.reprocesses sin reescribir el resto de la configuración del registro.
      */
@@ -3065,14 +3071,20 @@ class ProductivityDetailService
      * Las escrituras atómicas no pasan por el modelo y no dejan auditoría: se registra aquí, con el mismo formato de siempre
      * (settings antes y después), para que la línea de tiempo siga viendo cada +1, −1 y reproceso.
      */
-    protected function recordSettingsAudit(ProductivityDetail $detail, array $old): void
+    protected function recordSettingsAudit(ProductivityDetail $detail, array $old, ?array $produced_before = null, ?array $produced_after = null): void
     {
         $new = (array) $detail->refresh()->settings;
 
         $detail->setRawAttributes(array_merge($detail->getAttributes(), ['settings' => json_encode($old)]), true);
         $detail->settings = $new;
+        // Lo producido solo viaja a los valores de la auditoría (transformAudit): nunca entra a los atributos del modelo
+        $detail->audit_produced = $produced_before === null ? null : ['old' => $produced_before, 'new' => $produced_after ?? []];
 
-        app(Auditor::class)->execute($detail->setAuditEvent('updated'));
+        try {
+            app(Auditor::class)->execute($detail->setAuditEvent('updated'));
+        } finally {
+            $detail->audit_produced = null;
+        }
 
         $detail->syncOriginal();
     }

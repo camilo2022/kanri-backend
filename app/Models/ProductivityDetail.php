@@ -46,6 +46,15 @@ class ProductivityDetail extends Model implements Auditable
         'settings' => 'object',
     ];
 
+    /**
+     * Lo producido antes y después del clic que se está auditando, `['old' => mapa, 'new' => mapa]` con
+     * `{movement_detail_id: unidades}`. Solo lo lee `transformAudit` para el registro de auditoría: no es un atributo del modelo ni
+     * se guarda nunca en la columna `settings`.
+     *
+     * @var array{old: array<int, int>, new: array<int, int>}|null
+     */
+    public ?array $audit_produced = null;
+
     protected static function booted(): void
     {
         // Lo producido no tiene llave foránea hacia el trabajo (solo el vínculo en productivity_detail_models, que se borra en cascada)
@@ -56,14 +65,22 @@ class ProductivityDetail extends Model implements Auditable
         });
     }
 
-    /** La hora de cada unidad ya está en el registro: copiarla en cada +1 hace crecer la auditoría sin aportar nada. */
+    /**
+     * La hora de cada unidad ya está en el registro: copiarla en cada +1 hace crecer la auditoría sin aportar nada. En cambio, lo
+     * producido (que vive en filas sin talla, no en `settings`) se agrega solo a los valores de la auditoría como `settings.produced`,
+     * con la forma que tenía el JSON, para que la línea de tiempo siga mostrando las unidades antes y después de cada clic.
+     */
     public function transformAudit(array $data): array
     {
-        foreach (['old_values', 'new_values'] as $side) {
+        foreach (['old_values' => 'old', 'new_values' => 'new'] as $side => $when) {
             if (isset($data[$side]['settings'])) {
                 $settings = json_decode(is_string($data[$side]['settings']) ? $data[$side]['settings'] : json_encode($data[$side]['settings']), true);
                 unset($settings['units_at']);
                 $data[$side]['settings'] = $settings;
+            }
+
+            if ($this->audit_produced !== null && ($this->audit_produced[$when] ?? [])) {
+                $data[$side]['settings'] = [...($data[$side]['settings'] ?? []), 'produced' => $this->audit_produced[$when]];
             }
         }
 

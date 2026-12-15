@@ -46,9 +46,19 @@ class CheckProductivityEquivalence extends Command
         $rows = $this->rowsByDetail();
         $pairs = 0;
         $differences = [];
+        $without_json = 0;
+        $with_json = 0;
 
-        ProductivityDetail::orderBy('id')->chunkById(500, function ($details) use ($rows, &$pairs, &$differences) {
+        ProductivityDetail::orderBy('id')->chunkById(500, function ($details) use ($rows, &$pairs, &$differences, &$without_json, &$with_json) {
             foreach ($details as $detail) {
+                // Desde la etapa 5 el JSON ya no trae produced: esos trabajos no tienen contra qué compararse
+                if (! isset($detail->settings->produced)) {
+                    $without_json += isset($rows[$detail->id]) ? 1 : 0;
+
+                    continue;
+                }
+
+                $with_json++;
                 $json = collect((array) ($detail->settings->produced ?? []))->mapWithKeys(fn ($units, $id) => [(int) $id => (int) $units]);
                 $stored = collect($rows[$detail->id] ?? []);
 
@@ -62,7 +72,8 @@ class CheckProductivityEquivalence extends Command
             }
         });
 
-        $this->line("Pares comparados: {$pairs} | con diferencia: ".count($differences));
+        $this->line("Trabajos con settings.produced: {$with_json} | pares comparados: {$pairs} | con diferencia: ".count($differences));
+        $this->line("Trabajos con filas de producido y sin settings.produced (ya en la etapa 5): {$without_json}");
         $this->listDifferences(['Trabajo', 'Traslado', 'JSON', 'Fila'], $differences, $limit);
 
         return count($differences);
@@ -82,6 +93,10 @@ class CheckProductivityEquivalence extends Command
 
         ProductivityDetail::orderBy('id')->chunkById(500, function ($details) use ($rows, &$json, &$stored) {
             foreach ($details as $detail) {
+                if (! isset($detail->settings->produced)) {
+                    continue;
+                }
+
                 $step = "{$detail->production_order_id}|".class_basename($detail->model_type)."|{$detail->model_id}";
 
                 foreach ((array) ($detail->settings->produced ?? []) as $movement_detail_id => $units) {

@@ -41,9 +41,10 @@ class ProducedWritesTest extends TestCase
             ->get();
     }
 
-    private function producedJson(ProductivityDetail $work): array
+    private function assertNoProducedInSettings(ProductivityDetail $work): void
     {
-        return (array) ($work->fresh()->settings->produced ?? []);
+        $this->assertObjectNotHasProperty('produced', $work->fresh()->settings);
+        $this->assertObjectNotHasProperty('produced', $work->settings);
     }
 
     private function addRows(ProductivityDetail $work, int $movement_detail_id, int $units): void
@@ -52,13 +53,14 @@ class ProducedWritesTest extends TestCase
         $method->invoke($this->service, $work, $movement_detail_id, $units);
     }
 
-    public function test_plus_writes_the_json_and_one_row_with_its_link(): void
+    public function test_plus_writes_one_row_with_its_link_and_nothing_in_settings(): void
     {
         $work = $this->makeWork();
 
         $this->service->plus($work, $this->process);
 
-        $this->assertSame([$this->received->id => 1], $this->producedJson($work));
+        $this->assertNoProducedInSettings($work);
+        $this->assertCount(1, $work->fresh()->settings->units_at);
         $rows = $this->rows($work);
         $this->assertCount(1, $rows);
         $this->assertSame($this->received->id, $rows[0]->movement_detail_id);
@@ -75,7 +77,7 @@ class ProducedWritesTest extends TestCase
             $this->service->plus($work, $this->process);
         }
 
-        $this->assertSame([$this->received->id => 5], $this->producedJson($work));
+        $this->assertNoProducedInSettings($work);
         $this->assertCount(1, $this->rows($work));
         $this->assertSame(5, (int) $this->rows($work)[0]->quantity);
     }
@@ -95,7 +97,7 @@ class ProducedWritesTest extends TestCase
 
         $this->service->minus($work, $this->process);
 
-        $this->assertSame([$this->received->id => 0], $this->producedJson($work));
+        $this->assertNoProducedInSettings($work);
         $this->assertCount(1, $this->rows($work), 'La fila en 0 se conserva');
         $this->assertSame(0, (int) $this->rows($work)[0]->quantity);
 
@@ -156,19 +158,14 @@ class ProducedWritesTest extends TestCase
         }
     }
 
-    public function test_a_work_with_json_produced_before_the_rows_seeds_the_row_from_the_json(): void
+    public function test_a_click_never_reads_or_writes_a_leftover_settings_produced(): void
     {
         $work = $this->makeWork(['produced' => [(string) $this->received->id => 7]]);
 
         $this->service->plus($work, $this->process);
 
-        $this->assertSame([$this->received->id => 8], $this->producedJson($work));
-        $this->assertSame(8, (int) $this->rows($work)[0]->quantity);
-
-        $this->service->minus($work, $this->process);
-
-        $this->assertSame(7, (int) $this->rows($work)[0]->quantity);
-        $this->assertSame([$this->received->id => 7], $this->producedJson($work));
+        $this->assertSame(1, (int) $this->rows($work)[0]->quantity, 'El JSON no se lee: la fila empieza en 0');
+        $this->assertEquals([(string) $this->received->id => 7], (array) $work->fresh()->settings->produced, 'Solo el comando strip-produced lo quita');
     }
 
     public function test_two_works_on_the_same_received_detail_have_their_own_rows(): void
@@ -215,24 +212,23 @@ class ProducedWritesTest extends TestCase
         $this->assertSame($this->received->id, $this->rows($two)[0]->movement_detail_id);
     }
 
-    public function test_the_total_at_finish_writes_rows_equal_to_the_json(): void
+    public function test_the_total_at_finish_writes_the_rows(): void
     {
         $work = $this->makeWork();
         $method = new ReflectionMethod($this->service, 'addProducedTotal');
 
         $method->invoke($this->service, $work, $this->process, 60);
 
-        $this->assertSame([$this->received->id => 60], $this->producedJson($work));
+        $this->assertNoProducedInSettings($work);
         $this->assertSame(60, (int) $this->rows($work)[0]->quantity);
 
         $method->invoke($this->service, $work, $this->process, 30);
 
-        $this->assertSame([$this->received->id => 90], $this->producedJson($work));
         $this->assertSame(90, (int) $this->rows($work)[0]->quantity);
         $this->assertCount(1, $this->rows($work));
     }
 
-    public function test_the_rows_equal_the_json_after_a_mixed_sequence(): void
+    public function test_the_rows_add_up_after_a_mixed_sequence(): void
     {
         $work = $this->makeWork();
         $other = $this->makeWork();
@@ -244,12 +240,10 @@ class ProducedWritesTest extends TestCase
         $this->service->plus($other, $this->process);
         $this->service->plus($work, $this->process);
 
-        foreach ([$work, $other] as $item) {
-            foreach ($this->producedJson($item) as $id => $units) {
-                $this->assertSame($units, (int) $this->rows($item)->firstWhere('movement_detail_id', $id)->quantity);
-            }
-        }
         $this->assertSame(4, (int) $this->rows($work)[0]->quantity);
+        $this->assertSame(1, (int) $this->rows($other)[0]->quantity);
+        $this->assertNoProducedInSettings($work);
+        $this->assertNoProducedInSettings($other);
     }
 
     public function test_the_click_keeps_one_audit_of_the_work_and_none_of_the_produced_row(): void

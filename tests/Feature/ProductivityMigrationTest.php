@@ -220,6 +220,70 @@ class ProductivityMigrationTest extends TestCase
         $this->assertStringContainsString('con diferencia: 1', Artisan::output());
     }
 
+    public function test_stripping_removes_settings_produced_only_where_the_rows_are_equal_and_touches_nothing_else(): void
+    {
+        $this->makeLot();
+        $equal = $this->makeWork(['produced' => [(string) $this->received->id => 30], 'units_at' => ['2037-06-16 08:05:00']]);
+        $differs = $this->makeWork(['produced' => [(string) $this->received->id => 50]]);
+        Artisan::call('productivity:migrate-produced', ['--force' => true]);
+        MovementDetailQuantity::produced()->whereKey($this->rows($differs)[0]->id)->update(['quantity' => 49]);
+        $updated_at = $equal->fresh()->updated_at;
+
+        $this->assertSame(1, Artisan::call('productivity:strip-produced'));
+
+        Artisan::call('productivity:strip-produced', ['--dry-run' => true]);
+        $this->assertObjectHasProperty('produced', $equal->fresh()->settings, 'El dry-run no escribe');
+        $this->assertStringContainsString('No se tocan: el JSON y las filas difieren', Artisan::output());
+
+        Artisan::call('productivity:strip-produced', ['--force' => true]);
+
+        $this->assertObjectNotHasProperty('produced', $equal->fresh()->settings);
+        $this->assertSame('2037-06-16 08:01:00', $equal->fresh()->settings->scanned_at);
+        $this->assertSame(['2037-06-16 08:05:00'], $equal->fresh()->settings->units_at);
+        $this->assertEquals($updated_at, $equal->fresh()->updated_at);
+        $this->assertSame(30, (int) $this->rows($equal)[0]->quantity, 'Las filas no se tocan');
+        $this->assertObjectHasProperty('produced', $differs->fresh()->settings, 'Si el JSON y las filas difieren no se quita');
+    }
+
+    public function test_after_stripping_the_equivalence_check_has_nothing_left_to_compare_in_the_json(): void
+    {
+        $this->makeLot();
+        $work = $this->makeWork(['produced' => [(string) $this->received->id => 30], 'standard' => ['measurement' => 'units', 'capacities' => [['people' => 1, 'time' => 30, 'time_unit' => 'seg']], 'factor' => ['mode' => 'none', 'value' => 1]]]);
+        $work->end = '2037-06-16 09:00:00';
+        $work->save();
+        Artisan::call('productivity:migrate-produced', ['--force' => true]);
+        Artisan::call('productivity:strip-produced', ['--force' => true]);
+
+        $this->assertSame(0, Artisan::call('productivity:strip-produced', ['--dry-run' => true]));
+        $status = Artisan::call('productivity:check-equivalence');
+        $output = Artisan::output();
+        $this->assertSame(0, $status, $output);
+        $this->assertStringContainsString('Trabajos con filas de producido y sin settings.produced (ya en la etapa 5): 1', $output);
+    }
+
+    public function test_migrating_the_produced_refuses_to_run_after_stage_5_unless_told_otherwise(): void
+    {
+        $this->makeLot();
+        // Un trabajo que ya dio clics sin JSON (etapa 5) y otro que todavía tiene su JSON
+        $new = $this->makeWork();
+        $this->makeProduced($new, $this->received, 12);
+        $old = $this->makeWork(['produced' => [(string) $this->received->id => 30]]);
+
+        $this->assertSame(1, Artisan::call('productivity:migrate-produced', ['--force' => true]));
+        $this->assertStringContainsString('la etapa 5 ya pasó', Artisan::output());
+        $this->assertCount(0, $this->rows($old), 'No escribió nada');
+        $this->assertSame(12, (int) $this->rows($new)[0]->quantity);
+
+        // El dry-run solo avisa
+        $this->assertSame(0, Artisan::call('productivity:migrate-produced', ['--dry-run' => true]));
+        $this->assertStringContainsString('la etapa 5 ya pasó', Artisan::output());
+        $this->assertCount(0, $this->rows($old));
+
+        $this->assertSame(0, Artisan::call('productivity:migrate-produced', ['--force' => true, '--ignore-stage5-guard' => true]));
+        $this->assertSame(30, (int) $this->rows($old)[0]->quantity);
+        $this->assertSame(12, (int) $this->rows($new)[0]->quantity);
+    }
+
     public function test_the_equivalence_check_lists_orphan_rows(): void
     {
         $this->makeLot();

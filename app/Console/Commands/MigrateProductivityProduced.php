@@ -12,7 +12,8 @@ class MigrateProductivityProduced extends Command
 {
     protected $signature = 'productivity:migrate-produced
         {--dry-run : Solo cuenta lo que se crearía o se corregiría, sin escribir nada}
-        {--force : Escribe de verdad (sin --dry-run no hace nada)}';
+        {--force : Escribe de verdad (sin --dry-run no hace nada)}
+        {--ignore-stage5-guard : Escribe aunque haya trabajos con filas de producido y sin settings.produced (la etapa 5 ya pasó: pisaría clics nuevos con el JSON viejo)}';
 
     protected $description = 'Pasa lo producido de productivity_details.settings.produced a filas sin talla de movement_detail_quantities, vinculadas al trabajo. Sincroniza: la fila queda igual al JSON, así que se puede repetir sin duplicar';
 
@@ -27,6 +28,22 @@ class MigrateProductivityProduced extends Command
         }
 
         $this->line('Base: '.config('database.connections.'.config('database.default').'.database').($dry_run ? ' (simulación, no se escribe nada)' : ''));
+
+        // Si hay trabajos con filas y sin JSON, la etapa 5 ya corrió: el +1 ya no escribe settings.produced y este comando, que sincroniza
+        // las filas con el JSON, pisaría los clics nuevos con lo que quedó en los trabajos que aún lo tienen
+        $after_stage5 = ProductivityDetail::whereNull('settings->produced')->whereHas('produced_quantities')->count();
+
+        if ($after_stage5) {
+            $message = "Hay {$after_stage5} trabajos con filas de producido y sin settings.produced: la etapa 5 ya pasó en esta base.";
+
+            if (! $dry_run && ! $this->option('ignore-stage5-guard')) {
+                $this->error($message.' No se escribe nada. Si de verdad hace falta, vuelve a correrlo con --ignore-stage5-guard.');
+
+                return self::FAILURE;
+            }
+
+            $this->warn($message);
+        }
 
         $totals = ['details' => 0, 'pairs' => 0, 'create' => 0, 'update' => 0, 'equal' => 0, 'skipped' => 0];
         $anomalies = [];
