@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Ai\Agents\KanriAssistant;
 use App\Events\AssistantReplyReady;
 use App\Exceptions\AssistantAttachmentException;
+use App\Exceptions\AssistantTurnCancelledException;
 use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
 use App\Services\AssistantActionService;
@@ -13,9 +14,9 @@ use App\Services\AssistantChatService;
 use App\Services\AssistantClarificationService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
-use App\Support\AuditOrigin;
 use App\Services\AssistantTransferService;
 use App\Services\AssistantTurnClock;
+use App\Support\AuditOrigin;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -52,6 +53,7 @@ class RunAssistantTurn implements ShouldQueue
     public function handle(): void
     {
         app(AssistantTurnClock::class)->start();
+        app(AssistantTurnClock::class)->forRun($this->run_id);
 
         $service = new AssistantChatService;
         $user = User::find($this->user_id);
@@ -63,6 +65,13 @@ class RunAssistantTurn implements ShouldQueue
         }
 
         $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
+
+        if (app(AssistantTurnClock::class)->cancelled()) {
+            $this->abandon($service);
+            $this->finish($user, $service);
+
+            return;
+        }
 
         $service->putRun($this->run_id, array_merge($run, ['status' => 'running']));
 
@@ -91,6 +100,10 @@ class RunAssistantTurn implements ShouldQueue
                 ->continue($this->conversation_id, $user)
                 ->prompt($this->prompt(), attachments: $files);
 
+            if (app(AssistantTurnClock::class)->cancelled()) {
+                throw new AssistantTurnCancelledException('La persona detuvo la respuesta.');
+            }
+
             $service->cleanUserMessage($this->conversation_id, $this->message);
 
             $service->logResponse($user, $response, ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1), 'pasos' => $response->steps->count()] + ($with_files
@@ -110,6 +123,7 @@ class RunAssistantTurn implements ShouldQueue
             $links = app(AssistantLinkService::class)->attach($this->run_id, $this->conversation_id);
             $clarification = app(AssistantClarificationService::class)->attach($this->run_id, $this->conversation_id);
             $action = app(AssistantActionService::class)->attach($this->run_id, $this->conversation_id);
+            $transfers = app(AssistantTransferService::class)->attach($this->run_id, $this->conversation_id);
 
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
@@ -122,9 +136,10 @@ class RunAssistantTurn implements ShouldQueue
                     + ($links ? ['links' => $links['links']] : []),
                 'usage' => $service->usage($user),
             ]));
+        } catch (AssistantTurnCancelledException) {
+            $this->abandon($service);
         } catch (Throwable $e) {
             $this->markFailed($e, $service, $user);
-            $transfers = app(AssistantTransferService::class)->attach($this->run_id, $this->conversation_id);
         } finally {
             app()->forgetInstance(AuditOrigin::CHAT);
         }
@@ -156,6 +171,25 @@ class RunAssistantTurn implements ShouldQueue
         }
     }
 
+    /**
+     * La persona detuvo la respuesta: no se guarda nada de este turno (ni la pregunta ni lo que Claude alcanzó a contestar), no
+     * cuenta en su límite y los adjuntos se borran.
+     */
+    private function abandon(AssistantChatService $service): void
+    {
+        app(AssistantAttachmentService::class)->delete($this->attachments);
+        app(AssistantTableService::class)->discard($this->run_id);
+        app(AssistantLinkService::class)->discard($this->run_id);
+        app(AssistantClarificationService::class)->discard($this->run_id);
+        app(AssistantActionService::class)->discard($this->run_id);
+        app(AssistantTransferService::class)->discard($this->run_id);
+
+        $service->discardTurn($this->conversation_id, $this->message);
+
+        $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
+        $service->putRun($this->run_id, array_merge($run, ['status' => 'cancelled']));
+    }
+
     private function markFailed(Throwable $e, AssistantChatService $service, User $user): void
     {
         $service->logFailure($user, $e);
@@ -168,6 +202,7 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantLinkService::class)->discard($this->run_id);
         app(AssistantClarificationService::class)->discard($this->run_id);
         app(AssistantActionService::class)->discard($this->run_id);
+        app(AssistantTransferService::class)->discard($this->run_id);
 
         [$text, $code] = $service->apiError($e);
         $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
@@ -189,4 +224,3 @@ class RunAssistantTurn implements ShouldQueue
         }
     }
 }
-        app(AssistantTransferService::class)->discard($this->run_id);

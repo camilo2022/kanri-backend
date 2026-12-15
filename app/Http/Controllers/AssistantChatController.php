@@ -9,11 +9,12 @@ use App\Http\Requests\Assistant\Chat\AssistantChatAttachmentRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatConversationAllRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatConversationFindRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatMessageStoreRequest;
+use App\Http\Requests\Assistant\Chat\AssistantChatRunCancelRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatRunRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatSuggestionRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatTableRequest;
-use App\Http\Requests\Assistant\Chat\AssistantChatUsageRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatTransferRequest;
+use App\Http\Requests\Assistant\Chat\AssistantChatUsageRequest;
 use App\Http\Resources\Assistant\Chat\AssistantChatConversationCollection;
 use App\Http\Resources\Assistant\Chat\AssistantChatConversationResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatQueuedResource;
@@ -30,8 +31,8 @@ use App\Services\AssistantChatService;
 use App\Services\AssistantClarificationService;
 use App\Services\AssistantGuideService;
 use App\Services\AssistantTableService;
-use App\Support\FailedTurnFilter;
 use App\Services\AssistantTransferService;
+use App\Support\FailedTurnFilter;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Str;
@@ -821,7 +822,6 @@ class AssistantChatController extends Controller
     {
         return collect(app(AssistantActionService::class)->view($card))->except(['history_line'])->all();
     }
-}
 
     /**
      * @OA\Get(
@@ -860,3 +860,47 @@ class AssistantChatController extends Controller
             );
         }
     }
+
+    /**
+     * @OA\Post(
+     *     path="/assistant/chat/runs/{run_id}/cancel",
+     *     tags={"Assistant › Chat"},
+     *     summary="Detener la respuesta de Blessi",
+     *     description="Detiene una respuesta que está en cola o en curso. El trabajo se corta antes de la próxima llamada a Claude, no se guarda nada de ese turno (la pregunta y la respuesta se borran de la conversación) y no cuenta en el límite diario. Libera de inmediato a la persona para que pregunte otra vez. Es idempotente: si la respuesta ya terminó (`done` o `failed`) o ya estaba detenida (`cancelled`), devuelve ese estado sin cambiar nada. Una llamada a Claude que ya está en curso termina en segundo plano y su resultado se descarta.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="run_id", in="path", required=true, description="Respuesta que se quiere detener (la de `POST /assistant/chat/messages`).", @OA\Schema(type="string")),
+     *
+     *     @OA\Response(response=200, description="Estado de la respuesta: `cancelled` si se detuvo, o el que ya tenía.", @OA\JsonContent(type="object", @OA\Property(property="data", type="object", @OA\Property(property="run_id", type="string"), @OA\Property(property="status", type="string", enum={"cancelled", "done", "failed"})), @OA\Property(property="message", type="string"), @OA\Property(property="error", type="boolean"))),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=404, description="La respuesta no existe, venció o es de otra persona."),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function cancel_run(AssistantChatRunCancelRequest $request, $run_id)
+    {
+        try {
+            $service = new AssistantChatService;
+            $run = $service->findRun($run_id);
+
+            if (! $run || $run['user_id'] !== $request->user()->id) {
+                return $this->errorResponse(['message' => 'La respuesta ya no está disponible.'], 404);
+            }
+
+            return $this->successResponse(
+                ['run_id' => $run_id, 'status' => $service->cancelRun($request->user(), $run_id)],
+                $this->getMessage('Success'),
+                200
+            );
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+}

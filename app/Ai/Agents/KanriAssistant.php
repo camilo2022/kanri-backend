@@ -12,9 +12,10 @@ use App\Ai\Tools\ReadData;
 use App\Ai\Tools\SearchRoutes;
 use App\Ai\Tools\ShowTable;
 use App\Ai\Tools\ShowTransfers;
+use App\Exceptions\AssistantTurnCancelledException;
 use App\Exceptions\AssistantTurnTimeoutException;
-use App\Models\User;
 use App\Mcp\Support\SchemaCatalog;
+use App\Models\User;
 use App\Services\AssistantActionService;
 use App\Services\AssistantGuideService;
 use App\Services\AssistantTurnClock;
@@ -78,6 +79,10 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
             function (PendingStep $step, Closure $next) {
                 $clock = app(AssistantTurnClock::class);
 
+                if ($clock->cancelled()) {
+                    throw new AssistantTurnCancelledException('La persona detuvo la respuesta.');
+                }
+
                 if (! $clock->hasTimeForCall()) {
                     Log::channel('ai')->warning('presupuesto_vencido', ['paso' => $step->number, 'segundos' => round($clock->elapsed(), 1)]);
 
@@ -101,12 +106,12 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
             new QueryData($this->user),
             new ShowTable($this->user, $this->run_id),
             new GetLink($this->user, $this->run_id),
+            ...(app(SchemaCatalog::class)->canRead($this->user, 'movement_details') ? [new ShowTransfers($this->user, $this->run_id)] : []),
             new AskClarification($this->user, $this->run_id, $this->conversation_id),
             new DescribeTables($this->user),
             new SearchRoutes($this->user),
             new ReadData($this->user),
             ...($this->canPropose() ? [new ProposeAction($this->user, $this->run_id, $this->conversation_id)] : []),
-            ...(app(SchemaCatalog::class)->canRead($this->user, 'movement_details') ? [new ShowTransfers($this->user, $this->run_id)] : []),
         ];
     }
 

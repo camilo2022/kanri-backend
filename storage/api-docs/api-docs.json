@@ -1522,6 +1522,80 @@
                 ]
             }
         },
+        "/assistant/chat/runs/{run_id}/cancel": {
+            "post": {
+                "tags": [
+                    "Assistant › Chat"
+                ],
+                "summary": "Detener la respuesta de Blessi",
+                "description": "Detiene una respuesta que está en cola o en curso. El trabajo se corta antes de la próxima llamada a Claude, no se guarda nada de ese turno (la pregunta y la respuesta se borran de la conversación) y no cuenta en el límite diario. Libera de inmediato a la persona para que pregunte otra vez. Es idempotente: si la respuesta ya terminó (`done` o `failed`) o ya estaba detenida (`cancelled`), devuelve ese estado sin cambiar nada. Una llamada a Claude que ya está en curso termina en segundo plano y su resultado se descarta.",
+                "operationId": "ba289326f670f9adebcb673ebceacc12",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "description": "Respuesta que se quiere detener (la de `POST /assistant/chat/messages`).",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Estado de la respuesta: `cancelled` si se detuvo, o el que ya tenía.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "run_id": {
+                                                    "type": "string"
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "cancelled",
+                                                        "done",
+                                                        "failed"
+                                                    ]
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "La respuesta no existe, venció o es de otra persona."
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/products/audit/{id}": {
             "get": {
                 "tags": [

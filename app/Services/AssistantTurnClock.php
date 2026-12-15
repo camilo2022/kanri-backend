@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
+
 /**
  * Reloj de un turno de Blessi: arranca cuando empieza el job y reparte el presupuesto de tiempo entre las llamadas a Claude y
  * las herramientas. Se registra con `scoped` para que cada job del worker empiece con su reloj en cero.
@@ -10,9 +12,24 @@ class AssistantTurnClock
 {
     private ?float $started_at = null;
 
+    private ?string $run_id = null;
+
     public function start(?float $at = null): void
     {
         $this->started_at = $at ?? microtime(true);
+    }
+
+    public function forRun(string $run_id): void
+    {
+        $this->run_id = $run_id;
+    }
+
+    /**
+     * ¿La persona detuvo esta respuesta? La marca la deja AssistantChatService::cancelRun.
+     */
+    public function cancelled(): bool
+    {
+        return $this->run_id !== null && Cache::has('ai_run_cancel:'.$this->run_id);
     }
 
     public function started(): bool

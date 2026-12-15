@@ -267,4 +267,53 @@ class AssistantChatService
 
         return round($cost, 6);
     }
+
+    /**
+     * Detiene una respuesta en cola o en curso: deja la marca que el trabajo revisa antes de cada llamada a Claude, libera a la
+     * persona para que pregunte otra vez y devuelve el estado final (el que ya tenía si la respuesta ya terminó).
+     */
+    public function cancelRun(User $user, string $run_id): string
+    {
+        $run = $this->findRun($run_id);
+        $status = $run['status'] ?? 'failed';
+
+        if (in_array($status, ['done', 'failed', 'cancelled'], true)) {
+            return $status;
+        }
+
+        Cache::put('ai_run_cancel:'.$run_id, true, now()->addMinutes(config('assistant_chat.run_ttl_minutes')));
+        $this->putRun($run_id, array_merge($run, ['status' => 'cancelled']));
+        $this->releaseRun($user, $run_id);
+
+        return 'cancelled';
+    }
+
+    /**
+     * Borra de la conversación lo que dejó un turno detenido: la pregunta de la persona y, si Claude alcanzó a contestar, su
+     * respuesta, para que no ensucien el historial ni se le envíen a Claude después.
+     */
+    public function discardTurn(string $conversation_id, string $message): void
+    {
+        $messages = Conversation::query()->find($conversation_id)?->messages()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get() ?? collect();
+
+        $turn = [];
+
+        foreach ($messages as $record) {
+            $turn[] = $record->getKey();
+
+            if ($record->role === 'user') {
+                if (! str_starts_with((string) $record->content, $message)) {
+                    return;
+                }
+
+                Conversation::query()->find($conversation_id)->messages()->whereKey($turn)->delete();
+
+                return;
+            }
+        }
+    }
 }

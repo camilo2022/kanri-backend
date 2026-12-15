@@ -141,10 +141,11 @@ Route::prefix('/assistant')->group(function () {
             Route::get('/suggestions', 'suggestions')->middleware(['auth:sanctum']);
             Route::get('/usage/me', 'usage')->middleware(['auth:sanctum']);
             Route::get('/runs/{run_id}', 'run')->middleware(['auth:sanctum']);
+            Route::post('/runs/{run_id}/cancel', 'cancel_run')->middleware(['auth:sanctum']);
             Route::get('/messages/{message_id}/tables/{index}', 'table')->middleware(['auth:sanctum']);
             Route::get('/messages/{message_id}/attachments/{index}', 'attachment')->middleware(['auth:sanctum']);
-            Route::post('/messages/{message_id}/action/confirm', 'confirm')->middleware(['auth:sanctum']);
             Route::get('/messages/{message_id}/transfers', 'transfers')->middleware(['auth:sanctum']);
+            Route::post('/messages/{message_id}/action/confirm', 'confirm')->middleware(['auth:sanctum']);
             Route::post('/messages/{message_id}/action/cancel', 'cancel')->middleware(['auth:sanctum']);
         });
     });
