@@ -12459,6 +12459,21 @@
                                         "description": "Ícono de FontAwesome, por ejemplo FaBoxes.",
                                         "type": "string",
                                         "maxLength": 40
+                                    },
+                                    "has_submodules": {
+                                        "description": "Solo se puede cambiar si el módulo no tiene submódulos, contando los eliminados.",
+                                        "type": "boolean"
+                                    },
+                                    "url": {
+                                        "description": "Solo para páginas directas; vacía si el módulo tiene submódulos.",
+                                        "type": "string",
+                                        "maxLength": 40,
+                                        "nullable": true
+                                    },
+                                    "permission_id": {
+                                        "description": "Solo para páginas directas; vacío si el módulo tiene submódulos.",
+                                        "type": "integer",
+                                        "nullable": true
                                     }
                                 },
                                 "type": "object"
@@ -39318,6 +39333,23 @@
                         "type": "string",
                         "example": "FaWarehouse"
                     },
+                    "has_submodules": {
+                        "description": "`true`: el módulo es una carpeta con submódulos. `false`: es una página directa con su propia `url` y `permission_id`.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "url": {
+                        "description": "Ruta del frontend. Solo si `has_submodules` es `false`.",
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "permission_id": {
+                        "description": "Permiso que abre la página. Solo si `has_submodules` es `false`.",
+                        "type": "integer",
+                        "example": null,
+                        "nullable": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -39358,6 +39390,23 @@
                         "type": "string",
                         "example": "FaWarehouse"
                     },
+                    "has_submodules": {
+                        "description": "`true`: el módulo es una carpeta con submódulos. `false`: es una página directa con su propia `url` y `permission_id`.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "url": {
+                        "description": "Ruta del frontend. Solo si `has_submodules` es `false`.",
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "permission_id": {
+                        "description": "Permiso que abre la página. Solo si `has_submodules` es `false`.",
+                        "type": "integer",
+                        "example": null,
+                        "nullable": true
+                    },
                     "created_at": {
                         "type": "string",
                         "example": "2026-05-14 16:25:00"
@@ -39381,25 +39430,39 @@
                 "type": "object"
             },
             "ModuleDetail": {
-                "description": "Módulo como lo entrega `ModuleResource` (find, store, update, delete, restore). Hoy **no incluye `icon`** y trae `item_id`, `description`, `settings` e `item` siempre en `null`, porque el Resource está copiado de los catálogos (ver pendientes).",
+                "description": "Módulo como lo entrega `ModuleResource` (find, store, update, delete, restore). Una página directa (`has_submodules` en `false`) trae su `url`, su `permission_id` y su `permission`.",
                 "properties": {
                     "id": {
                         "type": "integer",
                         "example": 6
                     },
-                    "item_id": {
-                        "example": null,
-                        "nullable": true
-                    },
                     "name": {
                         "type": "string",
                         "example": "Bodega"
                     },
-                    "description": {
+                    "icon": {
+                        "type": "string",
+                        "example": "FaWarehouse"
+                    },
+                    "has_submodules": {
+                        "description": "`true`: el módulo es una carpeta con submódulos. `false`: es una página directa con su propia `url` y `permission_id`.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "url": {
+                        "description": "Ruta del frontend. Solo si `has_submodules` es `false`.",
+                        "type": "string",
                         "example": null,
                         "nullable": true
                     },
-                    "settings": {
+                    "permission_id": {
+                        "description": "Permiso que abre la página. Solo si `has_submodules` es `false`.",
+                        "type": "integer",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "permission": {
+                        "type": "object",
                         "example": null,
                         "nullable": true
                     },
@@ -39413,10 +39476,6 @@
                     },
                     "deleted_at": {
                         "type": "string",
-                        "example": null,
-                        "nullable": true
-                    },
-                    "item": {
                         "example": null,
                         "nullable": true
                     },
@@ -39483,6 +39542,25 @@
                     "icon"
                 ],
                 "properties": {
+                    "has_submodules": {
+                        "description": "Por defecto `true`. Con `true`, `url` y `permission_id` deben ir vacíos. Con `false`, son obligatorios y el módulo no puede tener submódulos.",
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "url": {
+                        "description": "Ruta del frontend. Única entre módulos y submódulos.",
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^\\/[a-z_]+(\\/[a-z_]+)*\\/?$",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "permission_id": {
+                        "description": "Permiso de la página. Único entre módulos y submódulos.",
+                        "type": "integer",
+                        "example": null,
+                        "nullable": true
+                    },
                     "name": {
                         "description": "Solo letras (con tildes y Ñ); palabras separadas por un espacio (se admite un punto antes del espacio). Sin números. Único.",
                         "type": "string",

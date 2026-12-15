@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Navegation\Submodule;
 
+use App\Models\Module;
 use App\Models\Submodule;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
@@ -16,7 +17,7 @@ class SubmoduleUpdateRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -35,10 +36,10 @@ class SubmoduleUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:submodules,id'],
             'module_id' => ['sometimes', 'required', 'numeric', 'exists:modules,id'],
-            'permission_id' => ['sometimes', 'required', 'numeric', 'unique:submodules,permission_id,' . $this->route('id') . ',id', 'exists:permissions,id'],
-            'name' => ['sometimes', 'required', 'string', 'max:18', 'unique:submodules,name,' . $this->route('id') . ',id', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:\.?\s[A-Za-zÁÉÍÓÚáéíóúÑñ]+)*$/'],
-            'url' => ['sometimes', 'required', 'string', 'max:40', 'unique:submodules,url,' . $this->route('id') . ',id', 'regex:/^\/[a-z_]+(\/[a-z_]+)*\/?$/'],
-            'icon' => ['sometimes', 'required', 'string', 'max:40', 'regex:/^Fa([A-Z][a-zA-Z0-9]*|[0-9][a-zA-Z0-9]*)$/']
+            'permission_id' => ['sometimes', 'required', 'numeric', 'unique:submodules,permission_id,'.$this->route('id').',id', 'unique:modules,permission_id', 'exists:permissions,id'],
+            'name' => ['sometimes', 'required', 'string', 'max:18', 'unique:submodules,name,'.$this->route('id').',id', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:\.?\s[A-Za-zÁÉÍÓÚáéíóúÑñ]+)*$/'],
+            'url' => ['sometimes', 'required', 'string', 'max:40', 'unique:submodules,url,'.$this->route('id').',id', 'unique:modules,url', 'regex:/^\/[a-z_]+(\/[a-z_]+)*\/?$/'],
+            'icon' => ['sometimes', 'required', 'string', 'max:40', 'regex:/^Fa([A-Z][a-zA-Z0-9]*|[0-9][a-zA-Z0-9]*)$/'],
         ];
     }
 
@@ -46,6 +47,8 @@ class SubmoduleUpdateRequest extends FormRequest
     {
         return [
             'regex' => 'Formato inválido.',
+            'url.unique' => 'Esta dirección ya está en uso por un módulo o submódulo.',
+            'permission_id.unique' => 'Este permiso ya está asignado a un módulo o submódulo.',
         ];
     }
 
@@ -68,6 +71,12 @@ class SubmoduleUpdateRequest extends FormRequest
             }
 
             if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if ($this->has('module_id') && ! Module::withTrashed()->find($this->input('module_id'))->has_submodules) {
+                $validator->errors()->add('module_id', 'Este módulo es una página directa y no puede tener submódulos.');
+
                 return;
             }
 

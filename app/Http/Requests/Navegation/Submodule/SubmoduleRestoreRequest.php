@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Navegation\Submodule;
 
+use App\Models\Module;
+use App\Models\Submodule;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,7 +17,7 @@ class SubmoduleRestoreRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -34,16 +36,31 @@ class SubmoduleRestoreRequest extends FormRequest
         return [
             'id' => [
                 'required',
-                Rule::exists('submodules', 'id')->whereNotNull('deleted_at')
-            ]
+                Rule::exists('submodules', 'id')->whereNotNull('deleted_at'),
+            ],
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador del Submódulo.'
+            'id' => 'Identificador del Submódulo.',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $submodule = Submodule::withTrashed()->find($this->route('id'));
+
+            if (! Module::withTrashed()->find($submodule->module_id)->has_submodules) {
+                $validator->errors()->add('id', 'No se puede restaurar: su módulo es una página directa y no puede tener submódulos.');
+            }
+        });
     }
 
     protected function prepareForValidation()

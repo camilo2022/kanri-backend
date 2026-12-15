@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Subitem;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
@@ -86,6 +87,7 @@ class AuditChanges
         'has_data_person' => 'Pide datos de persona',
         'has_defined_time_range' => 'Tiene rango de tiempo definido',
         'has_person' => 'Tiene persona',
+        'has_submodules' => 'Tiene submódulos',
         'has_supplies' => 'Tiene insumos',
         'has_variants' => 'Tiene variantes',
         'heigth' => 'Alto',
@@ -377,7 +379,7 @@ class AuditChanges
         $name = AuditResolver::labelsOf($type, [(int) $value])[(int) $value] ?? null;
         $kind = AuditResolver::MODEL_NAMES[class_basename($type)] ?? null;
 
-        return trim(($kind ? "{$kind}: " : '') . ($name ? "{$name} (#{$value})" : "#{$value}"));
+        return trim(($kind ? "{$kind}: " : '').($name ? "{$name} (#{$value})" : "#{$value}"));
     }
 
     /** Los registros asociados llegan como lista de objetos: se muestra el nombre de cada uno. */
@@ -417,7 +419,7 @@ class AuditChanges
                     if ($old_value == $new_value) {
                         continue;
                     }
-                    $name = "{$label}: " . Str::lower(self::SETTINGS_LABELS[$sub_key] ?? self::UNNAMED);
+                    $name = "{$label}: ".Str::lower(self::SETTINGS_LABELS[$sub_key] ?? self::UNNAMED);
                     self::setting($name, $old_value, $new_value, $changes);
                 }
 
@@ -436,7 +438,7 @@ class AuditChanges
     {
         $format = function ($value) use ($key) {
             if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
-                $class = 'App\\Models\\' . Str::studly(Str::beforeLast($key, '_id'));
+                $class = 'App\\Models\\'.Str::studly(Str::beforeLast($key, '_id'));
                 $name = AuditResolver::labelsOf($class, [(int) $value])[(int) $value] ?? null;
 
                 return $name ? "{$name} (#{$value})" : "#{$value}";
@@ -583,7 +585,7 @@ class AuditChanges
             } elseif (isset(self::RULE_LABELS[$rule])) {
                 $parsed['Tipo de dato'] = self::RULE_LABELS[$rule];
             } else {
-                $parsed['Otras validaciones'] = ltrim(($parsed['Otras validaciones'] ?? '') . ', ' . $rule, ', ');
+                $parsed['Otras validaciones'] = ltrim(($parsed['Otras validaciones'] ?? '').', '.$rule, ', ');
             }
         }
 
@@ -671,13 +673,13 @@ class AuditChanges
             $value = self::leaf($identity, $item[$identity]);
 
             return match (true) {
-                $identity === 'id' => ($noun ?? 'Elemento') . " #{$value}",
-                str_ends_with($identity, '_id') => ($noun ?? self::keyLabel($identity)) . " {$value}",
+                $identity === 'id' => ($noun ?? 'Elemento')." #{$value}",
+                str_ends_with($identity, '_id') => ($noun ?? self::keyLabel($identity))." {$value}",
                 default => $noun ? "{$noun} «{$value}»" : (string) $value,
             };
         }
 
-        return ($noun ?? 'Elemento') . ' ' . (((int) $position) + 1);
+        return ($noun ?? 'Elemento').' '.(((int) $position) + 1);
     }
 
     /** Qué es un elemento agregado o eliminado: su tipo, su mensaje o, si es pequeño, sus datos. */
@@ -685,7 +687,7 @@ class AuditChanges
     {
         $type = $item['type'] ?? null;
         if (is_string($type) && isset(self::TYPE_LABELS[$type])) {
-            return 'tipo ' . self::TYPE_LABELS[$type] . (! empty($item['model']) ? ', elige de: ' . self::leaf('model', $item['model']) : '');
+            return 'tipo '.self::TYPE_LABELS[$type].(! empty($item['model']) ? ', elige de: '.self::leaf('model', $item['model']) : '');
         }
         foreach (['message', 'description'] as $key) {
             if (isset($item[$key]) && is_string($item[$key]) && $item[$key] !== '') {
@@ -698,7 +700,7 @@ class AuditChanges
             if (! is_string($key) || $key === $identity || in_array($key, self::HIDDEN_DETAIL, true) || self::shape($value) === 'empty') {
                 continue;
             }
-            $pairs[] = self::keyLabel($key) . ': ' . Str::limit((string) self::leaf($key, $value), 60);
+            $pairs[] = self::keyLabel($key).': '.Str::limit((string) self::leaf($key, $value), 60);
         }
 
         return $pairs && count($pairs) <= 4 ? implode(', ', $pairs) : null;
@@ -758,7 +760,7 @@ class AuditChanges
             return $friendly === $value ? $value : "{$friendly} ({$value})";
         }
         if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
-            $class = 'App\\Models\\' . Str::studly(Str::beforeLast($key, '_id'));
+            $class = 'App\\Models\\'.Str::studly(Str::beforeLast($key, '_id'));
             // Si el dato tiene su propio catálogo y el número ya no está ahí (los identificadores se renumeraron), no se le inventa nombre
             $name = class_exists($class) ? (AuditResolver::labelsOf($class, [(int) $value])[(int) $value] ?? null) : self::subitem((int) $value);
 
@@ -771,13 +773,13 @@ class AuditChanges
     /** Nombre de un elemento de cualquier catálogo (talla, color, tipo de bota…) por su identificador. */
     private static function subitem(int $id): ?string
     {
-        return AuditResolver::labelsOf(\App\Models\Subitem::class, [$id])[$id] ?? null;
+        return AuditResolver::labelsOf(Subitem::class, [$id])[$id] ?? null;
     }
 
     private static function keyLabel($key): string
     {
         if (is_int($key)) {
-            return 'Elemento ' . ($key + 1);
+            return 'Elemento '.($key + 1);
         }
 
         $known = self::STRUCTURE_LABELS[$key] ?? self::SETTINGS_LABELS[$key] ?? self::DETAIL_LABELS[$key] ?? null;
@@ -802,7 +804,7 @@ class AuditChanges
 
         if ($kind === 'added' && ($line['item'] ?? false)) {
             $changes['old'][$name] = 'No existía';
-            $changes['new'][$name] = 'Se agregó' . ($line['new'] ? " ({$line['new']})" : '');
+            $changes['new'][$name] = 'Se agregó'.($line['new'] ? " ({$line['new']})" : '');
         } elseif ($kind === 'added') {
             $changes['new'][$name] = $line['new'] ?? 'Se agregó';
         } elseif ($kind === 'removed') {
@@ -834,13 +836,13 @@ class AuditChanges
         $parts = [];
 
         if ($added) {
-            $parts[] = count($added) . ' agregado(s): ' . self::names($added);
+            $parts[] = count($added).' agregado(s): '.self::names($added);
         }
         if ($removed) {
-            $parts[] = count($removed) . ' eliminado(s): ' . self::names($removed);
+            $parts[] = count($removed).' eliminado(s): '.self::names($removed);
         }
         if ($other) {
-            $parts[] = $other . ' dato(s) modificado(s)';
+            $parts[] = $other.' dato(s) modificado(s)';
         }
 
         return implode(' · ', $parts);
@@ -851,7 +853,7 @@ class AuditChanges
         $names = array_map(fn ($line) => end($line['path']), $lines);
         $shown = implode(', ', array_slice($names, 0, self::MAX_NAMES));
 
-        return count($names) > self::MAX_NAMES ? $shown . ' y ' . (count($names) - self::MAX_NAMES) . ' más' : $shown;
+        return count($names) > self::MAX_NAMES ? $shown.' y '.(count($names) - self::MAX_NAMES).' más' : $shown;
     }
 
     private static function decode($value): array

@@ -188,7 +188,7 @@ class AuthorizationTest extends TestCase
     {
         $submodule = $this->submodule('Zuno', 'zt_uno');
         $other = $this->submodule('Zdos', 'zt_dos');
-        $modules = Module::orderBy('id')->pluck('id');
+        $modules = Module::where('has_submodules', true)->orderBy('id')->pluck('id');
         $new_permission = $this->make('Permission', ['name' => 'zt_sub.nuevo', 'title' => 'ZTEST PERMISO NUEVO SUB', 'description' => 'ZTEST DESCRIPCION NUEVA SUB']);
         $this->actingAsUpdater('Submodule');
 

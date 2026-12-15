@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Module;
 use App\Models\Permission;
 use App\Models\Submodule;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class ModulesAndSubmodulesSeeder extends Seeder
@@ -84,10 +83,8 @@ class ModulesAndSubmodulesSeeder extends Seeder
                 ],
             ],
             [
-                'module' => ['name' => 'Reportes', 'icon' => 'FaFileInvoice'],
-                'submodules' => [
-                    ['name' => 'Reportes', 'url' => '/reports', 'icon' => 'FaFileInvoice', 'permission' => 'reports.view'],
-                ],
+                'module' => ['name' => 'Reportes', 'icon' => 'FaFileInvoice', 'url' => '/reports', 'permission' => 'reports.view'],
+                'submodules' => [],
             ],
         ];
 
@@ -98,6 +95,9 @@ class ModulesAndSubmodulesSeeder extends Seeder
             $module = Module::create([
                 'name' => $item['module']['name'],
                 'icon' => $item['module']['icon'],
+                'has_submodules' => ! isset($item['module']['url']),
+                'url' => $item['module']['url'] ?? null,
+                'permission_id' => isset($item['module']['permission']) ? $permissions[$item['module']['permission']] : null,
             ]);
 
             foreach ($item['submodules'] as $submodule) {

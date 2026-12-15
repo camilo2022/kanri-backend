@@ -14,11 +14,15 @@ class ModuleResource extends JsonResource
                 'id' => $this->id,
                 'name' => $this->name,
                 'icon' => $this->icon,
+                'has_submodules' => $this->has_submodules,
+                'url' => $this->url,
+                'permission_id' => $this->permission_id,
+                'permission' => $this->whenLoaded('permission'),
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
-                'submodules' => $this->submodules
-            ]
+                'submodules' => $this->submodules,
+            ],
         ];
     }
 

@@ -176,7 +176,6 @@ class AuthController extends Controller
             $throttle->succeed($username, $request->ip());
 
             $token = $user->createToken('auth_token')->plainTextToken;
-            $permission_ids = $this->loadAssignments($user);
 
             return $this->successResponse(
                 [
@@ -221,13 +220,53 @@ class AuthController extends Controller
         try {
             $user = Auth::user();
 
-            $user->load(['employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund']]);
-            $permission_ids = $this->loadAssignments($user);
+            $user->load([
+                'employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund'],
+                'roles' => ['permissions'],
+                'permissions',
+                'processes',
+                'subprocesses' => ['process'],
+                'operations' => ['subprocess'],
+            ]);
+
+            $permission_ids = $user->permissions->modelKeys();
+
+            foreach ($user->roles as $role) {
+                $role->setRelation('permissions', $role->permissions->whereIn('id', $permission_ids)->values());
+            }
+
+            foreach ($user->processes as $process) {
+                $subprocesses = $user->subprocesses->filter(fn ($subprocess) => $subprocess->process->contains('id', $process->id))->values();
+
+                foreach ($subprocesses as $subprocess) {
+                    $subprocess->setRelation('operations', $user->operations->filter(fn ($operation) => $operation->subprocess->contains('id', $subprocess->id))->values());
+                }
+
+                $process->setRelation('subprocesses', $subprocesses);
+            }
+
+            foreach ($user->subprocesses as $subprocess) {
+                $subprocess->unsetRelation('process');
+            }
+
+            foreach ($user->operations as $operation) {
+                $operation->unsetRelation('subprocess');
+            }
+
+            $user->unsetRelation('permissions');
+            $user->unsetRelation('subprocesses');
+            $user->unsetRelation('operations');
 
             $navegation = Module::with(['submodules' => fn ($query) => $query->whereIn('permission_id', $permission_ids)->orderBy('id')])
-                ->whereHas('submodules', fn ($query) => $query->whereIn('permission_id', $permission_ids))
+                ->where(fn ($query) => $query
+                    ->where(fn ($folder) => $folder->where('has_submodules', true)->whereHas('submodules', fn ($submodules) => $submodules->whereIn('permission_id', $permission_ids)))
+                    ->orWhere(fn ($page) => $page->where('has_submodules', false)->whereIn('permission_id', $permission_ids)))
                 ->orderBy('id')
                 ->get();
+
+            foreach ($navegation->where('has_submodules', false) as $module) {
+                $module->unsetRelation('submodules');
+            }
 
             return $this->successResponse(
                 [
@@ -387,45 +426,5 @@ class AuthController extends Controller
                 $this->getCode(class_basename($e))
             );
         }
-    }
-
-    /**
-     * Deja en el usuario solo lo que tiene asignado, ya anidado: cada rol con sus permisos que el usuario tiene y cada
-     * proceso con sus subprocesos y operaciones que el usuario tiene. Devuelve los ids de los permisos del usuario
-     * (los directos, que son los que autorizan) para armar el menú.
-     */
-    private function loadAssignments(User $user): array
-    {
-        $user->load(['roles' => ['permissions'], 'permissions', 'processes', 'subprocesses' => ['process'], 'operations' => ['subprocess']]);
-
-        $permission_ids = $user->permissions->modelKeys();
-
-        foreach ($user->roles as $role) {
-            $role->setRelation('permissions', $role->permissions->whereIn('id', $permission_ids)->values());
-        }
-
-        foreach ($user->processes as $process) {
-            $subprocesses = $user->subprocesses->filter(fn ($subprocess) => $subprocess->process->contains('id', $process->id))->values();
-
-            foreach ($subprocesses as $subprocess) {
-                $subprocess->setRelation('operations', $user->operations->filter(fn ($operation) => $operation->subprocess->contains('id', $subprocess->id))->values());
-            }
-
-            $process->setRelation('subprocesses', $subprocesses);
-        }
-
-        foreach ($user->subprocesses as $subprocess) {
-            $subprocess->unsetRelation('process');
-        }
-
-        foreach ($user->operations as $operation) {
-            $operation->unsetRelation('subprocess');
-        }
-
-        $user->unsetRelation('permissions');
-        $user->unsetRelation('subprocesses');
-        $user->unsetRelation('operations');
-
-        return $permission_ids;
     }
 }
