@@ -76,7 +76,7 @@ class Movement extends Model implements Auditable
 
     public function scopeWithStock(Builder $query): Builder
     {
-        $units = 'SELECT COALESCE(SUM(quantities.quantity), 0) FROM movement_details AS details JOIN movement_detail_quantities AS quantities ON quantities.movement_detail_id = details.id';
+        $units = 'SELECT COALESCE(SUM(quantities.quantity), 0) FROM movement_details AS details JOIN movement_detail_quantities AS quantities ON quantities.movement_detail_id = details.id AND quantities.size_id IS NOT NULL';
 
         return $query->whereRaw(
             "(({$units} WHERE details.movement_id = movements.id AND details.status = ?) > ({$units} WHERE details.model_type = ? AND details.model_id = movements.id AND details.status IN (?, ?))

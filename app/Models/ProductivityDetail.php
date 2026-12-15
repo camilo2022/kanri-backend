@@ -46,6 +46,16 @@ class ProductivityDetail extends Model implements Auditable
         'settings' => 'object',
     ];
 
+    protected static function booted(): void
+    {
+        // Lo producido no tiene llave foránea hacia el trabajo (solo el vínculo en productivity_detail_models, que se borra en cascada)
+        static::deleting(function (ProductivityDetail $detail) {
+            MovementDetailQuantity::produced()
+                ->whereIn('id', $detail->models()->where('model_type', MovementDetailQuantity::class)->select('model_id'))
+                ->delete();
+        });
+    }
+
     /** La hora de cada unidad ya está en el registro: copiarla en cada +1 hace crecer la auditoría sin aportar nada. */
     public function transformAudit(array $data): array
     {
@@ -80,6 +90,7 @@ class ProductivityDetail extends Model implements Auditable
         return $this->belongsTo(Rule::class)->withTrashed();
     }
 
+    /** Todos los vínculos (empleados, paradas y producido): para leer o borrar, filtrar siempre por model_type. */
     public function models(): HasMany
     {
         return $this->hasMany(ProductivityDetailModel::class);
@@ -90,6 +101,15 @@ class ProductivityDetail extends Model implements Auditable
         return $this->morphedByMany(Employee::class, 'model', 'productivity_detail_models', 'productivity_detail_id', 'model_id')
             ->withTrashed()
             ->withPivot('settings')
+            ->withTimestamps();
+    }
+
+    /** Lo que produjo el trabajo, una fila sin talla por cada traslado recibido (filtro `produced` del scope de MovementDetailQuantity). */
+    public function produced_quantities(): MorphToMany
+    {
+        return $this->morphedByMany(MovementDetailQuantity::class, 'model', 'productivity_detail_models', 'productivity_detail_id', 'model_id')
+            ->withoutGlobalScope('received')
+            ->whereNull('movement_detail_quantities.size_id')
             ->withTimestamps();
     }
 

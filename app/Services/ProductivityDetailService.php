@@ -2766,7 +2766,7 @@ class ProductivityDetailService
     {
         $order = array_flip(ProductionOrder::destinations());
 
-        return MovementDetail::with(['movement' => ['production_order_detail'], 'movement_detail_quantities', 'counter'])
+        return MovementDetail::with(['movement' => ['production_order_detail'], 'movement_detail_quantities'])
             ->where('status', MovementDetail::APPROVED)
             ->whereHas('movement', fn ($query) => $query
                 ->where('model_type', Process::class)

@@ -74,11 +74,6 @@ class MovementDetail extends Model implements Auditable
         return $this->hasMany(MovementDetailQuantity::class)->whereNotNull('size_id');
     }
 
-    public function counter(): HasOne
-    {
-        return $this->hasOne(MovementDetailQuantity::class)->whereNull('size_id');
-    }
-
     public function rules(): MorphToMany
     {
         return $this->morphToMany(Rule::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
