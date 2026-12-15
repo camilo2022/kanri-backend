@@ -2874,6 +2874,27 @@ class ProductivityDetailService
     }
 
     /**
+     * Minutos estándar de una capacidad congelada (`settings.standard`) para esas personas: la capacidad exacta para ese
+     * número de personas o, si no la hay, la primera de la lista; por el factor del día. Por unidades es lo que tarda una
+     * unidad. Sin capacidades no hay estándar (null).
+     *
+     * @param  array{capacities?: array<int, array{people: int, time: float, time_unit: string}>, factor?: array{value?: float}}  $standard
+     */
+    public function standardMinutesFrom(array $standard, int $people): ?float
+    {
+        $capacities = collect($standard['capacities'] ?? []);
+        $capacity = $capacities->firstWhere('people', $people) ?? $capacities->first();
+
+        if (! $capacity) {
+            return null;
+        }
+
+        $time = (float) ($capacity['time'] ?? 0) * (float) ($standard['factor']['value'] ?? 1);
+
+        return ($capacity['time_unit'] ?? 'min') === 'seg' ? $time / 60 : $time;
+    }
+
+    /**
      * Datos para la meta por hora (por unidades): horas de los +1 de las últimas dos horas, minutos estándar por unidad
      * y personas. La pantalla arma bloques de una hora desde el inicio oficial, con una meta fija por bloque
      * (60 min × personas ÷ minutos por unidad, menos las paradas del bloque), y muestra también la hora anterior.
