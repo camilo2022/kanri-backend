@@ -176,7 +176,7 @@ class ProductivityDetailController extends Controller
     public function all(ProductivityDetailAllRequest $request, $productivity_id)
     {
         try {
-            $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
+            $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'produced_quantities', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->where('productivity_id', $productivity_id)
                 ->orderBy('start');
 
@@ -225,7 +225,7 @@ class ProductivityDetailController extends Controller
     public function technical_sheet(ProductivityDetailTechnicalSheetRequest $request, $technical_sheet_id)
     {
         try {
-            $details = ProductivityDetail::with(['productivity' => ['model'], 'model', 'rule', 'stops', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
+            $details = ProductivityDetail::with(['productivity' => ['model'], 'model', 'rule', 'stops', 'produced_quantities', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->whereNotNull('settings->scanned_at')
                 ->whereHas('production_order', fn ($production_order) => $production_order->where('technical_sheet_id', $technical_sheet_id))
                 ->orderBy('start');
@@ -284,7 +284,7 @@ class ProductivityDetailController extends Controller
 
             logger()->debug($workstations);
 
-            $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'productivity', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
+            $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'produced_quantities', 'productivity', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
                 ->where('production_order_id', $movement->production_order_detail->production_order_id)
                 ->whereNotNull('settings->scanned_at')
                 ->where(fn ($query) => $workstations->each(fn ($workstation) => $query->orWhere(fn ($same) => $same

@@ -30,10 +30,13 @@ Nunca muestres estos nombres a la persona: son solo para armar el SQL.
   MEDELLIN o STARA; settings JSON). `production_order_detail_quantities` (production_order_detail_id, size_id → Tallas, quantity).
 - `movements` (model_type Process, model_id = el proceso, production_order_detail_id; status Ingreso, Salida o Movimiento)
   → `movement_details` (movement_id; status Pendiente, Aprobado o Cancelado) → `movement_detail_quantities`
-  (movement_detail_id, size_id, quantity).
+  (movement_detail_id, size_id, quantity). Lo recibido SIEMPRE tiene talla (size_id lleno). Una fila SIN talla (size_id vacío) es
+  lo producido por un trabajo (el +1 de la estación) sobre ese ingreso: no es lo recibido y nunca se suma como tal; para
+  recibido o stock se filtra `size_id IS NOT NULL`. Cada trabajo tiene una fila sin talla por cada ingreso sobre el que produjo.
 - `productivity` (turno: model_type Process, model_id, date, start_time, end_time) → `productivity_details`
   (productivity_id, model_type Process o Subprocess, model_id, production_order_id, start, end, settings JSON)
-  → `productivity_detail_models` (model_type Employee o Stop: quién trabajó o la parada).
+  → `productivity_detail_models` (model_type Employee o Stop: quién trabajó o la parada; model_type MovementDetailQuantity:
+  el vínculo del trabajo con sus filas de producido sin talla, con model_id = el id de esa fila).
 
 ## Personas
 - `employees` (person_id → people; position_id → Cargos; start_date, end_date: sin end_date = activo)

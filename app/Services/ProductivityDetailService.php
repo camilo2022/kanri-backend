@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use OwenIt\Auditing\Contracts\Auditor;
 use DomainException;
 
@@ -68,6 +69,9 @@ class ProductivityDetailService
     protected array $own_operations = [];
 
     protected array $workstation_models = [];
+
+    /** Trabajos sin estándar ya anotados en el log durante esta petición (una vez por trabajo). */
+    protected array $without_standard = [];
 
     protected array $subprocess_of = [];
 
@@ -1056,15 +1060,25 @@ class ProductivityDetailService
      */
     public function capacity(Rule $rule, Model $workstation, int $people): ?array
     {
+        return $this->capacityFrom($rule->capacities(), $this->measuredByUnits($workstation), $people);
+    }
+
+    /**
+     * Lo mismo que `capacity()` pero desde una lista de capacidades (la de la regla o la congelada en `settings.standard`).
+     *
+     * @param  array<int, array{people: int, time: float, time_unit: string}>  $capacities
+     */
+    public function capacityFrom(array $capacities, bool $by_units, int $people): ?array
+    {
         if ($people < 1) {
             return null;
         }
 
-        if (! $this->measuredByUnits($workstation)) {
-            return $rule->capacityFor($people);
+        if (! $by_units) {
+            return collect($capacities)->firstWhere('people', $people);
         }
 
-        $base = $rule->capacities()[0] ?? null;
+        $base = $capacities[0] ?? null;
 
         return $base ? [
             'people' => $people,
@@ -1751,7 +1765,7 @@ class ProductivityDetailService
         $dead_people = $dead * $people;
         $worked = $available - $dead_people;
         // Por unidades la regla es lo que tarda una persona en una unidad: el estándar en minutos-persona es eso × unidades
-        $standard_people = $by_units ? $standard * $units : $standard * $people;
+        $standard_people = $standard === null ? null : ($by_units ? $standard * $units : $standard * $people);
 
         return [
             'start' => $start->format('Y-m-d H:i:s'),
@@ -1762,8 +1776,8 @@ class ProductivityDetailService
             'available_minutes' => round($available, 2),
             'dead_minutes' => round($dead_people, 2),
             'worked_minutes' => round($worked, 2),
-            'standard_minutes' => round($standard_people, 2),
-            'efficiency' => $worked > 0 ? round($standard_people / $worked * 100, 2) : null,
+            'standard_minutes' => $standard_people === null ? null : round($standard_people, 2),
+            'efficiency' => $standard_people !== null && $worked > 0 ? round($standard_people / $worked * 100, 2) : null,
             'units' => $units,
             'stops' => $stops->all(),
         ];
@@ -1942,13 +1956,6 @@ class ProductivityDetailService
                 'value' => $this->factor($production_order, $workstation, $manual),
             ],
         ];
-    }
-
-    public function detailFactor(ProductivityDetail $detail): float
-    {
-        return $detail->model && $detail->production_order
-            ? $this->factor($detail->production_order, $detail->model, $detail->settings->multiplier ?? null)
-            : 1.0;
     }
 
     /**
@@ -2675,15 +2682,19 @@ class ProductivityDetailService
     {
         $workstations = $this->stepWorkstations($step, $process);
 
-        $produced = ProductivityDetail::where('production_order_id', $production_order->id)
+        $details = ProductivityDetail::select('id')
+            ->where('production_order_id', $production_order->id)
             ->where(fn ($query) => $workstations->each(fn (Model $workstation) => $query->orWhere(fn ($sub) => $sub
                 ->where('model_type', $workstation::class)
-                ->where('model_id', $workstation->id))))
-            ->get()
-            ->flatMap(fn (ProductivityDetail $detail) => collect((array) ($detail->settings->produced ?? []))
-                ->map(fn ($units, $id) => ['id' => (int) $id, 'units' => (int) $units]))
-            ->groupBy('id')
-            ->map(fn ($group) => (int) $group->sum('units'))
+                ->where('model_id', $workstation->id))));
+
+        $produced = MovementDetailQuantity::produced()
+            ->whereIn('id', ProductivityDetailModel::select('model_id')
+                ->where('model_type', MovementDetailQuantity::class)
+                ->whereIn('productivity_detail_id', $details))
+            ->get(['movement_detail_id', 'quantity'])
+            ->groupBy('movement_detail_id')
+            ->map(fn ($group) => (int) $group->sum('quantity'))
             ->all();
 
         // Reproceso: lo que se devuelve al paso deja de estar hecho ahí (se descuenta del último ingreso hacia atrás) y
@@ -2776,9 +2787,12 @@ class ProductivityDetailService
             ->values();
     }
 
+    /**
+     * Unidades que lleva el trabajo con el +1 (sus filas de producido; si la lista ya las cargó, no consulta de nuevo).
+     */
     public function producedBy(ProductivityDetail $detail): int
     {
-        return (int) array_sum((array) ($detail->settings->produced ?? []));
+        return (int) array_sum($detail->producedMap() ?? []);
     }
 
     /**
@@ -2849,7 +2863,7 @@ class ProductivityDetailService
     public function minus(ProductivityDetail $detail, Process $process): void
     {
         $received = $this->receivedDetails($detail->production_order, $process);
-        $produced = (array) ($detail->refresh()->settings->produced ?? []);
+        $produced = $detail->unsetRelation('produced_quantities')->producedMap() ?? [];
         $target = $received->reverse()->first(fn ($item) => ($produced[$item->id] ?? 0) > 0);
 
         if (! $target) {
@@ -2860,17 +2874,30 @@ class ProductivityDetailService
     }
 
     /**
-     * Minutos estándar de la capacidad con la que se inició (copiada en el registro; los registros anteriores toman la
-     * de la regla). Por unidades es lo que tarda una unidad.
+     * El estándar congelado del trabajo (`settings.standard`), o null si no lo tiene.
+     *
+     * @return array<string, mixed>|null
      */
-    public function standardMinutes(ProductivityDetail $detail, ?int $people = null): float
+    public function standardOf(ProductivityDetail $detail): ?array
     {
-        $rule = $detail->rule;
-        $people ??= max(1, $detail->employees()->count());
-        $capacity = (array) ($detail->settings->capacity ?? []) ?: ($rule?->capacityFor($people) ?? $rule?->capacities()[0] ?? []);
-        $time = (float) ($capacity['base_time'] ?? $capacity['time'] ?? 0) * $this->detailFactor($detail);
+        return json_decode(json_encode($detail->settings->standard ?? null), true) ?: null;
+    }
 
-        return ($capacity['time_unit'] ?? 'min') === 'seg' ? $time / 60 : $time;
+    /**
+     * Minutos estándar del trabajo con esas personas, solo desde `settings.standard` (la regla y los botones de hoy no
+     * cuentan). Por unidades es lo que tarda una unidad. Sin estándar no hay cálculo (null) y se anota en el log.
+     */
+    public function standardMinutes(ProductivityDetail $detail, ?int $people = null): ?float
+    {
+        $standard = $this->standardOf($detail);
+        $minutes = $standard ? $this->standardMinutesFrom($standard, $people ?? max(1, $detail->employees()->count())) : null;
+
+        if ($minutes === null && ! isset($this->without_standard[$detail->id])) {
+            $this->without_standard[$detail->id] = true;
+            Log::warning("El trabajo {$detail->id} no tiene settings.standard (o no tiene capacidades): sin estándar ni eficiencia.");
+        }
+
+        return $minutes;
     }
 
     /**
@@ -2908,7 +2935,7 @@ class ProductivityDetailService
             'units_at' => collect((array) ($detail->settings->units_at ?? []))
                 ->filter(fn ($at) => $at >= $from)
                 ->values(),
-            'standard_minutes' => round($this->standardMinutes($detail), 4),
+            'standard_minutes' => ($minutes = $this->standardMinutes($detail)) === null ? null : round($minutes, 4),
             'people' => max(1, $detail->employees()->count()),
         ];
     }
@@ -3569,12 +3596,13 @@ class ProductivityDetailService
      */
     public function siblings(ProductivityDetail $detail): Collection
     {
-        return ProductivityDetail::with('model')
+        return ProductivityDetail::with(['model', 'produced_quantities'])
             ->where('productivity_id', $detail->productivity_id)
             ->where('production_order_id', $detail->production_order_id)
             ->whereKeyNot($detail->id)
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->map(fn (ProductivityDetail $row) => $row->withProduced());
     }
 
     protected function minutes(Carbon $from, Carbon $to): float

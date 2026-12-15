@@ -156,7 +156,7 @@ class CheckProductivityEquivalence extends Command
                 $summary = $service->summary($detail, $end, $registered ?: null);
                 $people = (int) $summary['people'];
 
-                $today = $service->standardMinutes($detail, $people);
+                $today = $this->legacyStandardMinutes($service, $detail, $people);
                 $frozen = $service->standardMinutesFrom($standard, $people);
 
                 if ($frozen === null) {
@@ -174,7 +174,8 @@ class CheckProductivityEquivalence extends Command
                 if ($detail->end) {
                     $counts['finished']++;
 
-                    if ($efficiency($today) !== $summary['efficiency']) {
+                    // El resumen del sistema ya sale de settings.standard: solo es comparable cuando está guardado
+                    if (isset($detail->settings->standard) && $efficiency($frozen) !== $summary['efficiency']) {
                         $counts['rounding']++;
                     }
                 }
@@ -209,7 +210,7 @@ class CheckProductivityEquivalence extends Command
             ['  con standard simulado (aún no escrito)', $counts['simulated']],
             ['Estándar y eficiencia idénticos a hoy', $counts['equal']],
             ['Trabajos finalizados con eficiencia comparada', $counts['finished']],
-            ['  de ellos, eficiencia de hoy ≠ resumen (redondeo de la comprobación)', $counts['rounding']],
+            ['  de ellos, eficiencia calculada ≠ resumen del sistema (con standard guardado)', $counts['rounding']],
             ['Diferencia: la capacidad copiada era de otra cantidad de personas', count($people_changed)],
             ['Diferencia sin explicación (impide quitar produced)', count($differences)],
             ['Factor del frontend distinto del congelado', $counts['frontend_factor']],
@@ -312,6 +313,20 @@ class CheckProductivityEquivalence extends Command
         $this->line('Reglas usadas por los trabajos: '.$rules->count().' | con base_time y time que no coinciden: '.collect($rows)->pluck(0)->unique()->count());
         $this->listDifferences(['Regla', 'Nombre', 'Base', 'Capacidad', 'Detalle'], $rows, 50);
         $this->line('Con standard la eficiencia usa la capacidad exacta para las personas del trabajo (o la primera si no hay) y nunca base_time: es lo que hace hoy standardMinutes.');
+    }
+
+    /**
+     * Cómo se calculaba el estándar antes de congelarlo (la copia de la capacidad al iniciar, si no la regla de hoy, y el factor
+     * de hoy): es «lo de hoy» contra lo que se compara `settings.standard`.
+     */
+    private function legacyStandardMinutes(ProductivityDetailService $service, ProductivityDetail $detail, int $people): float
+    {
+        $rule = $detail->rule;
+        $capacity = (array) ($detail->settings->capacity ?? []) ?: ($rule?->capacityFor($people) ?? $rule?->capacities()[0] ?? []);
+        $factor = $detail->model && $detail->production_order ? $service->factor($detail->production_order, $detail->model, $detail->settings->multiplier ?? null) : 1.0;
+        $time = (float) ($capacity['base_time'] ?? $capacity['time'] ?? 0) * $factor;
+
+        return ($capacity['time_unit'] ?? 'min') === 'seg' ? $time / 60 : $time;
     }
 
     /**

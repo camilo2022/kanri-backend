@@ -150,7 +150,7 @@ class ProductivityReportService
             'worked_minutes' => round($summary['duration_minutes'] - $summary['stop_minutes'], 2),
             'person_minutes' => $summary['worked_minutes'],
             'units' => $units,
-            'standard_unit' => $by_units ? round($this->service->standardMinutes($detail, $summary['people']), 2) : null,
+            'standard_unit' => $by_units && ($standard = $this->service->standardMinutes($detail, $summary['people'])) !== null ? round($standard, 2) : null,
             'standard_earned' => $summary['standard_minutes'],
             'goal' => $goal !== null ? (int) $goal : null,
         ];

@@ -25,7 +25,7 @@ class ProductivityResource extends JsonResource
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'status' => $this->status,
                 'model' => $this->model,
-                'productivity_details' => $this->whenLoaded('productivity_details'),
+                'productivity_details' => $this->whenLoaded('productivity_details', fn () => $this->productivity_details->map(fn ($productivity_detail) => $productivity_detail->withProduced())),
                 'planned_orders' => $this->whenLoaded('productivity_details', fn () => $this->plannedOrders()),
             ],
         ];

@@ -86,15 +86,16 @@ class ProductivityDetailResource extends JsonResource
                     // el modal de finalizar; al finalizar se recalcula
                     'preview' => $service->summary($this->resource, $service->officialEnd($this->resource)),
                 ],
-                // La capacidad con la que se trabaja: la copiada al iniciar (por lote) o, por unidades, la de la regla para
-                // las personas de este registro (no las libres del puesto: las que trabajan ya están ocupadas aquí)
+                // La capacidad con la que se trabaja: la congelada en el estándar del trabajo para las personas de este
+                // registro (no las libres del puesto: las que trabajan ya están ocupadas aquí)
                 $service->referenceData(
                     $this->production_order,
                     $workstation,
                     $process,
                     $this->rule,
-                    (array) ($this->settings->capacity ?? [])
-                        ?: ($this->rule ? $service->capacity($this->rule, $workstation, max(1, $this->employees->count())) : null)
+                    ($standard = $service->standardOf($this->resource))
+                        ? $service->capacityFrom($standard['capacities'] ?? [], $service->measuredByUnits($workstation), max(1, $this->employees->count()))
+                        : null
                 )
             ),
         ];

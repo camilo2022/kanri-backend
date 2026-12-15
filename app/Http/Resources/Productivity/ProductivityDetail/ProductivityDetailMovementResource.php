@@ -20,7 +20,7 @@ class ProductivityDetailMovementResource extends JsonResource
             'measurement' => $movement->model->settings->productivity_measurement ?? null,
             'received' => (int) $approved->sum(fn ($detail) => $detail->movement_detail_quantities->sum('quantity')),
             'productivity_details' => $this->resource['productivity_details']->map(function (ProductivityDetail $productivity_detail) use ($inputs, $input_ids) {
-                $produced = (array) ($productivity_detail->settings->produced ?? []);
+                $produced = $productivity_detail->producedMap();
 
                 return [
                     'id' => $productivity_detail->id,
@@ -32,6 +32,7 @@ class ProductivityDetailMovementResource extends JsonResource
                     'start' => $this->formatDate($productivity_detail->start),
                     'end' => $this->formatDate($productivity_detail->end),
                     'settings' => $productivity_detail->settings,
+                    'produced' => $produced,
                     'created_at' => $this->formatDate($productivity_detail->created_at),
                     'updated_at' => $this->formatDate($productivity_detail->updated_at),
                     'productivity' => $productivity_detail->productivity,
@@ -43,7 +44,7 @@ class ProductivityDetailMovementResource extends JsonResource
                     'movement_details' => $productivity_detail->movement_details,
                     // Unidades de este destino: cruza los +1 del registro con los ingresos del movimiento
                     'units' => match (true) {
-                        isset($productivity_detail->settings->produced) => (int) collect($produced)->only($input_ids)->sum(),
+                        $produced !== null => (int) collect($produced)->only($input_ids)->sum(),
                         $inputs->contains(fn ($input) => $input->model_type === ProductivityDetail::class && (int) $input->model_id === $productivity_detail->id) => (int) $inputs
                             ->where('model_type', ProductivityDetail::class)
                             ->where('model_id', $productivity_detail->id)
@@ -51,7 +52,7 @@ class ProductivityDetailMovementResource extends JsonResource
                             ->sum(fn ($input) => $input->movement_detail_quantities->sum('quantity')),
                         default => null,
                     },
-                    'other_units' => isset($productivity_detail->settings->produced) ? (int) collect($produced)->except($input_ids)->sum() : null,
+                    'other_units' => $produced !== null ? (int) collect($produced)->except($input_ids)->sum() : null,
                 ];
             })->values(),
         ];

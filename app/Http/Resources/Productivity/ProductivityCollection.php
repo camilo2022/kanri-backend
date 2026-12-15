@@ -30,7 +30,7 @@ class ProductivityCollection extends ResourceCollection
                     'settings' => $productivity->settings,
                     'duration_hours' => $productivity->duration_hours,
                     'goal_day' => $productivity->goal_day,
-                    'productivity_details' => $productivity->productivity_details,
+                    'productivity_details' => $productivity->productivity_details->map(fn ($productivity_detail) => $productivity_detail->withProduced()),
                     'created_at' => $this->formatDate($productivity->created_at),
                     'updated_at' => $this->formatDate($productivity->updated_at),
                     'deleted_at' => $this->formatDate($productivity->deleted_at),

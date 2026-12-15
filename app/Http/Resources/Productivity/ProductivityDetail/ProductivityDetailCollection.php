@@ -26,6 +26,7 @@ class ProductivityDetailCollection extends ResourceCollection
                     'start' => $this->formatDate($productivity_detail->start),
                     'end' => $this->formatDate($productivity_detail->end),
                     'settings' => $productivity_detail->settings,
+                    'produced' => $productivity_detail->producedMap(),
                     'created_at' => $this->formatDate($productivity_detail->created_at),
                     'updated_at' => $this->formatDate($productivity_detail->updated_at),
                     'productivity' => $productivity_detail->productivity,

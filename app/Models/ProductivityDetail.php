@@ -113,6 +113,31 @@ class ProductivityDetail extends Model implements Auditable
             ->withTimestamps();
     }
 
+    /**
+     * Lo que produjo el trabajo por traslado recibido, `{movement_detail_id: unidades}`, o null si todavía no tiene filas de
+     * producido (no ha dado +1). Usa las filas cargadas con `produced_quantities` o las consulta.
+     *
+     * @return array<int, int>|null
+     */
+    public function producedMap(): ?array
+    {
+        $rows = $this->relationLoaded('produced_quantities') ? $this->produced_quantities : $this->produced_quantities()->get();
+
+        return $rows->isEmpty() ? null : $rows->mapWithKeys(fn ($row) => [$row->movement_detail_id => (int) $row->quantity])->all();
+    }
+
+    /**
+     * El trabajo como lo recibe el frontend: sus columnas y relaciones cargadas, más `produced` en el nivel superior.
+     *
+     * @return array<string, mixed>
+     */
+    public function withProduced(): array
+    {
+        $produced = $this->producedMap();
+
+        return [...$this->makeHidden('produced_quantities')->toArray(), 'produced' => $produced];
+    }
+
     public function stops(): HasMany
     {
         return $this->hasMany(ProductivityDetailModel::class)->where('model_type', Stop::class)->orderBy('id');

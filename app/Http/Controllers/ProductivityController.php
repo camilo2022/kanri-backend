@@ -147,7 +147,7 @@ class ProductivityController extends Controller
     public function all(ProductivityAllRequest $request)
     {
         try {
-            $productivities = Productivity::with(['model', 'productivity_details' => ['movement_details' => ['movement_detail_quantities']]])
+            $productivities = Productivity::with(['model', 'productivity_details' => ['movement_details' => ['movement_detail_quantities'], 'produced_quantities']])
                 ->when($request->filled('model_type') && $request->filled('model_id'),
                     function ($query) use ($request) {
                         return $query->where('model_type', $request->input('model_type'))
@@ -292,6 +292,7 @@ class ProductivityController extends Controller
                         'rule',
                         'employees' => ['person'],
                         'stops',
+                        'produced_quantities',
                         'movement_details' => ['movement_detail_quantities'],
                     ],
                 ])->findOrFail($id)),
