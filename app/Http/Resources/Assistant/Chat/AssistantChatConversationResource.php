@@ -6,6 +6,7 @@ use App\Services\AssistantActionService;
 use App\Services\AssistantAttachmentService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
+use App\Services\AssistantTransferService;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class AssistantChatConversationResource extends JsonResource
@@ -44,6 +45,7 @@ class AssistantChatConversationResource extends JsonResource
                 'action' => collect(app(AssistantActionService::class)->view(($message->meta ?: [])['action'] ?? null))->except(['history_line'])->all() ?: null,
                 'tables' => app(AssistantTableService::class)->summaryOf($message->meta),
                 'links' => app(AssistantLinkService::class)->summaryOf($message->meta, $request->user()),
+                'transfers' => app(AssistantTransferService::class)->summaryOf($message->meta),
                 'created_at' => $message->created_at,
             ]),
             'pagination' => [

@@ -154,7 +154,7 @@ class AssistantChatService
         $count = 0;
 
         Conversation::query()
-            ->where('participant_type', Conversation::participantType(new User()))
+            ->where('participant_type', Conversation::participantType(new User))
             ->where('updated_at', '<', now()->subDay())
             ->whereDoesntHave('messages', fn ($messages) => $messages->where('role', 'assistant')->where('status', 'completed'))
             ->get()

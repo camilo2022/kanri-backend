@@ -30,7 +30,7 @@ class ProposeAction implements Tool
     {
         return [
             'action' => $schema->string()->enum(array_keys(app(AssistantActionService::class)->enabled()))->description('approve_transfer aprueba un traslado pendiente; decline_transfer lo rechaza.')->required(),
-            'movement_detail_id' => $schema->integer()->description('Identificador interno del traslado pendiente (sale de tus consultas; nunca se lo muestres a la persona).')->required(),
+            'movement_detail_id' => $schema->integer()->description('Identificador interno del traslado pendiente (sale de show_transfers o de tus consultas; nunca se lo muestres a la persona).')->required(),
             'quantities' => $schema->array()->items($schema->object([
                 'size_id' => $schema->integer()->description('Identificador interno de la talla.')->required(),
                 'quantity' => $schema->integer()->description('Unidades aceptadas de esa talla (0 si no llegó nada).')->required(),

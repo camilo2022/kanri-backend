@@ -1461,6 +1461,67 @@
                 ]
             }
         },
+        "/assistant/chat/messages/{message_id}/transfers": {
+            "get": {
+                "tags": [
+                    "Assistant › Chat"
+                ],
+                "summary": "Traslados pendientes de un mensaje de Blessi",
+                "description": "Devuelve los traslados pendientes que Blessi mostró en ese mensaje, consultados de nuevo con lo que hay ahora y con los permisos de la persona: cada uno con su referencia, de dónde a dónde, bodega, fecha, total y la curva (unidades por talla). No trae identificadores internos. `count` es lo que hay ahora y `original_count` lo que había cuando Blessi contestó.",
+                "operationId": "e0dc30c7bc63c010a5faa80e55408645",
+                "parameters": [
+                    {
+                        "name": "message_id",
+                        "in": "path",
+                        "description": "Mensaje de Blessi que trae los traslados.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Los traslados pendientes.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "description": "El mensaje no existe, no es de esta persona o ya no trae traslados."
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/products/audit/{id}": {
             "get": {
                 "tags": [

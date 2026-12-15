@@ -12,9 +12,10 @@ use App\Services\AssistantAttachmentService;
 use App\Services\AssistantChatService;
 use App\Services\AssistantClarificationService;
 use App\Services\AssistantLinkService;
-use App\Services\AssistantTurnClock;
 use App\Services\AssistantTableService;
 use App\Support\AuditOrigin;
+use App\Services\AssistantTransferService;
+use App\Services\AssistantTurnClock;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -52,7 +53,7 @@ class RunAssistantTurn implements ShouldQueue
     {
         app(AssistantTurnClock::class)->start();
 
-        $service = new AssistantChatService();
+        $service = new AssistantChatService;
         $user = User::find($this->user_id);
 
         if (! $user) {
@@ -113,7 +114,8 @@ class RunAssistantTurn implements ShouldQueue
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
                 'reply' => ['type' => 'text', 'text' => $text]
-                    + ($tables || $links || $clarification || $action ? ['message_id' => ($tables ?? $links ?? $clarification ?? $action)['message_id']] : [])
+                    + ($tables || $links || $clarification || $action || $transfers ? ['message_id' => ($tables ?? $links ?? $clarification ?? $action ?? $transfers)['message_id']] : [])
+                    + ($transfers ? ['transfers' => $transfers['transfers']] : [])
                     + ($clarification ? ['clarification' => $clarification['clarification']] : [])
                     + ($action ? ['action' => $action['action']] : [])
                     + ($tables ? ['tables' => $tables['tables']] : [])
@@ -122,6 +124,7 @@ class RunAssistantTurn implements ShouldQueue
             ]));
         } catch (Throwable $e) {
             $this->markFailed($e, $service, $user);
+            $transfers = app(AssistantTransferService::class)->attach($this->run_id, $this->conversation_id);
         } finally {
             app()->forgetInstance(AuditOrigin::CHAT);
         }
@@ -142,7 +145,7 @@ class RunAssistantTurn implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        $service = new AssistantChatService();
+        $service = new AssistantChatService;
 
         if ($user = User::find($this->user_id)) {
             if ($exception && ! in_array($service->findRun($this->run_id)['status'] ?? null, ['done', 'failed'], true)) {
@@ -186,3 +189,4 @@ class RunAssistantTurn implements ShouldQueue
         }
     }
 }
+        app(AssistantTransferService::class)->discard($this->run_id);

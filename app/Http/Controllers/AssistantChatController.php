@@ -13,6 +13,7 @@ use App\Http\Requests\Assistant\Chat\AssistantChatRunRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatSuggestionRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatTableRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatUsageRequest;
+use App\Http\Requests\Assistant\Chat\AssistantChatTransferRequest;
 use App\Http\Resources\Assistant\Chat\AssistantChatConversationCollection;
 use App\Http\Resources\Assistant\Chat\AssistantChatConversationResource;
 use App\Http\Resources\Assistant\Chat\AssistantChatQueuedResource;
@@ -30,6 +31,7 @@ use App\Services\AssistantClarificationService;
 use App\Services\AssistantGuideService;
 use App\Services\AssistantTableService;
 use App\Support\FailedTurnFilter;
+use App\Services\AssistantTransferService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Str;
@@ -820,3 +822,41 @@ class AssistantChatController extends Controller
         return collect(app(AssistantActionService::class)->view($card))->except(['history_line'])->all();
     }
 }
+
+    /**
+     * @OA\Get(
+     *     path="/assistant/chat/messages/{message_id}/transfers",
+     *     tags={"Assistant › Chat"},
+     *     summary="Traslados pendientes de un mensaje de Blessi",
+     *     description="Devuelve los traslados pendientes que Blessi mostró en ese mensaje, consultados de nuevo con lo que hay ahora y con los permisos de la persona: cada uno con su referencia, de dónde a dónde, bodega, fecha, total y la curva (unidades por talla). No trae identificadores internos. `count` es lo que hay ahora y `original_count` lo que había cuando Blessi contestó.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="message_id", in="path", required=true, description="Mensaje de Blessi que trae los traslados.", @OA\Schema(type="string")),
+     *
+     *     @OA\Response(response=200, description="Los traslados pendientes.", @OA\JsonContent(type="object", @OA\Property(property="data", type="object"), @OA\Property(property="message", type="string"), @OA\Property(property="error", type="boolean"))),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=404, description="El mensaje no existe, no es de esta persona o ya no trae traslados."),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function transfers(AssistantChatTransferRequest $request, $message_id)
+    {
+        try {
+            return $this->successResponse(
+                app(AssistantTransferService::class)->load($request->user(), $message_id),
+                $this->getMessage('Success'),
+                200
+            );
+        } catch (McpFailure $e) {
+            return $this->errorResponse(['message' => $e->getMessage()], ($e->payload['type'] ?? null) === 'permission' ? 403 : 422);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }

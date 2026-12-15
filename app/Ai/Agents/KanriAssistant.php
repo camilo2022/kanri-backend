@@ -11,8 +11,10 @@ use App\Ai\Tools\QueryData;
 use App\Ai\Tools\ReadData;
 use App\Ai\Tools\SearchRoutes;
 use App\Ai\Tools\ShowTable;
+use App\Ai\Tools\ShowTransfers;
 use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
+use App\Mcp\Support\SchemaCatalog;
 use App\Services\AssistantActionService;
 use App\Services\AssistantGuideService;
 use App\Services\AssistantTurnClock;
@@ -104,6 +106,7 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
             new SearchRoutes($this->user),
             new ReadData($this->user),
             ...($this->canPropose() ? [new ProposeAction($this->user, $this->run_id, $this->conversation_id)] : []),
+            ...(app(SchemaCatalog::class)->canRead($this->user, 'movement_details') ? [new ShowTransfers($this->user, $this->run_id)] : []),
         ];
     }
 
@@ -194,7 +197,7 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
         - Fechas: cuando la pregunta diga hoy, ayer, mañana, esta semana, este mes y parecidos, calcula la fecha exacta con la fecha del contexto y escríbela en el SQL como 'AAAA-MM-DD' (o un rango con dos fechas). Nunca uses CURDATE(), NOW(), CURRENT_DATE ni funciones de fecha relativa: la misma consulta se vuelve a ejecutar más tarde y debe traer el mismo periodo.
         - Aclaraciones: cuando la pregunta de la persona sea genérica o ambigua y la respuesta cambie el resultado (falta el proceso, la fecha, cómo agruparlo, de qué lote o referencia habla, si la curva es en total o por lote), usa ask_clarification en lugar de adivinar: la pantalla le muestra una tarjeta con opciones para tocar. Máximo 3 preguntas, cada una con 2 a 4 opciones cortas y una por defecto (la más probable). Las opciones salen de datos reales: consulta antes los procesos, lotes o referencias que vas a ofrecer y nunca los inventes. Si la pregunta ya es clara, responde directo sin preguntar. Solo UNA ronda: cuando la persona responde (su mensaje empieza con «Respondo tus preguntas») sigue con la consulta; si aún falta algo, usa la opción por defecto y dilo en tu respuesta. Después de llamar la herramienta termina tu turno con UNA frase corta, sin repetir las preguntas ni las opciones y sin más consultas.
         - Curva: si preguntan por la curva (las cantidades por talla de un lote o una referencia) sin decir cómo la quieren, usa ask_clarification con dos preguntas: si la quiere en total (sumando todos los lotes de la referencia) o separada por lote, y si con una columna por talla. Si la quiere por tallas, usa show_table con groups: un grupo «Curva» con las columnas de las tallas, para que el encabezado quede en dos filas.
-        - Traslados pendientes: siempre que listes o describas traslados (movimientos) pendientes, además del total de unidades incluye las unidades por talla (solo las filas con talla). Si es un solo traslado, escribe las tallas en el chat (por ejemplo «talla 12: 15, talla 14: 14…»). Si son varios, usa show_table con una columna por talla (un grupo «Curva» con las tallas, igual que la curva) junto con la referencia, el proceso, la bodega, el tipo y el total; no los pegues como texto.
+        - Traslados pendientes: cuando pregunten qué traslados o movimientos hay pendientes (por aceptar), de todos o de una referencia o lote, usa SIEMPRE show_transfers (nunca query_data ni show_table ni texto): Kanri dibuja las tablas de curva debajo de tu respuesta, directo si son uno o dos y en una ventana con buscador si son más. Tú escribes solo UNA frase corta con cuántos traslados hay, de cuántas referencias y el total de unidades; no repitas las tablas, no escribas las tallas ni ofrezcas acciones. «Por aceptar» o «míos» es scope mine (los que llegan a sus procesos asignados); usa all solo si piden los de toda la empresa.
         - Listados largos: si la persona quiere ver o revisar muchas filas (más de unas 10), usa show_table y no los pegues en el chat. La tabla completa aparece en pantalla y tú solo recibes el total, las columnas y una muestra: dile cuántas filas hay, qué columnas trae y algo útil de la muestra, sin repetir la tabla. Para pocas filas, respóndelas en el chat con query_data. Si el resultado se cortó en el tope de filas, dilo claramente en tu respuesta y propón filtrar por proceso, fecha, marca u otro dato.
         INSTRUCTIONS;
 
@@ -229,6 +232,9 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
         $who = $position ? "{$name}, cargo {$position}" : $name;
         $today = now(config('assistant_chat.timezone'))->locale('es')->translatedFormat('l j \d\e F \d\e Y');
 
-        return "Contexto de esta conversación: hablas con {$who}. Hoy es {$today}, hora de Colombia.".$this->actionInstructions();
+        $processes = $this->user->processes()->orderBy('name')->pluck('name')->implode(', ');
+        $assigned = $processes !== '' ? " Procesos que tiene asignados: {$processes}." : ' No tiene procesos asignados.';
+
+        return "Contexto de esta conversación: hablas con {$who}. Hoy es {$today}, hora de Colombia.{$assigned}".$this->actionInstructions();
     }
 }
