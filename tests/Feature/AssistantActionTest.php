@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Ai\Agents\KanriAssistant;
 use App\Ai\Tools\ProposeAction;
-use App\Exceptions\AssistantActionInvalid;
 use App\Mcp\McpFailure;
 use App\Models\MovementDetail;
 use App\Models\Permission;
@@ -17,7 +16,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Laravel\Ai\Messages\AssistantMessage;
-use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Tools\Request as ToolRequest;
 use Tests\Support\MakesPeople;
@@ -116,19 +114,18 @@ class AssistantActionTest extends TestCase
         return $this->transfer->movement_detail_quantities()->orderBy('size_id')->pluck('quantity', 'size_id')->map(fn ($quantity) => (int) $quantity)->all();
     }
 
-    public function test_actions_are_only_offered_with_permission_sonnet_and_no_attachments(): void
+    public function test_actions_are_offered_with_permission_to_any_model_and_never_with_attachments(): void
     {
-        $this->assertTrue($this->actions()->available($this->user, self::SONNET, false));
-        $this->assertFalse($this->actions()->available($this->user, self::HAIKU, false));
-        $this->assertFalse($this->actions()->available($this->user, self::SONNET, true));
-        $this->assertFalse($this->actions()->available($this->makeUser(['assistant.chat']), self::SONNET, false));
+        $this->assertTrue($this->actions()->available($this->user, false));
+        $this->assertFalse($this->actions()->available($this->user, true));
+        $this->assertFalse($this->actions()->available($this->makeUser(['assistant.chat']), false));
 
         $names = fn (User $user, string $model, bool $files) => collect((new KanriAssistant($user, $model, $files, $this->conversation_id, 'run'))->tools())->map(fn ($tool) => $tool->name())->all();
 
         $this->assertContains('propose_action', $names($this->user, self::SONNET, false));
-        $this->assertNotContains('propose_action', $names($this->user, self::HAIKU, false));
+        $this->assertContains('propose_action', $names($this->user, self::HAIKU, false));
         $this->assertNotContains('propose_action', $names($this->user, self::SONNET, true));
-        $this->assertNotContains('propose_action', $names($this->makeUser(['assistant.chat']), self::SONNET, false));
+        $this->assertNotContains('propose_action', $names($this->makeUser(['assistant.chat']), self::HAIKU, false));
     }
 
     public function test_only_the_whitelisted_and_enabled_actions_can_be_proposed(): void

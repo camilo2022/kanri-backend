@@ -49,11 +49,11 @@ class AssistantActionService
     }
 
     /**
-     * ¿Blessi puede proponer acciones en este turno? Con el permiso de escribir, el modelo que escribe (Sonnet) y sin adjuntos.
+     * ¿Blessi puede proponer acciones en este turno? Con el permiso de escribir, con cualquier modelo y sin adjuntos.
      */
-    public function available(User $user, string $model, bool $with_files): bool
+    public function available(User $user, bool $with_files): bool
     {
-        return $this->enabled() !== [] && $this->canWrite($user) && $model === config('assistant_chat.write.model') && ! $with_files;
+        return $this->enabled() !== [] && $this->canWrite($user) && ! $with_files;
     }
 
     public function registered(string $run_id): ?array
@@ -211,7 +211,7 @@ class AssistantActionService
      * que ya se resolvió (o venció) no vuelve a pendiente ni se ejecuta otra vez.
      *
      * @param  array<string, mixed>  $input  Lo editable de la tarjeta (cantidades, observación)
-     * @return array<string, mixed>  La tarjeta con su estado final
+     * @return array<string, mixed> La tarjeta con su estado final
      */
     public function confirm(User $user, string $message_id, string $code, array $input): array
     {

@@ -82,14 +82,13 @@ return [
     // Minutos que viven las tablas en caché (ds_chat_*) y los restos huérfanos antes de que la limpieza por hora los borre.
     'temp_clean_minutes' => 60,
 
-    // Acciones de escritura de Blessi. Solo las de esta lista blanca, con el permiso `assistant.chat.write`, con el modelo que
-    // escribe (Sonnet) y nunca en un mensaje con adjuntos. Blessi propone, la persona confirma en una tarjeta que vence a los
+    // Acciones de escritura de Blessi. Solo las de esta lista blanca, con el permiso `assistant.chat.write`, con cualquier
+    // modelo y nunca en un mensaje con adjuntos. Blessi propone, la persona confirma en una tarjeta que vence a los
     // `ticket_minutes` y la ejecución usa la misma ruta y los mismos permisos que la pantalla. `fields` son los campos que Blessi puede
     // mandar y `editable` los que la persona puede cambiar en la tarjeta. Las acciones de la etapa 2 (enviar traslado y programar
     // lotes) están declaradas pero apagadas hasta revisar sus rutas.
     'write' => [
         'permission' => 'assistant.chat.write',
-        'model' => 'claude-sonnet-5-5',
         'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),
         'actions' => [
             'approve_transfer' => [
