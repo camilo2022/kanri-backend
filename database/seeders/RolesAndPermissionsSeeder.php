@@ -306,12 +306,6 @@ class RolesAndPermissionsSeeder extends Seeder
                 ],
             ],
             [
-                'role' => ['name' => 'audits', 'title' => 'Auditorías', 'description' => 'Gestión de logs de auditorías'],
-                'permissions' => [
-                    ['name' => 'audits.all', 'title' => 'Ver historial de cambios', 'description' => 'Permite ver el historial de cambios de cada registro.'],
-                ],
-            ],
-            [
                 'role' => ['name' => 'workflow', 'title' => 'Procesos y Subprocesos', 'description' => 'Gestión de procesos y subprocesos'],
                 'permissions' => [
                     ['name' => 'workflow.processes.all', 'title' => 'Listar procesos.', 'description' => 'Permite listar procesos..'],

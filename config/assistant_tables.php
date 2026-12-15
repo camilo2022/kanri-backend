@@ -425,9 +425,6 @@ return [
             23 => 'users.workflow.assign',
             24 => 'workflow.processes.subprocesses.all',
         ],
-        'audits' => [
-            0 => 'audits.all',
-        ],
     ],
 
 ];
