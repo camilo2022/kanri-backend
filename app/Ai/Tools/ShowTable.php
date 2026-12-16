@@ -39,7 +39,6 @@ class ShowTable implements Tool
                 'columns' => $schema->array()->items($schema->string())->description('Nombres EXACTOS (los alias) de las columnas del resultado que van debajo de ese título, por ejemplo las tallas. Mínimo 2.')->required(),
             ]))->description('Opcional. Grupos de columnas con un título común (encabezado en dos filas). Las columnas de un grupo se muestran juntas.'),
             'merge' => $schema->array()->items($schema->string())->description('Opcional. Nombres EXACTOS (los alias) de las primeras columnas del resultado que se combinan cuando su valor se repite en filas seguidas, por ejemplo ["Referencia"] cuando un lote sale en varias filas (una por destino). Deben ser las columnas iniciales, de corrido desde la primera. El Excel lleva el valor en cada fila.'),
-            'filters' => $schema->array()->items($schema->string())->description('Opcional. Nombres EXACTOS de las columnas por las que la persona puede filtrar en la ventana (máximo 6). Pídelos cuando la columna esté en la tabla y sea una de las propiedades filtrables del mapa de datos. Sin ellos, Kanri filtra solo por columnas de texto con pocos valores.'),
             'include_deleted' => $schema->boolean()->description('true para incluir también los registros eliminados. Por defecto no aparecen.'),
         ];
     }
@@ -49,7 +48,7 @@ class ShowTable implements Tool
         $sql = (string) ($request['sql'] ?? null);
         $title = trim((string) ($request['title'] ?? '')) ?: 'Resultado de la consulta';
         $include_deleted = $request->boolean('include_deleted');
-        $layout = ['groups' => (array) ($request['groups'] ?? []), 'merge' => (array) ($request['merge'] ?? []), 'filters' => (array) ($request['filters'] ?? [])];
+        $layout = ['groups' => (array) ($request['groups'] ?? []), 'merge' => (array) ($request['merge'] ?? [])];
         $service = app(AssistantTableService::class);
 
         return $this->execute($this->user, 'show_table', ['sql' => $sql, 'title' => $title], function () use ($service, $sql, $title, $include_deleted, $layout) {

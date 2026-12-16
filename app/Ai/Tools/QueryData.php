@@ -40,7 +40,6 @@ class QueryData implements Tool
                 'columns' => $schema->array()->items($schema->string())->description('Nombres EXACTOS (los alias) de las columnas del grupo, por ejemplo ["De", "A"]. Mínimo 2.')->required(),
             ]))->description('Opcional, solo si el resultado pasa a tabla. Grupos de columnas con un título común (encabezado en dos filas).'),
             'merge' => $schema->array()->items($schema->string())->description('Opcional, solo si el resultado pasa a tabla. Nombres EXACTOS de las primeras columnas que se combinan cuando su valor se repite en filas seguidas, por ejemplo ["Referencia"] cuando un lote sale en varias filas (una por destino). Deben ser las columnas iniciales, de corrido desde la primera.'),
-            'filters' => $schema->array()->items($schema->string())->description('Opcional, solo si el resultado pasa a tabla. Nombres EXACTOS de las columnas por las que la persona puede filtrar en la ventana (máximo 6): pídelos cuando la columna esté en la tabla y sea una propiedad filtrable del mapa de datos.'),
             'only_for_me' => $schema->boolean()->description('true solo para una búsqueda interna tuya (candidatos, resolver un id, verificar referencias): recibes las filas y no se crea tabla. Nunca para un listado que la persona pidió ver.'),
             'include_deleted' => $schema->boolean()->description('true para incluir también los registros eliminados (borrado lógico). Por defecto no aparecen.'),
         ];
@@ -54,7 +53,7 @@ class QueryData implements Tool
         $max_rows = config('assistant_chat.max_rows');
         $include_deleted = $request->boolean('include_deleted');
         $only_for_me = $request->boolean('only_for_me');
-        $layout = ['groups' => (array) ($request['groups'] ?? []), 'merge' => (array) ($request['merge'] ?? []), 'filters' => (array) ($request['filters'] ?? [])];
+        $layout = ['groups' => (array) ($request['groups'] ?? []), 'merge' => (array) ($request['merge'] ?? [])];
         $service = app(AssistantTableService::class);
 
         return $this->execute($this->user, 'query_data', ['sql' => $sql], function () use ($service, $sql, $title, $max_rows, $include_deleted, $only_for_me, $layout) {

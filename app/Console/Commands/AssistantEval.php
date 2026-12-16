@@ -259,7 +259,6 @@ class AssistantEval extends Command
         $meta = $message?->meta ?: [];
         $queries = collect($meta['queries'] ?? []);
         $sql = $queries->whereIn('tool', ['query_data', 'show_table']);
-        $transfers = $queries->where('tool', 'show_transfers');
 
         $this->addCost($run_id);
 
@@ -272,8 +271,8 @@ class AssistantEval extends Command
             'consultas' => $queries->count(),
             'origenes' => $sql->pluck('origen')->countBy()->all(),
             'consultas_guia' => $sql->pluck('consulta_guia')->filter()->values()->all(),
-            'filas' => $sql->sum(fn (array $query) => (int) ($query['filas'] ?? 0)) + $transfers->count(),
-            'angulos' => $angles = array_values(array_unique(array_merge($this->anglesFromQueries($sql), $transfers->isNotEmpty() ? ['trazabilidad'] : []))),
+            'filas' => $sql->sum(fn (array $query) => (int) ($query['filas'] ?? 0)),
+            'angulos' => $angles = array_values(array_unique($this->anglesFromQueries($sql))),
             'angulo_tablas' => $this->angleLabel($angles),
             'detalle' => $queries->map(fn (array $query) => ['tool' => $query['tool'], 'origen' => $query['origen'], 'consulta_guia' => $query['consulta_guia'], 'filas' => $query['filas'], 'sql' => mb_substr((string) $query['sql'], 0, 700)])->all(),
             'angulo_texto' => $this->angleFromText((string) $message?->content),

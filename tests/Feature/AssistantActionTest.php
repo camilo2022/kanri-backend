@@ -221,7 +221,12 @@ class AssistantActionTest extends TestCase
 
         $this->assertSame(MovementDetail::APPROVED, $this->transfer->fresh()->status);
         $this->assertSame('confirmed', $message->fresh()->meta['action']['status']);
-        $this->assertSame('ai', $this->transfer->audits()->latest('id')->value('origin'));
+        $this->assertSame(35, $message->fresh()->meta['action']['units'], 'la tarjeta resuelta guarda las unidades del traslado');
+        $audit = $this->transfer->audits()->latest('id')->first();
+
+        $this->assertSame('assistant', $audit->origin);
+        $this->assertSame($this->user->getMorphClass(), $audit->user_type);
+        $this->assertSame($this->user->id, $audit->user_id);
     }
 
     public function test_the_person_can_lower_the_accepted_quantities_but_never_above_what_was_sent(): void

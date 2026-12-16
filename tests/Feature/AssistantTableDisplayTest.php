@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Resources\Assistant\Chat\AssistantChatTableResource;
 use App\Models\User;
 use App\Services\AssistantChatService;
 use App\Services\AssistantTableService;
@@ -131,26 +132,24 @@ class AssistantTableDisplayTest extends TestCase
         $this->assertSame([], $this->service()->mergeFor(['Nada'], $columns));
     }
 
-    public function test_filters_only_accept_columns_of_the_result_up_to_the_limit(): void
-    {
-        $columns = ['Referencia', 'Destino', 'Marca'];
-
-        $this->assertSame(['Destino', 'Marca'], $this->service()->filtersFor(['Destino', 'Nada', 'Marca', 'Destino', 7], $columns));
-
-        config(['assistant_chat.table_max_filters' => 1]);
-
-        $this->assertSame(['Destino'], $this->service()->filtersFor(['Destino', 'Marca'], $columns));
-    }
-
-    public function test_merge_and_filters_are_saved_with_the_table_in_the_message(): void
+    public function test_merge_is_saved_with_the_table_in_the_message(): void
     {
         $message = $this->answer();
-        $this->service()->register('run-layout', $this->table(12) + ['merge' => ['Referencia'], 'filters' => ['Destino']]);
+        $this->service()->register('run-layout', $this->table(12) + ['merge' => ['Referencia']]);
         $this->service()->attach('run-layout', $this->conversation_id);
 
         $saved = $message->refresh()->meta['tables'][0];
 
         $this->assertSame(['Referencia'], $saved['merge']);
-        $this->assertSame(['Destino'], $saved['filters']);
+    }
+
+    public function test_the_table_resource_sends_merge_to_the_screen(): void
+    {
+        $table = (new AssistantChatTableResource([
+            'title' => 'Lotes', 'columns' => ['Referencia', 'Destino'], 'groups' => [], 'merge' => ['Referencia'],
+            'rows' => [], 'total' => 0, 'truncated' => false, 'original_total' => 0, 'answered_at' => null, 'loaded_at' => null, 'refreshed' => false,
+        ]))->toArray(request());
+
+        $this->assertSame(['Referencia'], $table['merge']);
     }
 }

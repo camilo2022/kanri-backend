@@ -217,7 +217,6 @@ class AssistantTableService
                 'include_deleted' => $table['include_deleted'],
                 'groups' => $table['groups'] ?? [],
                 'merge' => $table['merge'] ?? [],
-                'filters' => $table['filters'] ?? [],
                 'total' => $table['row_count'],
                 'display' => $this->displayFor($table['row_count']),
                 'truncated' => $table['truncated'],
@@ -287,8 +286,7 @@ class AssistantTableService
      * Crea la tabla de una consulta y, si trae filas, la anota para ligarla a la respuesta del turno. Es lo que hacen show_table
      * y query_data cuando el resultado supera las filas de un listado en texto.
      *
-     * @param  array{groups?: array<int, mixed>, merge?: array<int, mixed>, filters?: array<int, mixed>}  $layout  cómo se dibuja:
-     *                                                                                                             grupos de columnas, columnas combinadas y filtros
+     * @param  array{groups?: array<int, mixed>, merge?: array<int, mixed>}  $layout  cómo se dibuja: grupos de columnas y columnas combinadas
      * @return array{token: string|null, columns: array<int, string>, row_count: int, truncated: bool}
      */
     public function publish(User $user, string $run_id, string $sql, string $title, bool $include_deleted = false, array $layout = []): array
@@ -300,7 +298,6 @@ class AssistantTableService
                 'token' => $table['token'], 'title' => $title, 'sql' => $sql, 'include_deleted' => $include_deleted,
                 'groups' => $this->groupsFor((array) ($layout['groups'] ?? []), $table['columns']),
                 'merge' => $this->mergeFor((array) ($layout['merge'] ?? []), $table['columns']),
-                'filters' => $this->filtersFor((array) ($layout['filters'] ?? []), $table['columns']),
                 'row_count' => $table['row_count'], 'truncated' => $table['truncated'],
             ]);
         }
@@ -329,20 +326,6 @@ class AssistantTableService
         }
 
         return $valid;
-    }
-
-    /**
-     * Columnas por las que la persona puede filtrar en la ventana: solo las del resultado, sin repetir y hasta el máximo de la config.
-     *
-     * @param  array<int, mixed>  $filters
-     * @param  array<int, string>  $columns
-     * @return array<int, string>
-     */
-    public function filtersFor(array $filters, array $columns): array
-    {
-        $valid = array_values(array_unique(array_filter($filters, fn ($name) => is_string($name) && in_array($name, $columns, true))));
-
-        return array_slice($valid, 0, (int) config('assistant_chat.table_max_filters', 6));
     }
 
     /**
@@ -412,7 +395,6 @@ class AssistantTableService
             'columns' => $data['columns'],
             'groups' => $saved['groups'] ?? [],
             'merge' => $saved['merge'] ?? [],
-            'filters' => $saved['filters'] ?? [],
             'rows' => $data['rows'],
             'total' => $data['row_count'],
             'truncated' => $data['truncated'],

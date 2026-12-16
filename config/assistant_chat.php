@@ -59,8 +59,6 @@ return [
     'table_inline_max_rows' => 10,
     'table_max_rows' => 5000,
     'table_max_per_answer' => 3,
-    // Columnas por las que la persona puede filtrar una tabla (las que pide Blessi con `filters`).
-    'table_max_filters' => 6,
     'table_sample_rows' => 20,
     'table_minutes' => 20,
 

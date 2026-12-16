@@ -284,7 +284,11 @@ class AssistantActionService
             app()->forgetInstance(AuditOrigin::CHAT);
         }
 
-        return $this->resolve($message, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']));
+        $units = isset($data['quantities'])
+            ? collect($data['quantities'])->sum(fn ($row) => (int) $row['quantity'])
+            : (int) $detail?->movement_detail_quantities->sum('quantity');
+
+        return $this->resolve($message, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), ['units' => $units]);
     }
 
     public function cancel(User $user, string $message_id, string $code): array
@@ -328,12 +332,13 @@ class AssistantActionService
      *
      * @return array<string, mixed>
      */
-    private function resolve(ConversationMessage $message, string $status, string $result): array
+    private function resolve(ConversationMessage $message, string $status, string $result, array $extra = []): array
     {
         $meta = $message->meta ?: [];
         $card = $meta['action'] ?? [];
         $card['status'] = $status;
         $card['result'] = $result;
+        $card = $extra + $card;
         $card['history_line'] = match ($status) {
             self::CONFIRMED => 'Resultado de la tarjeta: la persona la confirmó y la acción se ejecutó. '.$result,
             self::CANCELLED => 'Resultado de la tarjeta: la persona la canceló; no se hizo ningún cambio.',

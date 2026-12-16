@@ -120,6 +120,7 @@ use Laravel\Ai\Models\Conversation;
  *         @OA\Property(property="title", type="string", example="Curva"),
  *         @OA\Property(property="columns", type="array", @OA\Items(type="string"), example={"T06","T08","T10"})
  *     )),
+ *     @OA\Property(property="merge", type="array", description="Primeras columnas que se combinan (rowspan) cuando su valor se repite en filas seguidas; se calcula sobre las filas visibles. En el Excel cada fila lleva su valor.", @OA\Items(type="string")),
  *     @OA\Property(property="rows", type="array", @OA\Items(type="array", @OA\Items(type="object"))),
  *     @OA\Property(property="total", type="integer", description="Filas de esta carga."),
  *     @OA\Property(property="truncated", type="boolean"),

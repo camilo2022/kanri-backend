@@ -46,25 +46,55 @@ Una misma frase sobre lotes puede hablar de tres cosas distintas. Cada ángulo s
 Las guías de programación, trazabilidad y productividad traen las consultas ya armadas para cada ángulo.
 
 ## Personas
-- `employees` (person_id → people; position_id → Cargos; start_date, end_date: sin end_date = activo)
+- `employees` (person_id → people; position_id → Cargos; start_date = fecha de ingreso y end_date = fecha de fin del contrato; end_date NO dice si el empleado está activo: eso lo dice deleted_at, ver «Activo e inactivo»)
   → `people` (names, last_names, document, gender_id → Géneros).
 - Los datos personales sensibles (documento, teléfono, correo, dirección) no se muestran en el chat.
 - Ubicación: `countries`, `departments`, `cities`.
 
+## Insumos, rollos y metros disponibles
+- Un **rollo** es un insumo: vive en `subitems` (catálogo «Insumos», uniendo `items` por nombre) con nombre como «ROLLO 15874» y descripción como «IBIZA BLACK · 59.0 M». Sus datos están en `settings` (JSON): `settings.values.meters` = los metros del rollo, `settings.values.width` = el ancho, `settings.values.roll` = el número del rollo y `settings.values.entry_date` = la fecha de entrada. **La descripción («IBIZA BLACK · 59.0 M») es solo un texto armado con la tela, el color y los metros: nunca saques la tela ni el color de ahí** (IBIZA BLACK no es una tela). (`settings.values.used` es un dato viejo que vino del Siver: no se usa para saber la disponibilidad.)
+- **Tela, color y proveedor de un rollo** son relaciones en `model_has_subitems` donde `subitem_id` = el rollo: la fila con `model_type = 'App\\Models\\Supply'` trae en `model_id` el insumo que es su **tela** (IBIZA); la de `model_type = 'App\\Models\\Color'`, su **color** (catálogo Colores: NEGRO, AZUL…, que es el color real aunque la descripción diga BLACK); la de `model_type = 'App\\Models\\Supplier'`, su proveedor. Al revés, los rollos de una tela son las filas con `model_type = 'App\\Models\\Supply'` y `model_id` = la tela (siempre unidas a `subitems` de «Insumos», porque esa tabla también guarda el tipo de cada insumo). Las telas de una **referencia** son los insumos de su ficha técnica: filas con `model_type = 'App\\Models\\TechnicalSheet'`, `model_id` = la ficha y `subitem_id` = el insumo.
+- Un rollo se **asigna a un lote** con una fila de `production_order_details` (`model_type = 'App\\Models\\Supply'`, `model_id` = el id del rollo, `production_order_id` = el lote) cuyos metros asignados están en `settings.quantity`.
+- **Metros disponibles de un rollo** = `settings.values.meters` − la suma de `settings.quantity` de todas sus asignaciones. Es la misma cuenta que hace Kanri al asignar un rollo a un lote («la cantidad solicitada supera la cantidad disponible del rollo»). Sí puedes consultar esa disponibilidad: cuando pregunten si un rollo tiene metros para asignar, calcula esta resta y di los metros del rollo, los asignados y los disponibles. No mandes a la persona a otro lado.
+
+```sql
+SELECT s.name AS `Rollo`, CAST(JSON_UNQUOTE(JSON_EXTRACT(s.settings, '$.values.meters')) AS DECIMAL(12,2)) AS `Metros del rollo`,
+ COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.quantity')) AS DECIMAL(12,2))) FROM production_order_details d WHERE d.model_type = 'App\\Models\\Supply' AND d.model_id = s.id), 0) AS `Metros asignados`
+FROM subitems s
+JOIN items i ON i.id = s.item_id AND i.name = 'Insumos'
+WHERE s.name = '[ROLLO]'
+```
+- Rollos de las telas de una referencia, con su color y sus metros (para «¿qué rollos hay para la referencia X?» o «¿hay metros para asignar?»; sin la referencia, quita ese filtro y pon el rollo o la tela):
+
+```sql
+SELECT s.name AS `Rollo`, tela.name AS `Tela`, co.name AS `Color`, CAST(JSON_UNQUOTE(JSON_EXTRACT(s.settings, '$.values.meters')) AS DECIMAL(12,2)) AS `Metros del rollo`,
+ COALESCE((SELECT SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.quantity')) AS DECIMAL(12,2))) FROM production_order_details d WHERE d.model_type = 'App\\Models\\Supply' AND d.model_id = s.id), 0) AS `Metros asignados`
+FROM technical_sheets ts
+JOIN products pr ON pr.id = ts.product_id
+JOIN model_has_subitems fs ON fs.model_type = 'App\\Models\\TechnicalSheet' AND fs.model_id = ts.id
+JOIN subitems tela ON tela.id = fs.subitem_id
+JOIN model_has_subitems rl ON rl.model_type = 'App\\Models\\Supply' AND rl.model_id = tela.id
+JOIN subitems s ON s.id = rl.subitem_id
+JOIN items i ON i.id = s.item_id AND i.name = 'Insumos'
+LEFT JOIN model_has_subitems mc ON mc.model_type = 'App\\Models\\Color' AND mc.subitem_id = s.id
+LEFT JOIN subitems co ON co.id = mc.model_id
+WHERE pr.code = '[REFERENCIA]'
+```
+- Los metros disponibles salen de restar «Metros asignados» a «Metros del rollo» (en la tabla puedes calcular esa columna en el SQL). Un rollo solo se puede asignar a una referencia si es de una de sus telas.
+- Asignar el rollo a una referencia es una acción de escritura que Blessi no hace: dile a la persona cuántos metros hay y que lo agregue en la ficha o en el lote.
+
+## Activo e inactivo
+- En Kanri un registro está **activo si `deleted_at` es NULL** e **inactivo si `deleted_at` tiene fecha**. Vale para empleados, catálogos (marcas, cargos, procesos, colecciones…), personas, usuarios y toda entidad con borrado lógico. Ninguna otra columna define si algo está activo: `end_date` de un empleado es la fecha de fin de su contrato, no su estado; un `status` es el estado de un proceso, no si el registro existe.
+- Las consultas ya excluyen los eliminados por defecto (el ejecutor del asistente filtra `deleted_at IS NULL` en cada tabla), así que para «activos» **no hace falta ningún filtro extra**: una consulta normal ya trae solo activos.
+- Para «inactivos», «retirados», «eliminados» o «dados de baja» se pasa `include_deleted = true` y se filtra `deleted_at IS NOT NULL` (con `include_deleted` solo, se traen activos e inactivos mezclados).
+
 ## Reglas para consultar con el mapa
-- Los registros eliminados (deleted_at) ya vienen excluidos. Escribe siempre solo las columnas necesarias. LIMIT solo en consultas internas (only_for_me); las que van a tabla no llevan LIMIT, el servidor pone su tope.
+- Los registros eliminados (deleted_at) ya vienen excluidos (ver «Activo e inactivo»). Escribe siempre solo las columnas necesarias. LIMIT solo en consultas internas (only_for_me); las que van a tabla no llevan LIMIT, el servidor pone su tope.
 - Los valores de JSON se leen con JSON_UNQUOTE(JSON_EXTRACT(settings, '$.campo')).
 
-## Tablas: columnas, combinar celdas y filtros
+## Tablas: columnas y combinar celdas
 - Las columnas las decide Blessi según la consulta; si la persona pide otras en su mensaje (la marca, la colección, un proceso), se agregan. Los nombres de las columnas son lo que la persona lee: alias en lenguaje del negocio, entre comillas invertidas.
 - Proceso: si la consulta es de un solo proceso, el proceso va en el título de la tabla («Lotes en lavandería por destino»). Si no se filtra por proceso y la tabla es de traslados o movimientos (tiene origen y destino), lleva el grupo «Proceso» con las columnas «De» y «A» (`groups`). En otras tablas (programación, productividad) el proceso es una columna «Proceso» sencilla.
 - Combinar celdas (`merge`): las primeras columnas de la tabla cuyo valor se repite en filas seguidas, por ejemplo «Referencia» cuando un lote sale en una fila por destino. Se pasan en orden, de corrido desde la primera columna.
-- Filtros (`filters`): Blessi los pide cuando la columna está en la tabla. Propiedades filtrables por entidad:
-  - Movimientos y traslados: Destino, Proceso (De y A), Marca y Colección.
-  - Productividad: Proceso, Puesto y Empleado.
-  - Programación: Proceso, Puesto, Marca, Colección, Estado del lote y Estado en el proceso.
-  - Lotes y órdenes de producción: Estado del lote, Marca, Colección y Lugar de producción.
-  - Productos y fichas técnicas: Marca, Colección, Categoría, Subcategoría, Tipo de prenda y Estado de la ficha.
-  - Personas y usuarios: Cargo, Área y Estado.
 - La Marca sale de `products.trademark_id` (catálogo Marcas) y la Colección de `technical_sheets.collection_id` (catálogo Colección), unidos por el nombre del catálogo.
-- Si Blessi no pide filtros, Kanri ofrece de respaldo los de las columnas de texto con 2 a 10 valores distintos (máximo 4). La tabla del chat (10 filas o menos) lleva combinación de celdas pero no filtros.
+- La tabla no lleva filtros por columna: la persona filtra con el buscador de la tabla. La tabla del chat (10 filas o menos) también combina celdas.

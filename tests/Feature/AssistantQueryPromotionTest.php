@@ -53,7 +53,7 @@ class AssistantQueryPromotionTest extends TestCase
     {
         $this->partialMock(AssistantTableService::class, function (MockInterface $mock) use ($rows, $truncated) {
             $mock->shouldReceive('publish')->andReturnUsing(function ($user, $run_id, $sql, $title, $include_deleted = false, $layout = []) use ($rows, $truncated, $mock) {
-                $mock->register($run_id, ['token' => 'tabla-falsa', 'title' => $title, 'sql' => $sql, 'include_deleted' => false, 'groups' => $layout['groups'] ?? [], 'merge' => $layout['merge'] ?? [], 'filters' => $layout['filters'] ?? [], 'row_count' => $rows, 'truncated' => $truncated]);
+                $mock->register($run_id, ['token' => 'tabla-falsa', 'title' => $title, 'sql' => $sql, 'include_deleted' => false, 'groups' => $layout['groups'] ?? [], 'merge' => $layout['merge'] ?? [], 'row_count' => $rows, 'truncated' => $truncated]);
 
                 return ['token' => 'tabla-falsa', 'columns' => ['lote', 'unidades'], 'row_count' => $rows, 'truncated' => $truncated];
             });
@@ -106,7 +106,7 @@ class AssistantQueryPromotionTest extends TestCase
         $this->assertSame('Lotes en lavandería hoy', $registered[0]['title']);
     }
 
-    public function test_la_promocion_conserva_los_grupos_la_combinacion_y_los_filtros(): void
+    public function test_la_promocion_conserva_los_grupos_y_la_combinacion(): void
     {
         $this->mock(SqlRunner::class, fn (MockInterface $mock) => $mock->shouldReceive('run')->once()->andReturn($this->outcome(11, true)));
         $this->mockTable(30);
@@ -114,14 +114,12 @@ class AssistantQueryPromotionTest extends TestCase
         $this->ask([
             'groups' => [['title' => 'Proceso', 'columns' => ['De', 'A']]],
             'merge' => ['Referencia'],
-            'filters' => ['Destino'],
         ]);
 
         $saved = app(AssistantTableService::class)->registered($this->run_id)[0];
 
         $this->assertSame([['title' => 'Proceso', 'columns' => ['De', 'A']]], $saved['groups']);
         $this->assertSame(['Referencia'], $saved['merge']);
-        $this->assertSame(['Destino'], $saved['filters']);
     }
 
     public function test_sin_titulo_usa_uno_generico(): void

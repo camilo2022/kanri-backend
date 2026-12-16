@@ -17,17 +17,13 @@ Sirve para responder dónde está un lote, qué llegó a un proceso, qué se env
 - Los procesos EXTRAVIADO y DISEÑO no cuentan como unidades en proceso.
 - Para encontrar un proceso se une `subitems` con `items` por el NOMBRE del catálogo ('Procesos'), nunca por un número fijo. Si la persona escribe solo el nombre, búscalo antes para obtener su id (o compáralo con `p.name`).
 
-## Convive con show_transfers
-
-Cuando la persona pide VER los traslados pendientes por aceptar (los suyos o los de una referencia o lote), usa show_transfers como siempre: Kanri arma las tablas. Esta guía cubre el resto: cifras por proceso, por lote y por fecha. Cuando show_transfers se retire, los pendientes se contestarán con las consultas de abajo.
-
 ## Plantillas (cambia solo lo que está entre corchetes: [PROCESO_ID], [NOMBRE_PROCESO], [DESDE], [HASTA], [REFERENCIA], [CORTE])
 
 Las columnas de estas consultas son una propuesta: tú decides cuáles van según lo que preguntó la persona, y si ella pide otras (la marca, la colección, un proceso de origen), las agregas. Los nombres de las columnas son lo que la persona lee en la tabla: déjalos tal cual (con sus mayúsculas y espacios, entre comillas invertidas). En «Inventario en [NOMBRE_PROCESO]» pon el nombre del proceso en minúscula, por ejemplo «Inventario en lavandería».
 
 La **referencia de un movimiento** es la del producto de su destino: `d.model_id` (con `d.model_type = 'App\\Models\\Product'`) es el producto del destino, que se une como `pd`, y `pr` es el producto de la ficha (el padre). `COALESCE(pd.code, pr.code)` da el código Stara (SD664146) en un destino STARA con producto propio y el del padre (BL764141) en los demás. Un filtro por referencia compara con los dos: `(pr.code = '[REFERENCIA]' OR pd.code = '[REFERENCIA]')`. Con el código del padre trae el lote con todos sus destinos; con el Stara, solo el destino STARA.
 
-**Lo que hay ahora en un proceso (por lote y destino).** Sirve para «qué hay», «dónde está» y, con el proceso BODEGA, «qué hay en bodega». Cambia el filtro `p.id = [PROCESO_ID]`; sin proceso, quítalo y agrupa por proceso. No lleva LIMIT. Pasa `merge` con `["Referencia"]` (un lote sale en una fila por destino) y `filters` con `["Destino"]`; el proceso va en el título.
+**Lo que hay ahora en un proceso (por lote y destino).** Sirve para «qué hay», «dónde está» y, con el proceso BODEGA, «qué hay en bodega». Cambia el filtro `p.id = [PROCESO_ID]`; sin proceso, quítalo y agrupa por proceso. No lleva LIMIT. Pasa `merge` con `["Referencia"]` (un lote sale en una fila por destino); el proceso va en el título.
 
 ```sql
 SELECT t.`Referencia`, t.`Destino`, t.`Llegaron`, t.`Salieron`, t.`Llegaron` - t.`Salieron` AS `Inventario en [NOMBRE_PROCESO]`
@@ -66,7 +62,7 @@ WHERE m.model_type = 'App\\Models\\Process' AND m.model_id = [PROCESO_ID]
 WHERE t.inventario > 0
 ```
 
-**En camino a un proceso** (traslados enviados que el proceso todavía no acepta). Da el aviso «Además, N lotes tienen unidades en camino a [proceso], todavía sin aceptar» y, si la persona pide verlos, la tabla.
+**Unidades pendientes de un proceso** (traslados enviados que el proceso todavía no acepta). Da el aviso «Además, N lotes tienen unidades pendientes por aceptar en [proceso]» y, si la persona pide verlos, la tabla.
 
 ```sql
 SELECT COUNT(DISTINCT CONCAT(pr.code, '-', po.cut)) AS lotes, SUM(q.quantity) AS unidades
@@ -81,7 +77,7 @@ WHERE m.model_type = 'App\\Models\\Process' AND m.model_id = [PROCESO_ID]
 ```
 
 ```sql
-SELECT CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, SUM(q.quantity) AS `En camino`
+SELECT CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, SUM(q.quantity) AS `Unidades pendientes`
 FROM movements m
 JOIN movement_details i ON i.movement_id = m.id AND i.status = 'Pendiente'
 JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL
@@ -94,10 +90,10 @@ WHERE m.model_type = 'App\\Models\\Process' AND m.model_id = [PROCESO_ID]
 GROUP BY pr.code, pd.code, po.cut, d.destination ORDER BY `Referencia`, `Destino`
 ```
 
-**Traslados pendientes de todos los procesos** (sin filtrar por proceso: la tabla lleva el grupo «Proceso» con «De» y «A»). Pasa `groups` con `[{"title": "Proceso", "columns": ["De", "A"]}]`, `merge` con `["Referencia"]` y `filters` con `["Destino", "De", "A"]`. Para uno solo de los procesos filtra por él y ponlo en el título.
+**Traslados pendientes de todos los procesos** (sin filtrar por proceso: la tabla lleva el grupo «Proceso» con «De» y «A»). Pasa `groups` con `[{"title": "Proceso", "columns": ["De", "A"]}]` y `merge` con `["Referencia"]`. Para uno solo de los procesos filtra por él y ponlo en el título.
 
 ```sql
-SELECT CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, o.name AS `De`, p.name AS `A`, SUM(q.quantity) AS `En camino`
+SELECT CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, o.name AS `De`, p.name AS `A`, SUM(q.quantity) AS `Unidades pendientes`
 FROM movements m
 JOIN subitems p ON p.id = m.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -156,20 +152,20 @@ ORDER BY t.orden, t.`Destino`
 ## Ejemplos (Pregunta → Qué hacer → Por qué)
 
 - «¿Qué tenemos en satélite?» (sin hilo) → pregunta con la tarjeta qué quiere ver. → «Hay» puede ser lo programado, lo que está ahora ahí o lo producido.
-- «¿Qué hay ahora en confección?», «¿cuántas unidades tiene hoy alistamiento?» → lo que hay ahora en el proceso, con su total y el aviso de lo que viene en camino. → «Ahora» y «hoy» hablan de las unidades que están ahí.
+- «¿Qué hay ahora en confección?», «¿cuántas unidades tiene hoy alistamiento?» → lo que hay ahora en el proceso, con su total y el aviso de lo que tiene pendiente por aceptar. → «Ahora» y «hoy» hablan de las unidades que están ahí.
 - «¿Qué llegó a confección ayer?» → lo que llegó entre dos fechas con ayer. → «Llegó» es un ingreso aprobado.
-- «¿Qué viene en camino a ensamble?» → en camino. → Son traslados que el proceso aún no acepta.
+- «¿Qué viene en camino a ensamble?» → unidades pendientes de ese proceso. → Son traslados que el proceso aún no acepta.
 - «¿En qué proceso quedó el lote BL172051-A?» → dónde está un lote y di el proceso donde le queda algo. → Es el recorrido del lote.
 - «Inventario de bodega por lote» → lo que hay ahora con el proceso BODEGA. → Bodega es el último proceso del flujo.
 - «¿Dónde está el lote SD664146-A?» (la referencia Stara) → dónde está un lote: la plantilla acepta la referencia padre o la Stara. → Un destino STARA con producto propio tiene su propio código.
-- «Muéstrame los traslados pendientes» → show_transfers. → Esa herramienta arma las tablas con permisos.
+- «Muéstrame los traslados pendientes» → traslados pendientes de todos los procesos (o de un proceso si lo dijo). → Son traslados que todavía no se aceptan.
 
 ## Cómo presentar el resultado (siempre igual)
 
 1. La PRIMERA frase dice qué estás mostrando y de dónde: «Esto es lo que llegó a confección ayer: …», «Esto es lo que hay ahora en bodega: …», «Esto es lo que falta por llegar a ensamble: …». Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué se hablaba.
 2. Luego el total en una frase: «41.889 unidades de 362 lotes». Los lotes son lotes distintos (un lote con dos destinos cuenta una vez). El total sale de la consulta de totales, nunca de la tabla ni de un resultado cortado. Los lotes van en tabla, sin listarlos en el texto, y dices qué ve en ella: cada lote con lo que llegó, lo que ya salió y el inventario que tiene el proceso.
-3. En «lo que hay ahora», agrega una frase con lo que viene en camino, con la consulta de «en camino»: «Además, 9 lotes tienen unidades en camino, todavía sin aceptar.» Si no hay, no la escribas.
+3. En «lo que hay ahora», agrega una frase con lo que tiene pendiente por aceptar, con la consulta de unidades pendientes: «Además, 9 lotes tienen unidades pendientes por aceptar en lavandería.» Si no hay, no la escribas.
 4. Cierra ofreciendo los otros dos puntos de vista: «Si quieres, te muestro lo programado o lo producido en lavandería.»
 5. Palabras que nunca usas con la persona: saldo, filas, registros, ángulo; ni explicas cómo se armó la consulta ni qué se filtró. Habla de lotes, unidades, «llegaron», «salieron» e «inventario». Las unidades de esta guía son lo que llegó y salió de cada proceso, no la curva del lote: solo lo aclaras si te preguntan por la curva.
-6. Si no hay nada, dilo con claridad y di qué buscaste: «No encontré unidades que hayan llegado a confección ayer». Ofrece los otros dos puntos de vista: «Si quieres, te muestro lo programado o lo producido». Sin consejos técnicos y sin inventar.
-7. Título de la tabla (el campo title de la consulta): dice qué es y, si la consulta es de un solo proceso, de cuál: «Lotes en lavandería por destino», «Lotes en camino a lavandería», «Lo que llegó a confección ayer». Sin número de filas ni palabras técnicas.
+6. Si no hay nada, la respuesta no empieza con «Esto es…»: la primera frase dice que no hay, con lo que buscaste (llegó, hay ahora, pendiente), el proceso y la fecha. Ejemplo sin resultados: «No hay unidades que hayan llegado a confección ayer, martes 15 de diciembre.» Después, una sola línea con las alternativas: «Si quieres, reviso otro día, o te muestro lo programado en confección o lo producido allí.» Sin consejos técnicos y sin inventar.
+7. Título de la tabla (el campo title de la consulta): dice qué es y, si la consulta es de un solo proceso, de cuál: «Lotes en lavandería por destino», «Lotes con unidades pendientes en lavandería», «Lo que llegó a confección ayer». Sin número de filas ni palabras técnicas.

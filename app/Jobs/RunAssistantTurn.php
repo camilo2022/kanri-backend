@@ -15,7 +15,6 @@ use App\Services\AssistantClarificationService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
 use App\Services\AssistantTraceService;
-use App\Services\AssistantTransferService;
 use App\Services\AssistantTurnClock;
 use App\Support\AuditOrigin;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -132,14 +131,12 @@ class RunAssistantTurn implements ShouldQueue
             $links = app(AssistantLinkService::class)->attach($this->run_id, $this->conversation_id);
             $clarification = app(AssistantClarificationService::class)->attach($this->run_id, $this->conversation_id);
             $action = app(AssistantActionService::class)->attach($this->run_id, $this->conversation_id);
-            $transfers = app(AssistantTransferService::class)->attach($this->run_id, $this->conversation_id);
             app(AssistantTraceService::class)->attach($this->run_id, $this->conversation_id);
 
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
                 'reply' => ['type' => 'text', 'text' => $text]
-                    + ($tables || $links || $clarification || $action || $transfers ? ['message_id' => ($tables ?? $links ?? $clarification ?? $action ?? $transfers)['message_id']] : [])
-                    + ($transfers ? ['transfers' => $transfers['transfers']] : [])
+                    + ($tables || $links || $clarification || $action ? ['message_id' => ($tables ?? $links ?? $clarification ?? $action)['message_id']] : [])
                     + ($clarification ? ['clarification' => $clarification['clarification']] : [])
                     + ($action ? ['action' => $action['action']] : [])
                     + ($tables ? ['tables' => $tables['tables']] : [])
@@ -195,7 +192,6 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantLinkService::class)->discard($this->run_id);
         app(AssistantClarificationService::class)->discard($this->run_id);
         app(AssistantActionService::class)->discard($this->run_id);
-        app(AssistantTransferService::class)->discard($this->run_id);
         app(AssistantTraceService::class)->discard($this->run_id);
 
         $service->discardTurn($this->conversation_id, $this->message);
@@ -216,7 +212,6 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantLinkService::class)->discard($this->run_id);
         app(AssistantClarificationService::class)->discard($this->run_id);
         app(AssistantActionService::class)->discard($this->run_id);
-        app(AssistantTransferService::class)->discard($this->run_id);
         app(AssistantTraceService::class)->discard($this->run_id);
 
         [$text, $code] = $service->apiError($e);

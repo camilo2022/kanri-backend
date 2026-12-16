@@ -5,7 +5,7 @@ namespace App\Support;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Desde dónde se hizo una acción auditada. La IA (MCP) y el chat de Blessi (ai) se detectan en el servidor y no se pueden
+ * Desde dónde se hizo una acción auditada. La IA (mcp) y el chat de Blessi (assistant) se detectan en el servidor y no se pueden
  * declarar desde fuera; web y móvil lo dicen en la cabecera X-Kanri-Client de cada petición.
  */
 class AuditOrigin
@@ -22,7 +22,7 @@ class AuditOrigin
     public static function current(): string
     {
         if (app()->bound(self::CHAT)) {
-            return 'ai';
+            return 'assistant';
         }
 
         $request = request();
