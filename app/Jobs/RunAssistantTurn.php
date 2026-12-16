@@ -112,7 +112,7 @@ class RunAssistantTurn implements ShouldQueue
             $service->cleanUserMessage($this->conversation_id, $this->message);
 
             if ($answers) {
-                app(AssistantClarificationService::class)->saveAnswers($this->conversation_id, $answers);
+                app(AssistantClarificationService::class)->saveAnswers($this->conversation_id, $answers, $this->clarification_answers ?? []);
             }
 
             $service->logResponse($user, $response, ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1), 'pasos' => $response->steps->count()] + ($with_files

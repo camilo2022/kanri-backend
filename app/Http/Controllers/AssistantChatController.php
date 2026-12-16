@@ -195,6 +195,11 @@ use Laravel\Ai\Models\Conversation;
  *             @OA\Property(property="options", type="array", @OA\Items(type="object", @OA\Property(property="label", type="string", example="Total"), @OA\Property(property="description", type="string", nullable=true)))
  *         ))
  *     ),
+ *     @OA\Property(property="clarification_answers", type="array", nullable=true, description="En el mensaje de la persona que respondió una aclaración: lo que eligió, como lo mandó. La pantalla no dibuja ese mensaje como burbuja: marca la tarjeta anterior como respondida con estas opciones. Los mensajes anteriores a este campo no lo traen y se ven como un mensaje normal.", @OA\Items(type="object",
+ *         @OA\Property(property="question", type="integer", description="Posición (desde 0) de la pregunta en la tarjeta.", example=0),
+ *         @OA\Property(property="options", type="array", description="Posiciones (desde 0) de las opciones elegidas; vacío si escribió su propia respuesta.", @OA\Items(type="integer", example=1)),
+ *         @OA\Property(property="text", type="string", nullable=true, description="Respuesta escrita por la persona («Otra respuesta»).")
+ *     )),
  *     @OA\Property(property="tables", type="array", @OA\Items(ref="#/components/schemas/AssistantChatTableSummary")),
  *     @OA\Property(property="links", type="array", description="Documentos y fotos que Blessi mostró, con la dirección generada al abrir la conversación.", @OA\Items(ref="#/components/schemas/AssistantChatLink")),
  *     @OA\Property(property="created_at", type="string", format="date-time")

@@ -226,9 +226,33 @@ class AssistantMeasureTest extends TestCase
         $this->message('assistant', 'Dime esto:', ['clarification' => $this->card()]);
         $reply = $this->message('user', 'Respondo tus preguntas:');
 
-        (new AssistantClarificationService)->saveAnswers($this->conversation_id, [['pregunta' => '¿Qué quieres ver?', 'opcion' => ['Programado'], 'es_defecto' => true, 'texto_libre' => null]]);
+        (new AssistantClarificationService)->saveAnswers(
+            $this->conversation_id,
+            [['pregunta' => '¿Qué quieres ver?', 'opcion' => ['Programado'], 'es_defecto' => true, 'texto_libre' => null]],
+            [['question' => 0, 'options' => [0]], ['question' => 1, 'options' => [], 'text' => '  confección ']]
+        );
 
-        $this->assertTrue($reply->refresh()->meta['clarification_answers'][0]['es_defecto']);
+        $meta = $reply->refresh()->meta;
+
+        $this->assertTrue($meta['clarification_resolved'][0]['es_defecto']);
+        $this->assertSame([
+            ['question' => 0, 'options' => [0], 'text' => null],
+            ['question' => 1, 'options' => [], 'text' => 'confección'],
+        ], $meta['clarification_answers']);
+    }
+
+    public function test_the_conversation_returns_the_chosen_options_in_the_message_of_the_person_and_null_in_old_ones(): void
+    {
+        $old = $this->message('user', 'Lotes en lavandería');
+        $this->message('assistant', 'Dime esto:', ['clarification' => $this->card()]);
+        $reply = $this->message('user', 'Respondo tus preguntas:', ['clarification_answers' => [['question' => 0, 'options' => [1], 'text' => null]]]);
+
+        $this->actingAs($this->user, 'sanctum');
+        $messages = collect($this->getJson("/api/assistant/chat/conversations/{$this->conversation_id}")->assertOk()->json('data.messages'));
+
+        $this->assertNull($messages->firstWhere('id', $old->id)['clarification_answers']);
+        $this->assertSame([['question' => 0, 'options' => [1], 'text' => null]], $messages->firstWhere('id', $reply->id)['clarification_answers']);
+        $this->assertNotNull($messages->firstWhere('role', 'assistant')['clarification']);
     }
 
     public function test_the_endpoint_passes_the_chosen_options_to_the_job_also_as_json_text(): void

@@ -211,11 +211,29 @@ class AssistantClarificationService
     }
 
     /**
-     * Deja lo que la persona eligió en el meta de su mensaje (el último de la conversación).
+     * Lo que la persona eligió, como llegó: posición de la pregunta, posiciones de las opciones y texto escrito. Es lo que la
+     * pantalla necesita para dibujar la tarjeta respondida al recargar la conversación.
+     *
+     * @param  array<int, array<string, mixed>>  $answers
+     * @return array<int, array{question: int, options: array<int, int>, text: ?string}>
+     */
+    public function indicesOf(array $answers): array
+    {
+        return collect($answers)->map(fn (array $answer) => [
+            'question' => (int) ($answer['question'] ?? 0),
+            'options' => collect($answer['options'] ?? [])->map(fn ($position) => (int) $position)->unique()->sort()->values()->all(),
+            'text' => trim((string) ($answer['text'] ?? '')) !== '' ? mb_substr(trim((string) $answer['text']), 0, 120) : null,
+        ])->values()->all();
+    }
+
+    /**
+     * Deja lo que la persona eligió en el meta de su mensaje (el último de la conversación): los índices en clarification_answers
+     * (para la pantalla) y la versión con etiquetas en clarification_resolved (para medir a Blessi).
      *
      * @param  array<int, array<string, mixed>>  $resolved
+     * @param  array<int, array<string, mixed>>  $answers
      */
-    public function saveAnswers(string $conversation_id, array $resolved): void
+    public function saveAnswers(string $conversation_id, array $resolved, array $answers = []): void
     {
         $record = Conversation::query()->find($conversation_id)?->messages()
             ->where('role', 'user')
@@ -228,7 +246,8 @@ class AssistantClarificationService
         }
 
         $meta = $record->meta ?: [];
-        $meta['clarification_answers'] = $resolved;
+        $meta['clarification_answers'] = $this->indicesOf($answers);
+        $meta['clarification_resolved'] = $resolved;
         $record->meta = $meta;
         $record->save();
     }

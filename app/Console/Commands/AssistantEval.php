@@ -25,7 +25,7 @@ class AssistantEval extends Command
     protected $description = 'Examen de Blessi en kanri_testing: manda cada pregunta varias veces con la IA real y revisa si respondió directo o pidió aclaración, qué consultó y qué ángulo usó (programación, trazabilidad o productividad). Tiene costo: usa la API real';
 
     private const ANGLES = [
-        'programacion' => '/programad|planead|plan\b/iu',
+        'programacion' => '/programaci|programad|planead|plan\b/iu',
         'trazabilidad' => '/dónde|donde|llegó|llego|trazab|recibid|movimiento|ubicad/iu',
         'productividad' => '/produc|trabaj|hecho|eficien/iu',
     ];

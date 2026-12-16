@@ -42,6 +42,7 @@ class AssistantChatConversationResource extends JsonResource
                     ])
                     ->values(),
                 'clarification' => ($message->meta ?: [])['clarification'] ?? null,
+                'clarification_answers' => ($message->meta ?: [])['clarification_answers'] ?? null,
                 'action' => collect(app(AssistantActionService::class)->view(($message->meta ?: [])['action'] ?? null))->except(['history_line'])->all() ?: null,
                 'tables' => app(AssistantTableService::class)->summaryOf($message->meta),
                 'links' => app(AssistantLinkService::class)->summaryOf($message->meta, $request->user()),
