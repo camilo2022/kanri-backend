@@ -26,7 +26,7 @@ Sirve para responder cuántas unidades se produjeron en un puesto o un proceso, 
 **Producido por un puesto entre dos fechas** (un solo día: la misma fecha en [DESDE] y [HASTA]).
 
 ```sql
-SELECT DATE(t.date) AS fecha, s.name AS puesto, CONCAT(pr.code, '-', po.cut) AS lote, SUM(q.quantity) AS producido
+SELECT DATE(t.date) AS `Fecha`, s.name AS `Puesto`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, SUM(q.quantity) AS `Producido`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id
 JOIN subitems s ON s.id = d.model_id
@@ -37,13 +37,13 @@ JOIN products pr ON pr.id = ts.product_id
 JOIN productivity_detail_models pm ON pm.productivity_detail_id = d.id AND pm.model_type = 'App\\Models\\MovementDetailQuantity'
 JOIN movement_detail_quantities q ON q.id = pm.model_id AND q.size_id IS NULL
 WHERE d.model_type = 'App\\Models\\Subprocess' AND s.id = [PUESTO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]'
-GROUP BY d.id, fecha, puesto, lote ORDER BY fecha, lote LIMIT 50
+GROUP BY d.id, `Fecha`, `Puesto`, `Referencia` ORDER BY `Fecha`, `Referencia`
 ```
 
 **Producido en un proceso entre dos fechas, por puesto.**
 
 ```sql
-SELECT DATE(t.date) AS fecha, s.name AS puesto, SUM(q.quantity) AS producido
+SELECT DATE(t.date) AS `Fecha`, s.name AS `Puesto`, SUM(q.quantity) AS `Producido`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id AND t.model_type = 'App\\Models\\Process'
 JOIN subitems s ON s.id = d.model_id
@@ -51,13 +51,13 @@ JOIN items isp ON isp.id = s.item_id AND isp.name = 'Subprocesos'
 JOIN productivity_detail_models pm ON pm.productivity_detail_id = d.id AND pm.model_type = 'App\\Models\\MovementDetailQuantity'
 JOIN movement_detail_quantities q ON q.id = pm.model_id AND q.size_id IS NULL
 WHERE d.model_type = 'App\\Models\\Subprocess' AND t.model_id = [PROCESO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]'
-GROUP BY fecha, puesto ORDER BY fecha, puesto LIMIT 50
+GROUP BY `Fecha`, `Puesto` ORDER BY `Fecha`, `Puesto`
 ```
 
 **Quién trabajó en un puesto entre dos fechas.**
 
 ```sql
-SELECT DATE(t.date) AS fecha, CONCAT(pe.names, ' ', pe.last_names) AS empleado, CONCAT(pr.code, '-', po.cut) AS lote
+SELECT DATE(t.date) AS `Fecha`, CONCAT(pe.names, ' ', pe.last_names) AS `Empleado`, CONCAT(pr.code, '-', po.cut) AS `Referencia`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id
 JOIN subitems s ON s.id = d.model_id
@@ -69,13 +69,13 @@ JOIN productivity_detail_models pm ON pm.productivity_detail_id = d.id AND pm.mo
 JOIN employees e ON e.id = pm.model_id
 JOIN people pe ON pe.id = e.person_id
 WHERE d.model_type = 'App\\Models\\Subprocess' AND s.id = [PUESTO_ID] AND d.start IS NOT NULL AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]'
-ORDER BY fecha, empleado LIMIT 50
+ORDER BY `Fecha`, `Empleado`
 ```
 
 **Cuándo se trabajó un lote** (fecha, proceso y puesto, con lo producido y si sigue en curso). Para una referencia sin corte quita `po.cut = '[CORTE]'`.
 
 ```sql
-SELECT DATE(t.date) AS fecha, p.name AS proceso, s.name AS puesto, CONCAT(pr.code, '-', po.cut) AS lote, COALESCE(SUM(q.quantity), 0) AS producido, IF(d.end IS NULL, 'en curso', 'terminado') AS trabajo
+SELECT DATE(t.date) AS `Fecha`, p.name AS `Proceso`, s.name AS `Puesto`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, COALESCE(SUM(q.quantity), 0) AS `Producido`, IF(d.end IS NULL, 'en curso', 'terminado') AS `Trabajo`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id AND t.model_type = 'App\\Models\\Process'
 JOIN subitems p ON p.id = t.model_id
@@ -87,14 +87,14 @@ JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 LEFT JOIN productivity_detail_models pm ON pm.productivity_detail_id = d.id AND pm.model_type = 'App\\Models\\MovementDetailQuantity'
 LEFT JOIN movement_detail_quantities q ON q.id = pm.model_id AND q.size_id IS NULL
-WHERE d.model_type = 'App\\Models\\Subprocess' AND pr.code = '[REFERENCIA]' AND po.cut = '[CORTE]' AND d.start IS NOT NULL
-GROUP BY d.id, fecha, proceso, puesto, lote ORDER BY fecha, proceso, puesto LIMIT 50
+WHERE d.model_type = 'App\\Models\\Subprocess' AND (pr.code = '[REFERENCIA]' OR po.id IN (SELECT dp.production_order_id FROM production_order_details dp JOIN products ps ON ps.id = dp.model_id WHERE dp.model_type = 'App\\Models\\Product' AND ps.code = '[REFERENCIA]')) AND po.cut = '[CORTE]' AND d.start IS NOT NULL
+GROUP BY d.id, `Fecha`, `Proceso`, `Puesto`, `Referencia` ORDER BY `Fecha`, `Proceso`, `Puesto`
 ```
 
 **Cuánto se lleva producido de una referencia, por proceso y lote.**
 
 ```sql
-SELECT p.name AS proceso, CONCAT(pr.code, '-', po.cut) AS lote, SUM(q.quantity) AS producido
+SELECT p.name AS `Proceso`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, SUM(q.quantity) AS `Producido`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id AND t.model_type = 'App\\Models\\Process'
 JOIN subitems p ON p.id = t.model_id
@@ -104,17 +104,17 @@ JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 JOIN productivity_detail_models pm ON pm.productivity_detail_id = d.id AND pm.model_type = 'App\\Models\\MovementDetailQuantity'
 JOIN movement_detail_quantities q ON q.id = pm.model_id AND q.size_id IS NULL
-WHERE d.model_type = 'App\\Models\\Subprocess' AND pr.code = '[REFERENCIA]'
-GROUP BY p.id, p.name, lote ORDER BY lote, p.id LIMIT 50
+WHERE d.model_type = 'App\\Models\\Subprocess' AND (pr.code = '[REFERENCIA]' OR po.id IN (SELECT dp.production_order_id FROM production_order_details dp JOIN products ps ON ps.id = dp.model_id WHERE dp.model_type = 'App\\Models\\Product' AND ps.code = '[REFERENCIA]'))
+GROUP BY p.id, p.name, `Referencia` ORDER BY `Referencia`, p.id
 ```
 
-**Eficiencia por puesto y total del proceso** entre dos fechas. La última fila (puesto vacío) es el total del turno o del rango: preséntala como «total del proceso». Para un solo puesto agrega `AND d.model_id = [PUESTO_ID]`.
+**Eficiencia por puesto** entre dos fechas. Para un solo puesto agrega `AND d.model_id = [PUESTO_ID]`.
 
 ```sql
-SELECT s.name AS puesto, SUM(pt.producido) AS producido,
- ROUND(SUM(pt.producido * JSON_EXTRACT(d.settings, '$.standard.capacities[0].time') / IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.capacities[0].time_unit')) = 'seg', 60, 1) * IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.factor.mode')) = 'none', 1, JSON_EXTRACT(d.settings, '$.standard.factor.value'))), 1) AS minutos_estandar,
- ROUND(SUM((TIMESTAMPDIFF(SECOND, d.start, d.end) / 60 - COALESCE(paradas.minutos, 0)) * personas.n), 1) AS minutos_trabajados,
- ROUND(100 * SUM(pt.producido * JSON_EXTRACT(d.settings, '$.standard.capacities[0].time') / IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.capacities[0].time_unit')) = 'seg', 60, 1) * IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.factor.mode')) = 'none', 1, JSON_EXTRACT(d.settings, '$.standard.factor.value'))) / SUM((TIMESTAMPDIFF(SECOND, d.start, d.end) / 60 - COALESCE(paradas.minutos, 0)) * personas.n), 1) AS eficiencia_pct
+SELECT s.name AS `Puesto`, SUM(pt.producido) AS `Producido`,
+ ROUND(SUM(pt.producido * JSON_EXTRACT(d.settings, '$.standard.capacities[0].time') / IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.capacities[0].time_unit')) = 'seg', 60, 1) * IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.factor.mode')) = 'none', 1, JSON_EXTRACT(d.settings, '$.standard.factor.value'))), 1) AS `Minutos estándar`,
+ ROUND(SUM((TIMESTAMPDIFF(SECOND, d.start, d.end) / 60 - COALESCE(paradas.minutos, 0)) * personas.n), 1) AS `Minutos trabajados`,
+ ROUND(100 * SUM(pt.producido * JSON_EXTRACT(d.settings, '$.standard.capacities[0].time') / IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.capacities[0].time_unit')) = 'seg', 60, 1) * IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.factor.mode')) = 'none', 1, JSON_EXTRACT(d.settings, '$.standard.factor.value'))) / SUM((TIMESTAMPDIFF(SECOND, d.start, d.end) / 60 - COALESCE(paradas.minutos, 0)) * personas.n), 1) AS `Eficiencia %`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id AND t.model_type = 'App\\Models\\Process'
 JOIN subitems s ON s.id = d.model_id
@@ -123,7 +123,24 @@ JOIN (SELECT pm.productivity_detail_id AS detalle, SUM(q.quantity) AS producido 
 JOIN (SELECT productivity_detail_id AS detalle, COUNT(*) AS n FROM productivity_detail_models WHERE model_type = 'App\\Models\\Employee' GROUP BY productivity_detail_id) personas ON personas.detalle = d.id
 LEFT JOIN (SELECT productivity_detail_id AS detalle, SUM(TIMESTAMPDIFF(SECOND, JSON_UNQUOTE(JSON_EXTRACT(settings, '$.start')), JSON_UNQUOTE(JSON_EXTRACT(settings, '$.end')))) / 60 AS minutos FROM productivity_detail_models WHERE model_type = 'App\\Models\\Stop' AND JSON_UNQUOTE(JSON_EXTRACT(settings, '$.end')) IS NOT NULL GROUP BY productivity_detail_id) paradas ON paradas.detalle = d.id
 WHERE d.model_type = 'App\\Models\\Subprocess' AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.measurement')) = 'units' AND d.end IS NOT NULL AND t.model_id = [PROCESO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]'
-GROUP BY s.name WITH ROLLUP
+GROUP BY s.name ORDER BY s.name
+```
+
+**Eficiencia total del proceso** entre dos fechas (el total del turno o del rango, en una sola fila): es la misma consulta sin agrupar por puesto. Preséntalo como «total del proceso» después de los puestos. Para un solo puesto no se usa.
+
+```sql
+SELECT 'Total del proceso' AS `Puesto`, SUM(pt.producido) AS `Producido`,
+ ROUND(SUM(pt.producido * JSON_EXTRACT(d.settings, '$.standard.capacities[0].time') / IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.capacities[0].time_unit')) = 'seg', 60, 1) * IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.factor.mode')) = 'none', 1, JSON_EXTRACT(d.settings, '$.standard.factor.value'))), 1) AS `Minutos estándar`,
+ ROUND(SUM((TIMESTAMPDIFF(SECOND, d.start, d.end) / 60 - COALESCE(paradas.minutos, 0)) * personas.n), 1) AS `Minutos trabajados`,
+ ROUND(100 * SUM(pt.producido * JSON_EXTRACT(d.settings, '$.standard.capacities[0].time') / IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.capacities[0].time_unit')) = 'seg', 60, 1) * IF(JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.factor.mode')) = 'none', 1, JSON_EXTRACT(d.settings, '$.standard.factor.value'))) / SUM((TIMESTAMPDIFF(SECOND, d.start, d.end) / 60 - COALESCE(paradas.minutos, 0)) * personas.n), 1) AS `Eficiencia %`
+FROM productivity_details d
+JOIN productivity t ON t.id = d.productivity_id AND t.model_type = 'App\\Models\\Process'
+JOIN subitems s ON s.id = d.model_id
+JOIN items isp ON isp.id = s.item_id AND isp.name = 'Subprocesos'
+JOIN (SELECT pm.productivity_detail_id AS detalle, SUM(q.quantity) AS producido FROM productivity_detail_models pm JOIN movement_detail_quantities q ON q.id = pm.model_id AND q.size_id IS NULL WHERE pm.model_type = 'App\\Models\\MovementDetailQuantity' GROUP BY pm.productivity_detail_id) pt ON pt.detalle = d.id
+JOIN (SELECT productivity_detail_id AS detalle, COUNT(*) AS n FROM productivity_detail_models WHERE model_type = 'App\\Models\\Employee' GROUP BY productivity_detail_id) personas ON personas.detalle = d.id
+LEFT JOIN (SELECT productivity_detail_id AS detalle, SUM(TIMESTAMPDIFF(SECOND, JSON_UNQUOTE(JSON_EXTRACT(settings, '$.start')), JSON_UNQUOTE(JSON_EXTRACT(settings, '$.end')))) / 60 AS minutos FROM productivity_detail_models WHERE model_type = 'App\\Models\\Stop' AND JSON_UNQUOTE(JSON_EXTRACT(settings, '$.end')) IS NOT NULL GROUP BY productivity_detail_id) paradas ON paradas.detalle = d.id
+WHERE d.model_type = 'App\\Models\\Subprocess' AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.standard.measurement')) = 'units' AND d.end IS NOT NULL AND t.model_id = [PROCESO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]'
 ```
 
 ## Ejemplos (Pregunta → Qué hacer → Por qué)
@@ -132,12 +149,14 @@ GROUP BY s.name WITH ROLLUP
 - «¿Cuántas unidades produjo ayer el módulo 3?» → producido por un puesto con ayer. → «Produjo» es lo hecho.
 - «¿Qué empleados estuvieron en el módulo 5 el viernes?» → quién trabajó con ese día. → Los empleados salen de los trabajos.
 - «¿Qué avance tiene la referencia BL172051?» (sin hilo) → pregunta el ángulo con la tarjeta. → «Avance» puede ser lo producido, lo recibido en un proceso o lo programado.
-- «¿Qué eficiencia tuvo el ensamble el lunes?» → eficiencia por puesto y total del proceso. → La eficiencia es de productividad aunque compare con el estándar.
+- «¿Qué eficiencia tuvo el ensamble el lunes?» → eficiencia por puesto y eficiencia total del proceso. → La eficiencia es de productividad aunque compare con el estándar.
 - «¿Y qué avance tiene la otra referencia?» con un hilo de productividad → producido de una referencia, sin preguntar. → El hilo ya fijó el ángulo.
 
 ## Cómo presentar el resultado (siempre igual)
 
-1. La PRIMERA frase dice el ángulo y a qué se refiere: «Esto es lo producido en la cerradora esta semana: …», «Esto es lo producido de la referencia BL172051 hasta hoy: …». Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué ángulo se hablaba.
-2. Luego el total y el detalle por puesto o por lote (hasta 10; si hay más: «y N más; dime si quieres verlos todos»). Las unidades son las producidas por los puestos, no la curva del lote.
-3. En eficiencia di el porcentaje por puesto, el total y de qué día o rango es; con una frase corta sobre si cumplió el estándar. No muestres minutos ni fórmulas salvo que los pidan.
-4. Si no hay filas, dilo con claridad y di qué ángulo buscaste: «No encontré producción de la cerradora esta semana». Ofrece los otros dos ángulos: «Si quieres, te muestro lo programado o lo que llegó». Sin consejos técnicos y sin inventar.
+1. La PRIMERA frase dice qué estás mostrando y a qué se refiere: «Esto es lo producido en la cerradora esta semana: …», «Esto es lo producido de la referencia BL172051 hasta hoy: …». Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué se hablaba.
+2. Luego el total, que sale de una consulta aparte con SUM y COUNT (nunca de un resultado cortado), y el detalle por puesto o por lote en tabla cuando son varios puestos o lotes, sin listarlos en el texto. Las unidades son las producidas por los puestos, no la curva del lote.
+3. En eficiencia di el porcentaje por puesto, el total del proceso (de su consulta aparte) y de qué día o rango es; con una frase corta sobre si cumplió el estándar. No muestres minutos ni fórmulas salvo que los pidan.
+4. Si no hay nada, dilo con claridad y di qué buscaste: «No encontré producción de la cerradora esta semana». Ofrece los otros dos puntos de vista: «Si quieres, te muestro lo programado o lo que llegó». Sin consejos técnicos y sin inventar.
+5. Palabras que nunca usas con la persona: saldo, filas, registros, ángulo; ni explicas cómo se armó la consulta. Habla de puestos, lotes, unidades, minutos y eficiencia. Una referencia Stara (por ejemplo SD664146) es otro código del mismo lote: las consultas por referencia la encuentran igual que a la referencia padre.
+6. Con tabla: pasa `merge` con `["Fecha"]` (y `["Fecha", "Puesto"]` si cada puesto sale en varias filas) y `filters` con `["Proceso", "Puesto", "Empleado"]` según las columnas que tenga. Ponle un título que diga qué es, por ejemplo «Producido por puesto en ensamble esta semana».

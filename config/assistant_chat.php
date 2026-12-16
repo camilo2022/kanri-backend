@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'model' => env('ASSISTANT_CHAT_MODEL', 'claude-sonnet-5-5'),
+    'model' => env('ASSISTANT_CHAT_MODEL', 'claude-haiku-5-5'),
 
     // Modelos que la persona puede elegir en el chat (id de Claude => nombre que ve). Se usa el modelo por defecto
     // si no elige (`model`, más arriba); cada id debe tener su precio en `prices`.
@@ -54,9 +54,13 @@ return [
     'run_ttl_minutes' => 10,
 
     // Tablas en pantalla: filas máximas de una tabla, tablas máximas por respuesta, filas de muestra que recibe Claude y
-    // minutos que se conservan las filas en el servidor (la consulta queda guardada y se vuelve a ejecutar al vencer).
+    // minutos que se conservan las filas en el servidor (la consulta queda guardada y se vuelve a ejecutar al vencer). Hasta
+    // `table_inline_max_rows` filas la tabla se dibuja directo en el chat (display inline); con más, en una ventana (window).
+    'table_inline_max_rows' => 10,
     'table_max_rows' => 5000,
     'table_max_per_answer' => 3,
+    // Columnas por las que la persona puede filtrar una tabla (las que pide Blessi con `filters`).
+    'table_max_filters' => 6,
     'table_sample_rows' => 20,
     'table_minutes' => 20,
 

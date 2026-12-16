@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Throwable;
@@ -19,7 +20,7 @@ use Throwable;
  */
 class AssistantTableService
 {
-    public function __construct(private SqlGate $gate) {}
+    public function __construct(private SqlGate $gate, private AssistantSqlLimit $limit) {}
 
     private function dir(): string
     {
@@ -38,8 +39,14 @@ class AssistantTableService
      */
     public function create(User $user, string $sql, bool $include_deleted = false): array
     {
-        $prepared = $this->gate->prepare($user, $sql, $include_deleted);
         $max = config('assistant_chat.table_max_rows');
+        $raised = $this->limit->raise($sql, $max);
+
+        if ($raised['original'] !== null) {
+            Log::channel('ai')->info('tabla_limit_ajustado', ['limit_original' => $raised['original'], 'limit_nuevo' => $max]);
+        }
+
+        $prepared = $this->gate->prepare($user, $raised['sql'], $include_deleted);
         $connection = $this->connection();
 
         if (! is_dir($this->dir())) {
@@ -209,7 +216,10 @@ class AssistantTableService
                 'sql' => $table['sql'],
                 'include_deleted' => $table['include_deleted'],
                 'groups' => $table['groups'] ?? [],
+                'merge' => $table['merge'] ?? [],
+                'filters' => $table['filters'] ?? [],
                 'total' => $table['row_count'],
+                'display' => $this->displayFor($table['row_count']),
                 'truncated' => $table['truncated'],
                 'answered_at' => $answered_at,
             ];
@@ -257,6 +267,85 @@ class AssistantTableService
     }
 
     /**
+     * Dónde se dibuja una tabla según sus filas: inline (directo en el chat) hasta el máximo de la config, window (tarjeta que
+     * abre una ventana) con más.
+     */
+    public function displayFor(int $rows): string
+    {
+        return $rows <= $this->inlineMax() ? 'inline' : 'window';
+    }
+
+    /**
+     * Máximo de filas que se dibujan directo en el chat; con una fila más el resultado pasa a tabla.
+     */
+    public function inlineMax(): int
+    {
+        return (int) config('assistant_chat.table_inline_max_rows', 10);
+    }
+
+    /**
+     * Crea la tabla de una consulta y, si trae filas, la anota para ligarla a la respuesta del turno. Es lo que hacen show_table
+     * y query_data cuando el resultado supera las filas de un listado en texto.
+     *
+     * @param  array{groups?: array<int, mixed>, merge?: array<int, mixed>, filters?: array<int, mixed>}  $layout  cómo se dibuja:
+     *                                                                                                             grupos de columnas, columnas combinadas y filtros
+     * @return array{token: string|null, columns: array<int, string>, row_count: int, truncated: bool}
+     */
+    public function publish(User $user, string $run_id, string $sql, string $title, bool $include_deleted = false, array $layout = []): array
+    {
+        $table = $this->create($user, $sql, $include_deleted);
+
+        if ($table['row_count']) {
+            $this->register($run_id, [
+                'token' => $table['token'], 'title' => $title, 'sql' => $sql, 'include_deleted' => $include_deleted,
+                'groups' => $this->groupsFor((array) ($layout['groups'] ?? []), $table['columns']),
+                'merge' => $this->mergeFor((array) ($layout['merge'] ?? []), $table['columns']),
+                'filters' => $this->filtersFor((array) ($layout['filters'] ?? []), $table['columns']),
+                'row_count' => $table['row_count'], 'truncated' => $table['truncated'],
+            ]);
+        }
+
+        return $table;
+    }
+
+    /**
+     * Columnas que se combinan (rowspan) cuando su valor se repite en filas seguidas: solo las del resultado y solo las iniciales,
+     * de corrido desde la primera columna.
+     *
+     * @param  array<int, mixed>  $merge
+     * @param  array<int, string>  $columns
+     * @return array<int, string>
+     */
+    public function mergeFor(array $merge, array $columns): array
+    {
+        $valid = [];
+
+        foreach ($columns as $name) {
+            if (! in_array($name, $merge, true)) {
+                break;
+            }
+
+            $valid[] = $name;
+        }
+
+        return $valid;
+    }
+
+    /**
+     * Columnas por las que la persona puede filtrar en la ventana: solo las del resultado, sin repetir y hasta el máximo de la config.
+     *
+     * @param  array<int, mixed>  $filters
+     * @param  array<int, string>  $columns
+     * @return array<int, string>
+     */
+    public function filtersFor(array $filters, array $columns): array
+    {
+        $valid = array_values(array_unique(array_filter($filters, fn ($name) => is_string($name) && in_array($name, $columns, true))));
+
+        return array_slice($valid, 0, (int) config('assistant_chat.table_max_filters', 6));
+    }
+
+    /**
      * @param  array<int, array<string, mixed>>  $saved
      * @return array<int, array<string, mixed>>
      */
@@ -266,6 +355,7 @@ class AssistantTableService
             'index' => $index,
             'title' => $table['title'],
             'total' => $table['total'],
+            'display' => $table['display'] ?? $this->displayFor((int) $table['total']),
             'truncated' => $table['truncated'],
             'answered_at' => $table['answered_at'],
         ], $saved, array_keys($saved));
@@ -321,6 +411,8 @@ class AssistantTableService
             'title' => $saved['title'],
             'columns' => $data['columns'],
             'groups' => $saved['groups'] ?? [],
+            'merge' => $saved['merge'] ?? [],
+            'filters' => $saved['filters'] ?? [],
             'rows' => $data['rows'],
             'total' => $data['row_count'],
             'truncated' => $data['truncated'],

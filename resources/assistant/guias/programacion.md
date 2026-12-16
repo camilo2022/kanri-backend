@@ -31,7 +31,7 @@ Ojo: REVISIÓN (lavandería), REVISIÓN CORTE (corte) y REVISIÓN DE CALIDAD (te
 ## Qué esperar de los datos
 
 - «Hoy» y «mañana» salen de la fecha del contexto. Las fechas van en el SQL como 'AAAA-MM-DD' (por ejemplo '2026-12-09'); nunca uses CURDATE(), NOW() ni CURRENT_DATE, para que al volver a ejecutar la consulta traiga el mismo día.
-- Si una consulta no devuelve filas, dilo así: di que no hay lotes PROGRAMADOS para eso, ofrece los otros dos ángulos (lo que llegó y lo producido) y no inventes. Sin consejos técnicos.
+- Si una consulta no devuelve nada, dilo así: di que no hay lotes PROGRAMADOS para eso, ofrece los otros dos puntos de vista (lo que llegó y lo producido) y no inventes. Sin consejos técnicos.
 
 ## Consultas (cambia solo lo que está entre corchetes: [PROCESO_ID], [PUESTO_ID], [FECHA], [DESDE], [HASTA], [REFERENCIA], [CORTE])
 
@@ -44,7 +44,7 @@ Una sola fecha ('hoy', 'mañana', un día) usa las consultas `_fecha`. Una seman
 Lotes programados en un proceso en una fecha, con unidades del lote y estados.
 
 ```sql
-SELECT CONCAT(pr.code, '-', po.cut) AS lote, COALESCE(u.unidades, 0) AS unidades_lote, po.status AS estado_lote, tsd.status AS estado_ficha_en_proceso
+SELECT CONCAT(pr.code, '-', po.cut) AS `Referencia`, COALESCE(u.unidades, 0) AS `Unidades del lote`, po.status AS `Estado del lote`, tsd.status AS `Estado en el proceso`
 FROM production_order_details d
 JOIN subitems p ON p.id = d.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -54,7 +54,7 @@ JOIN products pr ON pr.id = ts.product_id
 LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = p.id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
 WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) = '[FECHA]'
-ORDER BY lote LIMIT 50
+ORDER BY `Referencia`
 ```
 
 ### totales_proceso_fecha
@@ -62,7 +62,7 @@ ORDER BY lote LIMIT 50
 Totales por estado de la ficha de los lotes de un proceso en una fecha. Úsala SIEMPRE antes de la lista.
 
 ```sql
-SELECT tsd.status AS estado_ficha_en_proceso, COUNT(*) AS lotes, SUM(COALESCE(u.unidades, 0)) AS unidades_lote
+SELECT tsd.status AS `Estado en el proceso`, COUNT(*) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
 JOIN subitems p ON p.id = d.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -80,7 +80,7 @@ GROUP BY tsd.status
 Lotes programados en un proceso entre dos fechas (por ejemplo «esta semana»), con su fecha. Agrupar por LOTE.
 
 ```sql
-SELECT JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS fecha, CONCAT(pr.code, '-', po.cut) AS lote, COALESCE(u.unidades, 0) AS unidades_lote, po.status AS estado_lote, tsd.status AS estado_ficha_en_proceso
+SELECT JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS `Fecha`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, COALESCE(u.unidades, 0) AS `Unidades del lote`, po.status AS `Estado del lote`, tsd.status AS `Estado en el proceso`
 FROM production_order_details d
 JOIN subitems p ON p.id = d.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -90,7 +90,7 @@ JOIN products pr ON pr.id = ts.product_id
 LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = p.id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
 WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
-ORDER BY fecha, lote LIMIT 50
+ORDER BY `Fecha`, `Referencia`
 ```
 
 ### totales_proceso_rango
@@ -98,7 +98,7 @@ ORDER BY fecha, lote LIMIT 50
 Totales por estado de la ficha de los lotes de un proceso entre dos fechas. Úsala SIEMPRE antes de la lista o de las agrupaciones.
 
 ```sql
-SELECT tsd.status AS estado_ficha_en_proceso, COUNT(*) AS lotes, SUM(COALESCE(u.unidades, 0)) AS unidades_lote
+SELECT tsd.status AS `Estado en el proceso`, COUNT(*) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
 JOIN subitems p ON p.id = d.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -116,7 +116,7 @@ GROUP BY tsd.status
 Agrupar por REFERENCIA: cada referencia suma sus lotes (CC262305 con los lotes A y B es una sola fila). Sirve para un día (misma fecha en [DESDE] y [HASTA]) o para un rango.
 
 ```sql
-SELECT pr.code AS referencia, COUNT(DISTINCT po.id) AS lotes, SUM(COALESCE(u.unidades, 0)) AS unidades_lote
+SELECT pr.code AS `Referencia`, COUNT(DISTINCT po.id) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
 JOIN subitems p ON p.id = d.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -126,7 +126,7 @@ JOIN products pr ON pr.id = ts.product_id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
 WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
 GROUP BY pr.code
-ORDER BY unidades_lote DESC LIMIT 50
+ORDER BY `Unidades del lote` DESC
 ```
 
 ### marcas_proceso_rango
@@ -134,7 +134,7 @@ ORDER BY unidades_lote DESC LIMIT 50
 Agrupar por MARCA: cada marca suma sus referencias y lotes. Sirve para un día o para un rango.
 
 ```sql
-SELECT tm.name AS marca, COUNT(DISTINCT pr.id) AS referencias, COUNT(DISTINCT po.id) AS lotes, SUM(COALESCE(u.unidades, 0)) AS unidades_lote
+SELECT tm.name AS `Marca`, COUNT(DISTINCT pr.id) AS `Referencias`, COUNT(DISTINCT po.id) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
 JOIN subitems p ON p.id = d.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
@@ -146,7 +146,7 @@ JOIN items itm ON itm.id = tm.item_id AND itm.name = 'Marcas'
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
 WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
 GROUP BY tm.name
-ORDER BY unidades_lote DESC LIMIT 50
+ORDER BY `Unidades del lote` DESC
 ```
 
 ### lotes_puesto_fecha
@@ -154,7 +154,7 @@ ORDER BY unidades_lote DESC LIMIT 50
 Lotes programados en un puesto (subproceso) en una fecha, con hora, unidades y si ya se inició.
 
 ```sql
-SELECT CONCAT(pr.code, '-', po.cut) AS lote, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.start')) AS inicio, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.end')) AS fin, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.units')) AS unidades, IF(JSON_EXTRACT(d.settings, '$.scanned_at') IS NULL, 'sin iniciar', 'iniciado') AS trabajo
+SELECT CONCAT(pr.code, '-', po.cut) AS `Referencia`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.start')) AS `Inicio`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.end')) AS `Fin`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.units')) AS `Unidades`, IF(JSON_EXTRACT(d.settings, '$.scanned_at') IS NULL, 'sin iniciar', 'iniciado') AS `Trabajo`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id
 JOIN subitems s ON s.id = d.model_id
@@ -163,7 +163,7 @@ JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 WHERE d.model_type = 'App\\Models\\Subprocess' AND s.id = [PUESTO_ID] AND DATE(t.date) = '[FECHA]' AND JSON_EXTRACT(d.settings, '$.scheduled') IS NOT NULL
-ORDER BY inicio LIMIT 50
+ORDER BY `Inicio`
 ```
 
 ### lotes_puesto_rango
@@ -171,7 +171,7 @@ ORDER BY inicio LIMIT 50
 Lotes programados en un puesto entre dos fechas (por ejemplo «esta semana»), con su fecha, hora, unidades y si ya se inició.
 
 ```sql
-SELECT DATE(t.date) AS fecha, CONCAT(pr.code, '-', po.cut) AS lote, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.start')) AS inicio, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.end')) AS fin, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.units')) AS unidades, IF(JSON_EXTRACT(d.settings, '$.scanned_at') IS NULL, 'sin iniciar', 'iniciado') AS trabajo
+SELECT DATE(t.date) AS `Fecha`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.start')) AS `Inicio`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.end')) AS `Fin`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.units')) AS `Unidades`, IF(JSON_EXTRACT(d.settings, '$.scanned_at') IS NULL, 'sin iniciar', 'iniciado') AS `Trabajo`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id
 JOIN subitems s ON s.id = d.model_id
@@ -180,7 +180,7 @@ JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 WHERE d.model_type = 'App\\Models\\Subprocess' AND s.id = [PUESTO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]' AND JSON_EXTRACT(d.settings, '$.scheduled') IS NOT NULL
-ORDER BY fecha, inicio LIMIT 50
+ORDER BY `Fecha`, `Inicio`
 ```
 
 ### estado_lote
@@ -188,7 +188,7 @@ ORDER BY fecha, inicio LIMIT 50
 Estado y fecha programada de un lote en cada proceso. Separa antes el código que dio la persona: lo que va antes del ÚLTIMO guion es [REFERENCIA] y lo que va después es [CORTE] (BL172051-A → BL172051 y A). Si la persona da solo la referencia (CC262305, sin corte), no consultes todavía: pregúntale con ask_clarification qué lote es (A, B… los que existan de esa referencia) o, si prefiere, ofrece verlos todos. Si además hay que elegir el ángulo, va en la misma tarjeta, como primera pregunta.
 
 ```sql
-SELECT p.name AS proceso, tsd.status AS estado_ficha_en_proceso, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS fecha_programada, po.status AS estado_lote
+SELECT p.name AS `Proceso`, tsd.status AS `Estado en el proceso`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS `Fecha programada`, po.status AS `Estado del lote`
 FROM production_orders po
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
@@ -196,18 +196,20 @@ JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model
 JOIN subitems p ON p.id = tsd.model_id
 JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 LEFT JOIN production_order_details d ON d.production_order_id = po.id AND d.model_type = 'App\\Models\\Process' AND d.model_id = p.id
-WHERE pr.code = '[REFERENCIA]' AND po.cut = '[CORTE]'
+WHERE (pr.code = '[REFERENCIA]' OR po.id IN (SELECT dp.production_order_id FROM production_order_details dp JOIN products ps ON ps.id = dp.model_id WHERE dp.model_type = 'App\\Models\\Product' AND ps.code = '[REFERENCIA]')) AND po.cut = '[CORTE]'
 ORDER BY p.id
 ```
 
 ## Cómo presentar el resultado (siempre igual)
 
-1. La PRIMERA frase dice el ángulo y a qué se refiere: «Te muestro lo programado en confección para hoy: hay 9 lotes programados, 1.509 unidades del lote.» Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué ángulo se hablaba. Aclara siempre que son unidades del lote.
+1. La PRIMERA frase dice qué estás mostrando y a qué se refiere: «Te muestro lo programado en confección para hoy: hay 9 lotes programados, 1.509 unidades del lote.» Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué se hablaba. Aclara siempre que son unidades del lote.
 2. Luego los totales por estado de la ficha, una línea cada uno (siempre, aunque la persona haya pedido un solo estado).
-3. Luego la lista según cómo pidió agruparlo (si no dijo nada, por lote): por LOTE (`lotes_proceso_fecha` o `lotes_proceso_rango`), hasta 10 lotes con su código, unidades del lote y estado; por REFERENCIA (`referencias_proceso_rango`), cada referencia con cuántos lotes y unidades suma; por MARCA (`marcas_proceso_rango`), cada marca con sus referencias, lotes y unidades. Si hay más: «y N más; dime si quieres verlos todos».
+3. Luego la lista según cómo pidió agruparlo (si no dijo nada, por lote), siempre en tabla cuando son varios lotes, sin listarlos en el texto: por LOTE (`lotes_proceso_fecha` o `lotes_proceso_rango`), cada lote con su código, unidades del lote y estado; por REFERENCIA (`referencias_proceso_rango`), cada referencia con cuántos lotes y unidades suma; por MARCA (`marcas_proceso_rango`), cada marca con sus referencias, lotes y unidades. Los totales salen de una consulta aparte con SUM y COUNT, nunca de un resultado cortado.
 4. Si pidió un puesto: lote, hora de inicio y fin, unidades y si ya se inició (en un rango, también la fecha).
 5. Si pidió un lote: el estado del lote, y por cada proceso su estado de ficha y su fecha programada.
-6. Si no hay filas, dilo con claridad («no hay lotes programados en confección para hoy») y ofrece los otros dos ángulos («si quieres, te muestro lo que llegó o lo producido»). No completes con estimados.
+6. Si no hay nada, dilo con claridad («no hay lotes programados en confección para hoy») y ofrece los otros dos puntos de vista («si quieres, te muestro lo que llegó o lo producido»). No completes con estimados.
+7. Palabras que nunca usas con la persona: saldo, filas, registros, ángulo; ni explicas cómo se armó la consulta. Habla de lotes, unidades y fechas. Una referencia Stara (por ejemplo SD664146) es otro código del mismo lote: la consulta de estado de un lote la encuentra igual que a la referencia padre.
+8. Con tabla: pasa `merge` con `["Fecha"]` cuando el rango trae varias filas por día y `filters` con las propiedades filtrables que tenga la tabla (Proceso, Puesto, Marca, Estado del lote, Estado en el proceso). Ponle un título que diga qué es, por ejemplo «Lotes programados en confección para hoy» o «Programación de la semana en ensamble». Sin número de filas ni palabras técnicas.
 
 ## Ejemplos (Pregunta → Qué hacer → Por qué)
 

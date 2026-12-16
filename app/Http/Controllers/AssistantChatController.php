@@ -105,6 +105,7 @@ use Laravel\Ai\Models\Conversation;
  *     @OA\Property(property="index", type="integer", example=0),
  *     @OA\Property(property="title", type="string", example="Lotes programados en corte hoy"),
  *     @OA\Property(property="total", type="integer", description="Filas que tenía cuando Blessi respondió.", example=42),
+ *     @OA\Property(property="display", type="string", enum={"inline","window"}, description="Cómo se muestra: `inline` (hasta 10 filas, la tabla va directo bajo la respuesta, sin buscador ni ampliar, con botón de Excel) o `window` (solo una tarjeta con el título y «N filas»; los datos se piden al abrir la ventana con buscador, orden y Excel). Siempre viene: en mensajes guardados antes de existir se calcula con `total`.", example="window"),
  *     @OA\Property(property="truncated", type="boolean", description="true si la consulta tenía más filas que el tope (5.000).", example=false),
  *     @OA\Property(property="answered_at", type="string", format="date-time")
  * )

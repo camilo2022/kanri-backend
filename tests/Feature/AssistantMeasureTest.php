@@ -173,7 +173,7 @@ class AssistantMeasureTest extends TestCase
         foreach (['trazabilidad', 'productividad'] as $topic) {
             $this->assertStringNotContainsString("\n### ", $guides->guide($topic));
             $this->assertSame([], array_filter(array_keys($guides->queries()), fn (string $name) => str_starts_with($name, $topic.'.')));
-            $this->assertStringContainsString('La PRIMERA frase dice el ángulo', $guides->guide($topic));
+            $this->assertStringContainsString('La PRIMERA frase dice qué estás mostrando', $guides->guide($topic));
         }
 
         $this->assertStringContainsString('lotes programados', $guides->guide('programacion'));

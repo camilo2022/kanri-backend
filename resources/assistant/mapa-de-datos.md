@@ -52,5 +52,19 @@ Las guías de programación, trazabilidad y productividad traen las consultas ya
 - Ubicación: `countries`, `departments`, `cities`.
 
 ## Reglas para consultar con el mapa
-- Los registros eliminados (deleted_at) ya vienen excluidos. Escribe siempre solo las columnas necesarias y usa LIMIT.
+- Los registros eliminados (deleted_at) ya vienen excluidos. Escribe siempre solo las columnas necesarias. LIMIT solo en consultas internas (only_for_me); las que van a tabla no llevan LIMIT, el servidor pone su tope.
 - Los valores de JSON se leen con JSON_UNQUOTE(JSON_EXTRACT(settings, '$.campo')).
+
+## Tablas: columnas, combinar celdas y filtros
+- Las columnas las decide Blessi según la consulta; si la persona pide otras en su mensaje (la marca, la colección, un proceso), se agregan. Los nombres de las columnas son lo que la persona lee: alias en lenguaje del negocio, entre comillas invertidas.
+- Proceso: si la consulta es de un solo proceso, el proceso va en el título de la tabla («Lotes en lavandería por destino»). Si no se filtra por proceso y la tabla es de traslados o movimientos (tiene origen y destino), lleva el grupo «Proceso» con las columnas «De» y «A» (`groups`). En otras tablas (programación, productividad) el proceso es una columna «Proceso» sencilla.
+- Combinar celdas (`merge`): las primeras columnas de la tabla cuyo valor se repite en filas seguidas, por ejemplo «Referencia» cuando un lote sale en una fila por destino. Se pasan en orden, de corrido desde la primera columna.
+- Filtros (`filters`): Blessi los pide cuando la columna está en la tabla. Propiedades filtrables por entidad:
+  - Movimientos y traslados: Destino, Proceso (De y A), Marca y Colección.
+  - Productividad: Proceso, Puesto y Empleado.
+  - Programación: Proceso, Puesto, Marca, Colección, Estado del lote y Estado en el proceso.
+  - Lotes y órdenes de producción: Estado del lote, Marca, Colección y Lugar de producción.
+  - Productos y fichas técnicas: Marca, Colección, Categoría, Subcategoría, Tipo de prenda y Estado de la ficha.
+  - Personas y usuarios: Cargo, Área y Estado.
+- La Marca sale de `products.trademark_id` (catálogo Marcas) y la Colección de `technical_sheets.collection_id` (catálogo Colección), unidos por el nombre del catálogo.
+- Si Blessi no pide filtros, Kanri ofrece de respaldo los de las columnas de texto con 2 a 10 valores distintos (máximo 4). La tabla del chat (10 filas o menos) lleva combinación de celdas pero no filtros.
