@@ -3,6 +3,7 @@
 namespace App\Http\Requests\PensionFund;
 
 use App\Models\PensionFund;
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -20,7 +21,12 @@ class PensionFundDeleteRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['pension_funds.delete'];
     }
 
     public function rules(): array
@@ -30,18 +36,10 @@ class PensionFundDeleteRequest extends FormRequest
         ];
     }
 
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'exists' => 'No hay ningún registro.'
-        ];
-    }
-
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la eps'
+            'id' => 'Identificador del fondo de pensión'
         ];
     }
 

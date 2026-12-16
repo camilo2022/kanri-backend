@@ -3,6 +3,8 @@
 namespace App\Http\Requests\CompensationFund;
 
 use App\Models\CompensationFund;
+use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -20,37 +22,51 @@ class CompensationFundUpdateRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['compensation_funds.update'];
     }
 
     public function rules(): array
     {
         return [
-            'id' => ['required', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID],
-            'name' => ['required', 'string', 'min:5', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.CompensationFund::ITEM_ID],
-            'description' => ['nullable', 'string', 'max:255']
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'string' => 'Debe ser una cadena de texto.',
-            'max' => 'Se permite máximo :max caracteres.',
-            'min' => 'Se permite mínimo :min caracteres.',
-            'unique' => 'Ya está registrado.',
-            'exists' => 'No está registrado.'
+            'id' => ['required', 'exists:subitems,id,item_id,' . CompensationFund::ITEM_ID],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . CompensationFund::ITEM_ID],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255']
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la eps',
+            'id' => 'Identificador de la caja de compensación',
             'name' => 'Nombre',
             'description' => 'Descripción'
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\CompensationFund::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+        });
     }
 
     protected function prepareForValidation()

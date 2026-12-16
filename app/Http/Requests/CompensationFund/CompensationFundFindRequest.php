@@ -3,6 +3,7 @@
 namespace App\Http\Requests\CompensationFund;
 
 use App\Models\CompensationFund;
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -20,28 +21,25 @@ class CompensationFundFindRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['compensation_funds.find'];
     }
 
     public function rules(): array
     {
         return [
-            'id' => ['required', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID],
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'exists' => 'No hay ningún registro.'
+            'id' => ['required', 'exists:subitems,id,item_id,' . CompensationFund::ITEM_ID],
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la eps'
+            'id' => 'Identificador de la caja de compensación'
         ];
     }
 

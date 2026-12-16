@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Like;
+use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -12,6 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 class Submodule extends Model implements Auditable
 {
     use Auditing, SoftDeletes;
+    use SortableByRelation;
 
     protected $table = 'submodules';
 
@@ -34,6 +37,8 @@ class Submodule extends Model implements Auditable
     protected $auditEvents = [
         'created',
         'updated',
+        'deleted',
+        'restored',
     ];
 
     protected $hidden = [
@@ -55,8 +60,8 @@ class Submodule extends Model implements Auditable
     {
         $search = trim((string) $search);
         if ($search === '') return $query;
-
-        $terms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+         
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {
@@ -70,5 +75,16 @@ class Submodule extends Model implements Auditable
                 });
             }
         });
+    }
+
+    public static function sortable_columns(): array
+    {
+        return [
+            'id' => 'id',
+            'name' => 'name',
+            'icon' => 'icon',
+            'created_at' => 'created_at',
+            'updated_at' => 'updated_at',
+        ];
     }
 }

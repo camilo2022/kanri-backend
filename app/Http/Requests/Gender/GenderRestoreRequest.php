@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Gender;
 
 use App\Models\Gender;
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -21,28 +22,25 @@ class GenderRestoreRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['genders.restore'];
     }
 
     public function rules(): array
     {
         return [
-            'id' => ['required', Rule::exists('subitems', 'id')->where('subitem_id', Gender::ITEM_ID)->whereNotNull('deleted_at')]
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'exists' => 'No hay ningún registro.'
+            'id' => ['required', Rule::exists('subitems', 'id')->where('item_id', Gender::ITEM_ID)->whereNotNull('deleted_at')]
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la género'
+            'id' => 'Identificador del género'
         ];
     }
 

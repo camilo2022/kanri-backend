@@ -7,19 +7,80 @@ use App\Http\Requests\Authorization\Permission\PermissionFindRequest;
 use App\Http\Requests\Authorization\Permission\PermissionStoreRequest;
 use App\Http\Requests\Authorization\Permission\PermissionUpdateRequest;
 use App\Http\Resources\Authorization\Permission\PermissionCollection;
+use App\Http\Resources\Authorization\Permission\PermissionResource;
 use App\Models\Permission;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
 /**
- * @OA\Tag(
- *     name="Permission",
- *     description="Endpoints de Gestión de Permisos"
+ * @OA\Schema(
+ *     schema="PermissionRole",
+ *     description="Rol al que pertenece el permiso, con el pivote de `role_has_permissions`.",
+ *     allOf={
+ *         @OA\Schema(ref="#/components/schemas/Role"),
+ *         @OA\Schema(@OA\Property(property="pivot", type="object", @OA\Property(property="permission_id", type="integer", example=371), @OA\Property(property="role_id", type="integer", example=52)))
+ *     }
  * )
  *
- * @OA\PathItem(
- *     path="/permission",
- *     description="Rutas de Gestión de Permisos"
+ * @OA\Schema(
+ *     schema="PermissionListItem",
+ *     type="object",
+ *     description="Permiso como lo entrega `PermissionCollection` (all): con su rol en `role` (solo el primero).",
+ *     @OA\Property(property="id", type="integer", example=371),
+ *     @OA\Property(property="name", type="string", example="dispatches.all"),
+ *     @OA\Property(property="title", type="string", example="Listar despachos."),
+ *     @OA\Property(property="description", type="string", example="Permite listar despachos."),
+ *     @OA\Property(property="created_at", type="string", example="2026-05-14 17:30:00"),
+ *     @OA\Property(property="updated_at", type="string", example="2026-05-14 17:30:00"),
+ *     @OA\Property(property="role", nullable=true, allOf={@OA\Schema(ref="#/components/schemas/PermissionRole")})
+ * )
+ *
+ * @OA\Schema(
+ *     schema="PermissionDetail",
+ *     type="object",
+ *     description="Permiso como lo entrega `PermissionResource` (find, store, update): con `roles` (lista). Trae `item_id`, `settings`, `deleted_at` e `item` siempre en `null`, porque el Resource está copiado de los catálogos (ver pendientes).",
+ *     @OA\Property(property="id", type="integer", example=371),
+ *     @OA\Property(property="item_id", nullable=true, example=null),
+ *     @OA\Property(property="name", type="string", example="dispatches.all"),
+ *     @OA\Property(property="title", type="string", example="Listar despachos."),
+ *     @OA\Property(property="description", type="string", example="Permite listar despachos."),
+ *     @OA\Property(property="settings", nullable=true, example=null),
+ *     @OA\Property(property="created_at", type="string", example="2026-05-14 17:30:00"),
+ *     @OA\Property(property="updated_at", type="string", example="2026-05-14 17:30:00"),
+ *     @OA\Property(property="deleted_at", nullable=true, example=null),
+ *     @OA\Property(property="item", nullable=true, example=null),
+ *     @OA\Property(property="roles", type="array", @OA\Items(ref="#/components/schemas/PermissionRole"))
+ * )
+ *
+ * @OA\Schema(
+ *     schema="PermissionResponse",
+ *     type="object",
+ *     @OA\Property(property="data", type="object", @OA\Property(property="permission", ref="#/components/schemas/PermissionDetail")),
+ *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+ *     @OA\Property(property="error", type="boolean", example=false)
+ * )
+ *
+ * @OA\Schema(
+ *     schema="PermissionListResponse",
+ *     type="object",
+ *     @OA\Property(
+ *         property="data",
+ *         type="object",
+ *         @OA\Property(property="permissions", type="array", @OA\Items(ref="#/components/schemas/PermissionListItem")),
+ *         @OA\Property(property="meta", ref="#/components/schemas/PaginationMeta")
+ *     ),
+ *     @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+ *     @OA\Property(property="error", type="boolean", example=false)
+ * )
+ *
+ * @OA\Schema(
+ *     schema="PermissionRequest",
+ *     type="object",
+ *     required={"role_id", "name", "title", "description"},
+ *     @OA\Property(property="role_id", type="integer", description="Rol al que pertenece el permiso. Al guardar, el permiso queda solo en este rol (reemplaza los anteriores).", example=52),
+ *     @OA\Property(property="name", type="string", maxLength=80, pattern="^[a-z._]+$", description="Solo minúsculas, puntos y guiones bajos: `<prefijo.de.la.ruta>.<acción>`. Único. Debe coincidir con el `can:` de la ruta que protege.", example="dispatches.all"),
+ *     @OA\Property(property="title", type="string", maxLength=100, description="Único.", example="Listar despachos."),
+ *     @OA\Property(property="description", type="string", maxLength=255, description="Única.", example="Permite listar despachos.")
  * )
  */
 class PermissionController extends Controller
@@ -29,101 +90,44 @@ class PermissionController extends Controller
     /**
      * @OA\Get(
      *     path="/authorization/permissions/all",
-     *     tags={"Authorization"},
+     *     tags={"Authorization › Permissions"},
      *     summary="Listar los permisos",
+     *     description="La búsqueda mira nombre, título y descripción del permiso y de su rol. Sin borrado lógico: no hay `with_trashed`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(
-     *         name="search",
+     *         name="role_id",
      *         in="query",
-     *         description="Texto de búsqueda en los permisos",
      *         required=false,
-     *         @OA\Schema(type="string", example="authorization")
+     *         description="Solo los permisos de este rol.",
+     *         @OA\Schema(type="integer", example=52)
      *     ),
+     *     @OA\Parameter(ref="#/components/parameters/Search"),
      *     @OA\Parameter(
      *         name="column",
      *         in="query",
-     *         description="Columna por la que se ordena",
      *         required=false,
-     *         @OA\Schema(type="string", example="name")
+     *         description="Columna para ordenar. Solo se aplica junto con `dir`.",
+     *         @OA\Schema(type="string", enum={"id", "name", "title", "description", "created_at", "updated_at"}, example="name")
      *     ),
-     *     @OA\Parameter(
-     *         name="dir",
-     *         in="query",
-     *         description="Dirección de ordenamiento",
-     *         required=false,
-     *         @OA\Schema(type="string", example="asc")
-     *     ),
-     *     @OA\Parameter(
-     *         name="per_page",
-     *         in="query",
-     *         description="Cantidad de registros por página",
-     *         required=false,
-     *         @OA\Schema(type="integer", example=10)
-     *     ),
+     *     @OA\Parameter(ref="#/components/parameters/Dir"),
+     *     @OA\Parameter(ref="#/components/parameters/PerPage"),
+     *     @OA\Parameter(ref="#/components/parameters/Page"),
      *     @OA\Response(
      *         response=200,
-     *         description="Lista de permisos cargada con éxito",
-     *         @OA\JsonContent(
-     *             @OA\Property(
-     *                 property="data",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="permisos",
-     *                     type="array",
-     *                     @OA\Items(
-     *                         type="object",
-     *                         @OA\Property(property="id", type="integer", example="id_example"),
-     *                         @OA\Property(property="name", type="string", example="name_permission_example"),
-     *                         @OA\Property(property="title", type="string", example="title_permission_example"),
-     *                         @OA\Property(property="description", type="string", example="description_permission_example"),
-     *                         @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-12 20:01:03"),
-     *                         @OA\Property(property="updated_at", type="string", format="date-time", example="2026-03-12 20:01:03")
-     *                     ),
-     *                     @OA\Items(
-     *                         type="object",
-     *                         @OA\Property(property="id", type="integer", example="id_example"),
-     *                         @OA\Property(property="name", type="string", example="name_permission_example"),
-     *                         @OA\Property(property="title", type="string", example="title_permission_example"),
-     *                         @OA\Property(property="description", type="string", example="description_permission_example"),
-     *                         @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-12 20:01:03"),
-     *                         @OA\Property(property="updated_at", type="string", format="date-time", example="2026-03-12 20:01:03")
-     *                     )
-     *                 ),
-     *                 @OA\Property(
-     *                     property="meta",
-     *                     type="object",
-     *                     @OA\Property(
-     *                         property="pagination",
-     *                         type="object",
-     *                         @OA\Property(property="total", type="integer", example=1),
-     *                         @OA\Property(property="count", type="integer", example=1),
-     *                         @OA\Property(property="per_page", type="integer", example=1),
-     *                         @OA\Property(property="current_page", type="integer", example=1),
-     *                         @OA\Property(property="total_pages", type="integer", example=1)
-     *                     )
-     *                 ),
-     *             ),
-     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
-     *             @OA\Property(property="error", type="boolean", example=false)
-     *         )
+     *         description="Lista de permisos cargada correctamente",
+     *         @OA\JsonContent(ref="#/components/schemas/PermissionListResponse")
      *     ),
      *     @OA\Response(
-     *         response=401,
-     *         description="No autenticado",
+     *         response=422,
+     *         description="Parámetros de consulta inválidos.",
      *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="No autenticado."),
-     *             @OA\Property(property="error", type="string", example="Unauthenticated.")
+     *             ref="#/components/schemas/ValidationErrorResponse",
+     *             example={"message": "Error de validación.", "attributes": {"role_id": "", "column": "Columna a ordenar."}, "errors": {"column": {"El valor de la columna no es válido. "}}}
      *         )
      *     ),
-     *     @OA\Response(
-     *         response=500,
-     *         description="Error del servidor",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="object"),
-     *             @OA\Property(property="message", type="string", example="Error del servidor"),
-     *             @OA\Property(property="error", type="string", example="Detalles internos del error")
-     *         )
-     *     )
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
     public function all(PermissionAllRequest $request)
@@ -135,7 +139,7 @@ class PermissionController extends Controller
                     return $query->search($request->input('search'));
                 })
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
-                    return $query->orderBy($request->input('column'), $request->input('dir'));
+                    return $query->sort($request->input('column'), $request->input('dir'));
                 });
 
             $permissions = $permissions->paginate($request->integer('per_page', $permissions->count()));
@@ -159,89 +163,29 @@ class PermissionController extends Controller
     /**
      * @OA\Get(
      *     path="/authorization/permissions/find/{id}",
-     *     tags={"Authorization"},
-     *     summary="Obtener un permiso específico",
+     *     tags={"Authorization › Permissions"},
+     *     summary="Obtener un permiso",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(
-     *         name="id",
-     *         in="path",
-     *         description="Identificador del permiso",
-     *         required=true,
-     *         @OA\Schema(type="integer")
-     *     ),
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\Response(
      *         response=200,
-     *         description="Permiso obtenido correctamente",
-     *         @OA\JsonContent(
-     *             @OA\Property(
-     *                 property="data",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="permission",
-     *                     type="object",
-     *                     @OA\Property(property="id", type="integer", example="id_example"),
-     *                     @OA\Property(property="name", type="string", example="name_permission_example"),
-     *                     @OA\Property(property="guard_name", type="string", example="guard_name_permission_example"),
-     *                     @OA\Property(property="title", type="string", example="title_permission_example"),
-     *                     @OA\Property(property="description", type="string", example="description_permission_example"),
-     *                     @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-12 20:01:03"),
-     *                     @OA\Property(property="updated_at", type="string", format="date-time", example="2026-03-12 20:01:03")
-     *                 ),
-     *             ),
-     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
-     *             @OA\Property(property="error", type="boolean", example=false)
-     *         )
+     *         description="Permiso cargado correctamente",
+     *         @OA\JsonContent(ref="#/components/schemas/PermissionResponse")
      *     ),
-     *     @OA\Response(
-     *         response=422,
-     *         description="Identificador de permiso no registrado.",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="Error de validación."),
-     *             @OA\Property(
-     *                 property="attributes",
-     *                 type="object",
-     *                 @OA\Property(property="id", type="string", example="Identificador del permiso")
-     *             ),
-     *             @OA\Property(
-     *                 property="errors",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="id",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="No hay ningún registro.")
-     *                 )
-     *             )
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="No autenticado",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="No autenticado."),
-     *             @OA\Property(property="error", type="string", example="Unauthenticated.")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=500,
-     *         description="Error del servidor",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="object"),
-     *             @OA\Property(property="message", type="string", example="Error del servidor"),
-     *             @OA\Property(property="error", type="string", example="Detalles internos del error")
-     *         )
-     *     )
+     *     @OA\Response(response=422, ref="#/components/responses/RecordNotFound"),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
     public function find(PermissionFindRequest $request, $id)
     {
         try {
-            $permission = permission::with(['roles'])
+            $permission = Permission::with(['roles'])
                 ->findOrFail($id);
 
             return $this->successResponse(
-                [
-                    'permission' => $permission
-                ],
+                new PermissionResource($permission),
                 $this->getMessage('Success'),
                 200
             );
@@ -255,123 +199,40 @@ class PermissionController extends Controller
             );
         }
     }
+
     /**
      * @OA\Post(
      *     path="/authorization/permissions/store",
-     *     tags={"Authorization"},
+     *     tags={"Authorization › Permissions"},
      *     summary="Crear un permiso",
+     *     description="Crea el permiso y lo asigna al rol indicado.",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(
-     *         name="role_id",
-     *         in="query",
-     *         description="Identificador del rol",
+     *     @OA\RequestBody(
      *         required=true,
-     *         @OA\Schema(type="integer", example=1)
-     *     ),
-     *     @OA\Parameter(
-     *         name="name",
-     *         in="query",
-     *         description="Nombre del permiso",
-     *         required=true,
-     *         @OA\Schema(type="string", example="authorization")
-     *     ),
-     *     @OA\Parameter(
-     *         name="title",
-     *         in="query",
-     *         description="Título del permiso",
-     *         required=true,
-     *         @OA\Schema(type="string", example="authorization create")
-     *     ),
-     *     @OA\Parameter(
-     *         name="description",
-     *         in="query",
-     *         description="Descripción del permiso",
-     *         required=true,
-     *         @OA\Schema(type="text", example="It is a long established fact that a reader will be distracted by the readable content of a page when looking at its layout. ")
+     *         @OA\JsonContent(ref="#/components/schemas/PermissionRequest")
      *     ),
      *     @OA\Response(
-     *         response=200,
-     *         description="Rol creado con éxito",
-     *         @OA\JsonContent(
-     *             @OA\Property(
-     *                 property="data",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="permission",
-     *                     type="object",
-     *                     @OA\Property(property="guard_name", type="string", example="guard_name"),
-     *                     @OA\Property(property="name", type="string", example="name_rol_example"),
-     *                     @OA\Property(property="title", type="string", example="title_rol_example"),
-     *                     @OA\Property(property="description", type="string", example="description_rol_example"),
-     *                     @OA\Property(property="updated_at", type="string", format="date-time", example="2026-03-12 20:01:03"),
-     *                     @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-12 20:01:03"),
-     *                     @OA\Property(property="id", type="integer", example="id_example")
-     *                 ),
-     *             ),
-     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
-     *             @OA\Property(property="error", type="boolean", example=false),
-     *             @OA\Property(property="status", type="integer", example=201)
-     *         ),
+     *         response=201,
+     *         description="Permiso creado correctamente",
+     *         @OA\JsonContent(ref="#/components/schemas/PermissionResponse")
      *     ),
      *     @OA\Response(
      *         response=422,
-     *         description="Contenido inválido.",
+     *         description="Datos inválidos.",
      *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="Error de validación."),
-     *             @OA\Property(
-     *                 property="attributes",
-     *                 type="object",
-     *                 @OA\Property(property="role_id", type="integer", example="Identificador del rol"),
-     *                 @OA\Property(property="name", type="string", example="Nombre del permiso"),
-     *                 @OA\Property(property="title", type="string", example="Título del permiso"),
-     *                 @OA\Property(property="description", type="string", example="Descripción del permiso")
-     *             ),
-     *             @OA\Property(
-     *                 property="errors",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="role_id",
-     *                     type="array",
-     *                     @OA\Items(type="numeric", example="El identificador del rol no existe.")
-     *                 ),
-     *                 @OA\Property(
-     *                     property="name",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="Es obligatorio.")
-     *                 ),
-     *                 @OA\Property(
-     *                     property="title",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="Es obligatorio.")
-     *                 ),
-     *                 @OA\Property(
-     *                     property="description",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="Es obligatorio.")
-     *                 )
-     *             )
+     *             ref="#/components/schemas/ValidationErrorResponse",
+     *             example={
+     *                 "message": "Error de validación.",
+     *                 "attributes": {"role_id": "Identificador del rol.", "name": "Nombre del permiso", "title": "Título del permiso", "description": "Descripción del permiso"},
+     *                 "errors": {"name": {"Formato inválido. Solo permite letras minúsculas y punto."}}
+     *             }
      *         )
      *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="No autenticado",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="No autenticado."),
-     *             @OA\Property(property="error", type="string", example="Unauthenticated.")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=500,
-     *         description="Error del servidor",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="object"),
-     *             @OA\Property(property="message", type="string", example="Error del servidor"),
-     *             @OA\Property(property="error", type="string", example="Detalles internos del error")
-     *         )
-     *     )
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
-
     public function store(PermissionStoreRequest $request)
     {
         try {
@@ -384,9 +245,7 @@ class PermissionController extends Controller
             $permission->syncRoles($request->integer('role_id'));
 
             return $this->successResponse(
-                [
-                    'permission' => $permission
-                ],
+                new PermissionResource($permission),
                 $this->getMessage('Success'),
                 201
             );
@@ -404,141 +263,62 @@ class PermissionController extends Controller
     /**
      * @OA\Put(
      *     path="/authorization/permissions/update/{id}",
-     *     tags={"Authorization"},
-     *     summary="Editar un permiso específico",
+     *     tags={"Authorization › Permissions"},
+     *     summary="Editar un permiso",
+     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía. El nombre técnico del permiso no se puede cambiar (422 si es distinto): lo exigen las rutas en sus Requests; sí se editan el título y la descripción. `role_id`, si llega, deja el permiso solo en ese rol; si no, sus roles no se tocan. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(
-     *         name="id",
-     *         in="path",
-     *         description="Identificador del permiso",
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
      *         required=true,
-     *         @OA\Schema(type="integer")
-     *     ),
-     *     @OA\Parameter(
-     *         name="role_id",
-     *         in="query",
-     *         description="Identificador del rol",
-     *         required=true,
-     *         @OA\Schema(type="integer")
-     *     ),
-     *     @OA\Parameter(
-     *         name="name",
-     *         in="query",
-     *         description="Nombre del permiso",
-     *         required=true,
-     *         @OA\Schema(type="string", example="authorization")
-     *     ),
-     *     @OA\Parameter(
-     *         name="title",
-     *         in="query",
-     *         description="Titulo del permiso",
-     *         required=true,
-     *         @OA\Schema(type="string", example="authorization create")
-     *     ),
-     *     @OA\Parameter(
-     *         name="description",
-     *         in="query",
-     *         description="Descripcion del permiso",
-     *         required=true,
-     *         @OA\Schema(type="string", example="It is a long established fact that a reader will be distracted by the readable content of a page when looking at its layout. ")
+     *         @OA\JsonContent(
+     *             ref="#/components/schemas/PermissionRequest",
+     *             example={"role_id": 52, "name": "dispatches.export", "title": "Exportar despachos.", "description": "Permite exportar despachos."}
+     *         )
      *     ),
      *     @OA\Response(
      *         response=200,
-     *         description="Permiso editado con éxito",
-     *         @OA\JsonContent(
-     *             @OA\Property(
-     *                 property="data",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="permission",
-     *                     type="object",
-     *                     @OA\Property(property="id", type="integer", example="id_example"),
-     *                     @OA\Property(property="name", type="string", example="name_permission_example"),
-     *                     @OA\Property(property="guard_name", type="string", example="guard_name"),
-     *                     @OA\Property(property="title", type="string", example="title_permission_example"),
-     *                     @OA\Property(property="description", type="string", example="description_permission_example"),
-     *                     @OA\Property(property="updated_at", type="string", format="date-time", example="2026-03-12 20:01:03"),
-     *                     @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-12 20:01:03")
-     *                 ),
-     *             ),
-     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
-     *             @OA\Property(property="error", type="boolean", example=false),
-     *         ),
+     *         description="Permiso editado correctamente",
+     *         @OA\JsonContent(ref="#/components/schemas/PermissionResponse")
      *     ),
      *     @OA\Response(
      *         response=422,
-     *         description="Contenido inválido.",
+     *         description="Datos inválidos o permiso no registrado.",
      *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="Error de validación."),
-     *             @OA\Property(
-     *                 property="attributes",
-     *                 type="object",
-     *                 @OA\Property(property="role_id", type="integer", example="role_id_example"),
-     *                 @OA\Property(property="id", type="string", example="Identificador del permiso"),
-     *                 @OA\Property(property="name", type="string", example="Nombre del permiso"),
-     *                 @OA\Property(property="title", type="string", example="Título del permiso"),
-     *                 @OA\Property(property="description", type="string", example="Descripción del permiso")
-     *             ),
-     *             @OA\Property(
-     *                 property="errors",
-     *                 type="object",
-     *                 @OA\Property(
-     *                     property="role_id",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="No hay ningún registro.")
-     *                 ),
-     *                 @OA\Property(
-     *                     property="name",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="Es obligatorio.")
-     *                 ),
-     *                 @OA\Property(
-     *                     property="title",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="Es obligatorio.")
-     *                 ),
-     *                 @OA\Property(
-     *                     property="description",
-     *                     type="array",
-     *                     @OA\Items(type="string", example="Es obligatorio.")
-     *                 )
-     *             )
+     *             ref="#/components/schemas/ValidationErrorResponse",
+     *             example={
+     *                 "message": "Error de validación.",
+     *                 "attributes": {"role_id": "Identificador del rol", "id": "Identificador del permiso", "name": "Nombre del permiso", "title": "Título del permiso", "description": "Descripción del permiso"},
+     *                 "errors": {"title": {"Ya está registrado."}}
+     *             }
      *         )
      *     ),
-     *     @OA\Response(
-     *         response=401,
-     *         description="No autenticado",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="message", type="string", example="No autenticado."),
-     *             @OA\Property(property="error", type="string", example="Unauthenticated.")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=500,
-     *         description="Error del servidor",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="data", type="object"),
-     *             @OA\Property(property="message", type="string", example="Error del servidor"),
-     *             @OA\Property(property="error", type="string", example="Detalles internos del error")
-     *         )
-     *     )
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
     public function update(PermissionUpdateRequest $request, $id)
     {
         try {
             $permission = Permission::findOrFail($id);
-            $permission->name = $request->input('name');
-            $permission->title =  $request->input('title');
-            $permission->description = $request->input('description');
+
+            foreach (['title', 'description'] as $field) {
+                if ($request->has($field)) {
+                    $permission->{$field} = $request->input($field);
+                }
+            }
+
             $permission->save();
 
-            $permission->syncRoles($request->integer('role_id'));
+            if ($request->has('role_id')) {
+                $permission->syncRoles($request->integer('role_id'));
+            }
+
+            // Solo la caché de permisos de spatie; no es cache:clear
+            app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
             return $this->successResponse(
-                [
-                    'permission' => $permission
-                ],
+                new PermissionResource($permission),
                 $this->getMessage('Success'),
                 200
             );

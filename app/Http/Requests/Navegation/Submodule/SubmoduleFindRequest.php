@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Navegation\Submodule;
 
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -19,21 +20,18 @@ class SubmoduleFindRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['navegation.modules.submodules.find', 'navegation.modules.submodules.update'];
     }
 
     public function rules(): array
     {
         return [
             'id' => ['required', 'exists:submodules,id'],
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'exists' => 'No hay ningún registro.'
         ];
     }
 

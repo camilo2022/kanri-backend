@@ -29,6 +29,7 @@ return [
         'guards' => [
             'web',
             'api',
+            'mcp',
         ],
         'resolver' => OwenIt\Auditing\Resolvers\UserResolver::class,
     ],
@@ -101,7 +102,7 @@ return [
     |
     */
 
-    'empty_values' => true,
+    'empty_values' => false,
     'allowed_empty_values' => [
         'retrieved',
     ],
@@ -151,7 +152,7 @@ return [
     |
     */
 
-    'driver' => 'database',
+    'driver' => App\Support\AuditDatabaseDriver::class,
 
     /*
     |--------------------------------------------------------------------------

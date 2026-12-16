@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Navegation\Submodule;
 
+use App\Models\Module;
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -13,36 +15,37 @@ class SubmoduleStoreRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['navegation.modules.submodules.store'];
     }
 
     public function rules(): array
     {
         return [
             'module_id' => ['required', 'numeric', 'exists:modules,id'],
-            'permission_id' => ['required', 'numeric', 'unique:submodules,permission_id', 'exists:permissions,id'],
-            'name' => ['required', 'string', 'max:20', 'unique:submodules,name', 'regex:/^[A-Z][a-z]+$/'],
-            'url' => ['required', 'string', 'max:20', 'unique:submodules,url', 'regex:/^\/[a-z]+(\/[a-z]+)*\/?$/'],
-            'icon' => ['required', 'string', 'max:40', 'regex:/^Fa([A-Z][a-zA-Z0-9]*|[0-9][a-zA-Z0-9]*)$/']
+            'permission_id' => ['required', 'numeric', 'unique:submodules,permission_id', 'unique:modules,permission_id', 'exists:permissions,id'],
+            'name' => ['required', 'string', 'max:18', 'unique:submodules,name', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ]+(?:\.?\s[A-Za-zÁÉÍÓÚáéíóúÑñ]+)*$/'],
+            'url' => ['required', 'string', 'max:40', 'unique:submodules,url', 'unique:modules,url', 'regex:/^\/[a-z_]+(\/[a-z_]+)*\/?$/'],
+            'icon' => ['required', 'string', 'max:40', 'regex:/^Fa([A-Z][a-zA-Z0-9]*|[0-9][a-zA-Z0-9]*)$/'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'required' => 'Es obligatorio.',
-            'regex' => 'Formato inválido. ',
-            'string' => 'Debe ser una cadena de texto.',
-            'unique' => 'Ya está registrado.',
-            'max' => 'Se permite máximo :max caracteres.',
-            'numeric' => 'Tipo de dato inválido. ',
-            'exists' => 'No hay ningún registro.'
+            'regex' => 'Formato inválido.',
+            'url.unique' => 'Esta dirección ya está en uso por un módulo o submódulo.',
+            'permission_id.unique' => 'Este permiso ya está asignado a un módulo o submódulo.',
         ];
     }
 
@@ -52,8 +55,21 @@ class SubmoduleStoreRequest extends FormRequest
             'module_id' => 'Identificador del módulo',
             'permission_id' => 'Identificador del permiso',
             'name' => 'Nombre del submódulo',
-            'url' => 'Ruta del sobmódulo',
-            'icon' => 'Icono del módulo',
+            'url' => 'Ruta del submódulo',
+            'icon' => 'Icono del submódulo',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if (! Module::withTrashed()->find($this->input('module_id'))->has_submodules) {
+                $validator->errors()->add('module_id', 'Este módulo es una página directa y no puede tener submódulos.');
+            }
+        });
     }
 }

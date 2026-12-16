@@ -2,7 +2,8 @@
 
 namespace App\Http\Resources\Navegation\Module;
 
-use Illuminate\Http\Request;
+use App\Models\Module;
+use App\Support\AuditResolver;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Support\Carbon;
 
@@ -10,15 +11,23 @@ class ModuleCollection extends ResourceCollection
 {
     public function toArray($request)
     {
+        $audited = AuditResolver::auditedIds(Module::class, $this->collection->pluck('id')->all());
+
         return [
-            'modules' => $this->collection->map(function ($module) {
+            'modules' => $this->collection->map(function ($module) use ($audited) {
                 return [
                     'id' => $module->id,
+                    'has_audits' => isset($audited[$module->id]),
                     'name' => $module->name,
                     'icon' => $module->icon,
+                    'has_submodules' => $module->has_submodules,
+                    'url' => $module->url,
+                    'permission_id' => $module->permission_id,
+                    'permission' => $module->permission,
                     'created_at' => $this->formatDate($module->created_at),
                     'updated_at' => $this->formatDate($module->updated_at),
                     'deleted_at' => $this->formatDate($module->deleted_at),
+                    'submodules' => $module->submodules,
                 ];
             }),
             'meta' => [

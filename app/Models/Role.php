@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Like;
+use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Spatie\Permission\Models\Role as SpatieRole;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -10,8 +12,14 @@ use OwenIt\Auditing\Auditable as Auditing;
 class Role extends SpatieRole implements Auditable
 {
     use Auditing;
+    use SortableByRelation;
 
     protected $table = 'roles';
+
+    /**
+     * Roles cuyo nombre técnico usa el código (los seeders los buscan por nombre): no se pueden renombrar.
+     */
+    public const NAMED_IN_CODE = ['assistant'];
 
     protected $fillable = [
         'name',
@@ -46,8 +54,8 @@ class Role extends SpatieRole implements Auditable
     {
         $search = trim((string) $search);
         if ($search === '') return $query;
-
-        $terms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+         
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {
@@ -58,5 +66,17 @@ class Role extends SpatieRole implements Auditable
                 });
             }
         });
+    }
+
+    public static function sortable_columns(): array
+    {
+        return [
+            'id' => 'id',
+            'name' => 'name',
+            'title' => 'title',
+            'description' => 'description',
+            'created_at' => 'created_at',
+            'updated_at' => 'updated_at',
+        ];
     }
 }

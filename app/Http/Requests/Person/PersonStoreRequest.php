@@ -3,7 +3,11 @@
 namespace App\Http\Requests\Person;
 
 use App\Models\BloodType;
+use App\Models\DocumentType;
+use App\Models\File;
 use App\Models\Gender;
+use App\Services\PermissionService;
+use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -15,47 +19,75 @@ class PersonStoreRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['people.store'];
     }
 
     public function rules(): array
     {
         return [
-            'document' => ['required', 'string', 'min:5', 'max:14', 'unique:people,document'],
-            'names' => ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'last_names' => ['required', 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'document_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
+            'document' => ['required', 'string', 'max:30', 'unique:people,document'],
+            'names' => ['required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'last_names' => ['required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
             'gender_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
-            'birth_date' => ['required', 'date', 'date_format:Y-m-d', 'before:now'],
+            'birth_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:now'],
             'blood_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
+            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:people,email'],
+            'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))],
+            'location_id' => ['required', 'integer'],
             'address' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string'],
-            'photo' => ['sometimes', 'image', 'mimes:jpg,jpeg,png', 'max:2048']
+            'neighborhood' => ['nullable', 'string', 'uppercase', 'max:100'],
+            'phone_country_id' => ['required', 'integer', 'exists:countries,id'],
+            'phone' => ['required', 'string', 'max:20'],
+            'photo' => ['sometimes', 'mimes:jpg,jpeg,png,webp,avif', 'max:10240', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'required' => 'Es obligatorio.',
-            'string' => 'Debe ser una cadena de texto.',
-            'max' => 'Se permite máximo :max caracteres.',
-            'min' => 'Se permite mínimo :min caracteres.',
-            'unique' => 'Ya está registrado.',
             'regex' => "Formato inválido:\n- Solo letras.",
-            'exists' => 'No hay ningún registro.',
-            'date' => 'Debe ser una fecha válida.',
-            'date_format' => 'Formato inválido. Permitido :format.',
-            'before' => 'Debe ser una fecha anterior a :date.',
-            'image' => 'Debe ser una imagen.',
-            'mimes' => 'Extensión inválida. Permitidas :values.',
-            'photo.max' => 'Se permite máximo :max KB.'
+            'photo.max' => 'Se permite máximo :max KB.',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            $service = app(PersonService::class);
+
+            // Documento según las reglas de su tipo (un tipo sin reglas no se puede usar)
+            if (! $validator->errors()->has('document_type_id') && ! $validator->errors()->has('document')) {
+                if ($error = $service->documentError($this->integer('document_type_id'), (string) $this->input('document'))) {
+                    $validator->errors()->add('document', $error);
+                }
+            }
+
+            // Teléfono según las reglas de su país (un país sin reglas no se puede usar)
+            if (! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
+                if ($error = $service->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
+                    $validator->errors()->add('phone', $error);
+                }
+            }
+
+            // Ubicación en el último nivel disponible (país, departamento o ciudad)
+            if (! $validator->errors()->has('location_type') && ! $validator->errors()->has('location_id')) {
+                if ($error = $service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
+                    $validator->errors()->add('location_id', $error);
+                }
+            }
+        });
     }
 
     public function attributes(): array
@@ -66,10 +98,21 @@ class PersonStoreRequest extends FormRequest
             'last_names' => 'Apellidos',
             'gender_id' => 'Genero',
             'birth_date' => 'Fecha de nacimiento',
+            'document_type_id' => 'Tipo de Documento',
             'blood_type_id' => 'Tipo de sangre',
             'address' => 'Dirección',
+            'email' => 'Correo',
+            'location_type' => 'Nivel de la ubicación',
+            'location_id' => 'Ubicación',
+            'neighborhood' => 'Barrio',
+            'phone_country_id' => 'País del teléfono',
             'phone' => 'Número de teléfono',
-            'photo' => 'Foto'
+            'photo' => 'Foto',
         ];
+    }
+
+    protected function passedValidation()
+    {
+        $this->merge(['location_type' => PersonService::LOCATION_TYPES[$this->input('location_type')]]);
     }
 }

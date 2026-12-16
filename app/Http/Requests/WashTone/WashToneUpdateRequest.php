@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Http\Requests\WashTone;
+
+use App\Models\WashTone;
+use App\Services\PermissionService;
+use App\Services\PartialUpdateService;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+
+class WashToneUpdateRequest extends FormRequest
+{
+    protected function failedValidation(Validator $validator)
+    {
+        throw new HttpResponseException(response()->json([
+            'message' => 'Error de validación.',
+            'attributes' => $this->attributes(),
+            'errors' => $validator->errors()
+        ], 422));
+    }
+
+    public function authorize(): bool
+    {
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['wash_tones.update'];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'id' => ['required', 'numeric', 'exists:subitems,id,item_id,' . WashTone::ITEM_ID],
+            'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . WashTone::ITEM_ID],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'settings' => ['sometimes', 'required', 'array'],
+            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:2,5'],
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'id' => 'Identificador del tono de lavado',
+            'name' => 'Nombre',
+            'description' => 'Descripción',
+            'settings' => 'Configuraciones',
+            'settings.code' => 'Código'
+        ];
+    }
+
+    protected function prepareForValidation()
+    {
+        $this->merge(['id' => $this->route('id')]);
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $this->hasAny(['name', 'description', 'settings'])) {
+                $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
+
+                return;
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = \App\Models\WashTone::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
+            }
+
+            if (!$this->filled('settings.code')) {
+                return;
+            }
+
+            $exists = WashTone::withTrashed()
+                ->where('settings->code', $this->input('settings.code'))
+                ->whereKeyNot($this->route('id'))
+                ->exists();
+
+            if ($exists) {
+                $validator->errors()->add(
+                    'settings.code',
+                    'El código ya se encuentra registrado.'
+                );
+            }
+        });
+    }
+}

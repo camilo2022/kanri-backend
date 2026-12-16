@@ -3,6 +3,7 @@
 namespace App\Http\Requests\User;
 
 use App\Models\User;
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -20,7 +21,12 @@ class UserAuthorizationAssignRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['users.authorization.assign'];
     }
 
     public function rules(): array
@@ -28,16 +34,6 @@ class UserAuthorizationAssignRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:users,id'],
             'permission_id' => ['required', 'numeric', 'exists:permissions,id', 'unique:model_has_permissions,permission_id,NULL,NULL,model_type,' . User::class . ',model_id,' . $this->route('id')]
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'numeric' => 'Debe ser un número.',
-            'exists' => 'No hay ningún registro.',
-            'unique' => 'Ya registrado.'
         ];
     }
 

@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\Person;
 
+use App\Models\Person;
+use App\Services\PermissionService;
+
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -19,29 +22,24 @@ class PersonAllRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['people.all', 'employees.store', 'employees.update'];
     }
 
     public function rules(): array
     {
         return [
-            'per_page' => ['nullable', 'numeric'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
-            'search' => ['nullable', 'string'],
-            'column' => ['nullable', 'string', 'in:id,document,names,last_names,gender_id,birth_date,blood_type_id,address,phone,created_at,updated_at,deleted_at'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Person::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
-            'with_trashed' => ['required', 'boolean']
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'string' => 'Debe ser una cadena de texto.',
-            'numeric' => 'Debe ser un valor numérico.',
-            'in' => 'Valor inválido. Permitidos: :values.',
-            'boolean' => 'Deber ser verdadero o falso.'
+            'with_trashed' => ['required', 'boolean'],
+            'with_employee' => ['nullable', 'boolean']
         ];
     }
 
@@ -53,12 +51,16 @@ class PersonAllRequest extends FormRequest
             'search' => 'Filtro de Busqueda.',
             'column' => 'Columna a ordenar.',
             'dir' => 'Sentido del orden.',
-            'with_trashed' => 'Registros inactivos'
+            'with_trashed' => 'Registros inactivos',
+            'with_employee' => 'Empleado asociado'
         ];
     }
 
     protected function prepareForValidation()
     {
         $this->merge(['with_trashed' => $this->boolean('with_trashed')]);
+        if ($this->has('with_employee')) {
+            $this->merge(['with_employee' => $this->boolean('with_employee')]);
+        }
     }
 }

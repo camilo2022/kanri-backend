@@ -1,0 +1,148 @@
+<?php
+
+return [
+    'model' => env('ASSISTANT_CHAT_MODEL', 'claude-haiku-5-5'),
+
+    // Modelos que la persona puede elegir en el chat (id de Claude => nombre que ve). Se usa el modelo por defecto
+    // si no elige (`model`, más arriba); cada id debe tener su precio en `prices`.
+    'models' => [
+        'claude-sonnet-5-5' => 'Sonnet',
+        'claude-haiku-5-5' => 'Haiku',
+    ],
+
+    // Preguntas sugeridas que sirven a cualquier persona (se agregan al final de las que salen de las guías).
+    'suggestions_always' => [
+        [
+            'icon' => 'help',
+            'title' => '¿Qué puedes hacer?',
+            'description' => 'Conoce lo que Blessi puede consultar por ti.',
+            'question' => '¿Qué puedes hacer por mí?',
+        ],
+    ],
+
+    // Esfuerzo de razonamiento de Claude (low, medium o high): menos esfuerzo = respuestas más rápidas y baratas.
+    'effort' => env('ASSISTANT_CHAT_EFFORT', 'low'),
+
+    // Mensajes anteriores (de la persona y de Blessi) que se reenvían a Claude en cada pregunta: menos mensajes = menos tokens.
+    'history_messages' => (int) env('ASSISTANT_CHAT_HISTORY_MESSAGES', 20),
+
+    'title_max_length' => 60,
+
+    'max_steps' => 6,
+    'max_tokens' => 4000,
+
+    // Presupuesto de tiempo de un turno completo (empieza cuando arranca el job; menor que `job_timeout_seconds`, con margen para
+    // guardar y avisar). Cada llamada a Claude espera lo menor entre `call_timeout_seconds` y lo que queda del presupuesto; pasados
+    // `turn_tools_cutoff_seconds` las herramientas ya no ejecutan y Claude responde con lo que tiene; con menos de
+    // `turn_min_call_seconds` restantes no se hace otra llamada.
+    'turn_budget_seconds' => 95,
+    'call_timeout_seconds' => 60,
+    'turn_tools_cutoff_seconds' => 75,
+    'turn_min_call_seconds' => 8,
+
+    // Cola de los turnos de Blessi (worker propio, separado de `notification`), tiempo máximo del job (menor que el
+    // retry_after de la cola) y vencimiento de seguridad del turno activo de cada persona (un turno a la vez, cola incluida; se
+    // suelta al terminar el turno y solo vence si el worker se cae). Debe igualar el tope total de espera de la pantalla.
+    'queue' => 'assistant',
+    'queue_connection' => 'database-assistant',
+    'job_timeout_seconds' => 110,
+    'lock_seconds' => 300,
+
+    'messages_per_day' => (int) env('ASSISTANT_CHAT_MESSAGES_PER_DAY', 100),
+    'timezone' => 'America/Bogota',
+    'max_rows' => 50,
+    'run_ttl_minutes' => 10,
+
+    // Tablas en pantalla: filas máximas de una tabla, tablas máximas por respuesta, filas de muestra que recibe Claude y
+    // minutos que se conservan las filas en el servidor (la consulta queda guardada y se vuelve a ejecutar al vencer). Hasta
+    // `table_inline_max_rows` filas la tabla se dibuja directo en el chat (display inline); con más, en una ventana (window).
+    'table_inline_max_rows' => 10,
+    'table_max_rows' => 5000,
+    'table_max_per_answer' => 3,
+    'table_sample_rows' => 20,
+    'table_minutes' => 20,
+
+    // Enlaces a documentos y fotos (herramienta get_link): máximo por respuesta.
+    'link_max_per_answer' => 6,
+
+    // Adjuntos que la persona envía: máximo por mensaje (imágenes y archivos juntos), tamaño de cada imagen y de cada PDF en KB,
+    // páginas máximas sumando los PDF de un mensaje, KB máximos sumando todos los adjuntos de un mensaje (la API de Claude
+    // rechaza peticiones de más de 32 MB y el base64 pesa un tercio más), modelo fijo cuando el mensaje lleva adjuntos (debe estar en `prices`) y
+    // minutos después de los cuales la limpieza programada borra los archivos temporales que quedaron de más.
+    'attachment_max_count' => 3,
+    'image_max_kb' => 5120,
+    'pdf_max_kb' => 10240,
+    'pdf_max_pages' => 20,
+    'attachment_max_total_kb' => (int) env('ASSISTANT_CHAT_ATTACHMENT_MAX_TOTAL_KB', 15360),
+    'excel_max_kb' => 2048,
+    'excel_max_rows' => 2000,
+    'excel_max_columns' => 30,
+    'image_model' => env('ASSISTANT_CHAT_IMAGE_MODEL', 'claude-sonnet-5-5'),
+    // Días que se guardan los adjuntos para poder verlos en pantalla: la tarea diaria borra las carpetas de fecha vencidas.
+    'attachment_days' => (int) env('ASSISTANT_CHAT_ATTACHMENT_DAYS', 7),
+
+    // Minutos que viven las tablas en caché (ds_chat_*) y los restos huérfanos antes de que la limpieza por hora los borre.
+    'temp_clean_minutes' => 60,
+
+    // Acciones de escritura de Blessi. Solo las de esta lista blanca, con el permiso `assistant.chat.write`, con cualquier
+    // modelo y nunca en un mensaje con adjuntos. Blessi propone, la persona confirma en una tarjeta que vence a los
+    // `ticket_minutes` y la ejecución usa la misma ruta y los mismos permisos que la pantalla. `fields` son los campos que Blessi puede
+    // mandar y `editable` los que la persona puede cambiar en la tarjeta. Las acciones de la etapa 2 (enviar traslado y programar
+    // lotes) están declaradas pero apagadas hasta revisar sus rutas.
+    'write' => [
+        'permission' => 'assistant.chat.write',
+        'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),
+        'actions' => [
+            'approve_transfer' => [
+                'enabled' => true,
+                'kind' => 'approve',
+                'method' => 'POST',
+                'path' => '/movements/approve',
+                'title' => 'Aprobar traslado',
+                'confirm_label' => 'Aprobar',
+                'fields' => ['movement_detail_id', 'quantities', 'observation'],
+                'editable' => ['quantities', 'observation'],
+                'done' => 'Listo: el traslado {reference} quedó aprobado.',
+            ],
+            'decline_transfer' => [
+                'enabled' => true,
+                'kind' => 'decline',
+                'method' => 'POST',
+                'path' => '/movements/decline',
+                'title' => 'Rechazar traslado',
+                'confirm_label' => 'Rechazar',
+                'fields' => ['movement_detail_id', 'observation'],
+                'editable' => ['observation'],
+                'done' => 'Listo: el traslado {reference} quedó rechazado.',
+            ],
+            'send_transfer' => [
+                'enabled' => false,
+                'kind' => 'send',
+                'method' => 'POST',
+                'path' => '/movements/save',
+                'title' => 'Enviar traslado',
+                'confirm_label' => 'Enviar',
+                'fields' => [],
+                'editable' => [],
+                'done' => 'Listo: el traslado {reference} quedó enviado.',
+            ],
+            'schedule_lots' => [
+                'enabled' => false,
+                'kind' => 'schedule',
+                'method' => 'POST',
+                'path' => '/productivity/details/store',
+                'title' => 'Programar lotes',
+                'confirm_label' => 'Programar',
+                'fields' => [],
+                'editable' => [],
+                'done' => 'Listo: la programación quedó guardada.',
+            ],
+        ],
+    ],
+
+    // Precios por millón de tokens (USD) para estimar el costo en el log `ai`.
+    'prices' => [
+        'claude-sonnet-5-5' => ['in' => 2.00, 'out' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50],
+        'claude-haiku-5-5' => ['in' => 0.10, 'out' => 0.50, 'cache_read' => 0.01, 'cache_write' => 0.125],
+    ],
+];

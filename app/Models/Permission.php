@@ -2,15 +2,18 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use App\Support\Like;
+use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
-use Spatie\Permission\Models\Permission as SpatiePermission;
-use OwenIt\Auditing\Contracts\Auditable;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use OwenIt\Auditing\Auditable as Auditing;
+use OwenIt\Auditing\Contracts\Auditable;
+use Spatie\Permission\Models\Permission as SpatiePermission;
 
 class Permission extends SpatiePermission implements Auditable
 {
     use Auditing;
+    use SortableByRelation;
 
     protected $table = 'permissions';
 
@@ -29,10 +32,10 @@ class Permission extends SpatiePermission implements Auditable
     ];
 
     protected $hidden = [
-        'guard_name'
+        'guard_name',
     ];
 
-    protected static function  booted()
+    protected static function booted()
     {
         static::creating(function ($model) {
             $model->guard_name = 'api';
@@ -48,12 +51,19 @@ class Permission extends SpatiePermission implements Auditable
         return $this->hasOne(Submodule::class);
     }
 
+    public function module(): HasOne
+    {
+        return $this->hasOne(Module::class);
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
-        if ($search === '') return $query;
+        if ($search === '') {
+            return $query;
+        }
 
-        $terms = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+        $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {
@@ -69,5 +79,17 @@ class Permission extends SpatiePermission implements Auditable
                 });
             }
         });
+    }
+
+    public static function sortable_columns(): array
+    {
+        return [
+            'id' => 'id',
+            'name' => 'name',
+            'title' => 'title',
+            'description' => 'description',
+            'created_at' => 'created_at',
+            'updated_at' => 'updated_at',
+        ];
     }
 }

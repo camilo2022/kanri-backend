@@ -3,6 +3,7 @@
 namespace App\Http\Requests\PensionFund;
 
 use App\Models\PensionFund;
+use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -21,28 +22,25 @@ class PensionFundRestoreRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['pension_funds.restore'];
     }
 
     public function rules(): array
     {
         return [
-            'id' => ['required', Rule::exists('subitems', 'id')->where('subitem_id', PensionFund::ITEM_ID)->whereNotNull('deleted_at')]
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'exists' => 'No hay ningún registro.'
+            'id' => ['required', Rule::exists('subitems', 'id')->where('item_id', PensionFund::ITEM_ID)->whereNotNull('deleted_at')]
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la eps'
+            'id' => 'Identificador del fondo de pensión'
         ];
     }
 

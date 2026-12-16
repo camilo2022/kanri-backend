@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\User;
 
+use App\Models\User;
+use App\Services\PermissionService;
+
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -19,29 +22,23 @@ class UserAllRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions());
+    }
+
+    public function permissions(): array
+    {
+        return ['users.all'];
     }
 
     public function rules(): array
     {
         return [
-            'per_page' => ['nullable', 'numeric'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
-            'search' => ['nullable', 'string'],
-            'column' => ['nullable', 'string', 'in:id,name,email,created_at,updated_at'],
+            'search' => ['nullable', 'string', 'max:100'],
+            'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(User::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean']
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'required' => 'Es obligatorio.',
-            'string' => 'Debe ser una cadena de caracteres.',
-            'numeric' => 'Debe ser un valor numérico.',
-            'in' => 'Valor inválido. Permitidos: :values.',
-            'boolean' => 'Deber ser verdadero o falso.'
         ];
     }
 
@@ -52,8 +49,8 @@ class UserAllRequest extends FormRequest
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',
             'column' => 'Columna a ordenar.',
-            'dir' => 'Sentido del orden.',
-            'with_trashed' => 'Registros inactivos'
+            'dir' => 'Dirección de ordenamiento.',
+            'with_trashed' => 'Registros inactivos.'
         ];
     }
 
