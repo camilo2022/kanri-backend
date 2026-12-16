@@ -63,8 +63,8 @@ class AssistantTraceGuideTest extends TestCase
     private function guide(int $template, string $reference = 'ZTX'): array
     {
         $sql = str_replace(
-            ['[PROCESO_ID]', '[NOMBRE_PROCESO]', '[DESDE]', '[HASTA]', '[REFERENCIA]', '[CORTE]'],
-            [$this->destination_process->id, 'destino', now()->toDateString(), now()->toDateString(), $reference, 'A'],
+            ['[PROCESO_ID]', '[NOMBRE_PROCESO]', '[DESDE]', '[HASTA]', '[REFERENCIA]', '[CORTE]', '[PROCESOS_DE_LA_PERSONA]'],
+            [$this->destination_process->id, 'destino', now()->toDateString(), now()->toDateString(), $reference, 'A', $this->origin_process->name],
             $this->templates()[$template]
         );
 
@@ -125,10 +125,20 @@ class AssistantTraceGuideTest extends TestCase
         $this->assertEquals(35, $rows[0]['Unidades pendientes']);
     }
 
+    public function test_los_traslados_pendientes_que_envian_mis_procesos_traen_el_id_para_cancelar(): void
+    {
+        $rows = collect($this->guide(5, $this->curve->model->code))->values();
+
+        $this->assertCount(1, $rows);
+        $this->assertSame($this->origin_process->name, $rows[0]['De']);
+        $this->assertEquals(35, $rows[0]['Unidades pendientes']);
+        $this->assertEquals($this->transfer->id, $rows[0]['movement_detail_id']);
+    }
+
     public function test_donde_esta_un_lote_se_encuentra_por_la_referencia_stara_o_por_la_del_padre(): void
     {
-        $by_stara = $this->guide(6, $this->stara_product->code);
-        $by_parent = $this->guide(6, $this->curve->model->code);
+        $by_stara = $this->guide(7, $this->stara_product->code);
+        $by_parent = $this->guide(7, $this->curve->model->code);
 
         $this->assertNotEmpty($by_stara);
         $this->assertSame(['STARA'], array_values(array_unique(array_column($by_stara, 'Destino'))));

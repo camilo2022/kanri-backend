@@ -130,7 +130,7 @@ class AssistantActionTest extends TestCase
 
     public function test_only_the_whitelisted_and_enabled_actions_can_be_proposed(): void
     {
-        $this->assertSame(['approve_transfer', 'decline_transfer'], array_keys($this->actions()->enabled()));
+        $this->assertSame(['approve_transfer', 'decline_transfer', 'cancel_transfer'], array_keys($this->actions()->enabled()));
 
         $this->expectException(McpFailure::class);
         $this->actions()->propose($this->user, 'run', $this->conversation_id, 'send_transfer', ['movement_detail_id' => $this->transfer->id]);
@@ -255,6 +255,79 @@ class AssistantActionTest extends TestCase
         $this->confirm($message, $card, ['observation' => 'NO COINCIDE LA CANTIDAD'])->assertOk()->assertJsonPath('data.status', 'confirmed');
 
         $this->assertSame([MovementDetail::DECLINED, 'NO COINCIDE LA CANTIDAD'], [$this->transfer->fresh()->status, $this->transfer->fresh()->observation]);
+    }
+
+    /**
+     * La persona de la conversación pasa a ser quien envió el traslado: tiene asignado el proceso de origen y, si se pide, puede cancelar.
+     */
+    private function sender(bool $can_cancel = true): User
+    {
+        $this->user->processes()->sync([$this->origin_process->id]);
+
+        if ($can_cancel) {
+            $this->user->givePermissionTo('movements.cancel');
+        }
+
+        return $this->user;
+    }
+
+    public function test_cancelling_a_transfer_is_done_by_the_sending_process_with_the_reason_and_the_assistant_origin(): void
+    {
+        $this->sender();
+        ['message' => $message, 'card' => $card] = $this->proposed('cancel_transfer');
+
+        $this->assertSame('cancel', $card['kind']);
+        $this->assertSame($this->origin_process->name, $card['from']);
+        $this->assertSame($this->destination_process->name, $card['to']);
+        $this->assertTrue($card['observation_required']);
+        $this->assertSame(['Cancelas el traslado completo (35 unidades)'], $card['summary']);
+
+        $this->confirm($message, $card)->assertStatus(422)->assertJsonValidationErrors(['observation']);
+        $this->assertSame(MovementDetail::PENDING, $this->transfer->fresh()->status);
+
+        $this->confirm($message, $card, ['observation' => 'ME EQUIVOQUE DE LOTE'])->assertOk()->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.units', 35);
+
+        $this->assertSame(MovementDetail::CANCELLED, $this->transfer->fresh()->status);
+        $audit = $this->transfer->audits()->latest('id')->first();
+        $this->assertSame('assistant', $audit->origin);
+        $this->assertSame($this->user->id, $audit->user_id);
+    }
+
+    public function test_the_receiving_process_cannot_cancel_a_transfer(): void
+    {
+        $this->user->givePermissionTo('movements.cancel');
+
+        $this->expectException(McpFailure::class);
+        $this->proposed('cancel_transfer');
+    }
+
+    public function test_cancelling_needs_the_route_permission_and_a_pending_transfer(): void
+    {
+        $this->sender(false);
+
+        try {
+            $this->proposed('cancel_transfer');
+            $this->fail('Sin movements.cancel no hay tarjeta');
+        } catch (McpFailure) {
+            $this->assertTrue(true);
+        }
+
+        $this->user->givePermissionTo('movements.cancel');
+        MovementDetail::whereKey($this->transfer->id)->update(['status' => MovementDetail::APPROVED]);
+
+        $this->expectException(McpFailure::class);
+        $this->proposed('cancel_transfer');
+    }
+
+    public function test_the_cancel_ticket_cannot_be_used_twice(): void
+    {
+        $this->sender();
+        ['message' => $message, 'card' => $card] = $this->proposed('cancel_transfer', ['observation' => 'POR ERROR']);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+
+        $this->assertSame(1, $this->transfer->audits()->where('event', 'updated')->count());
     }
 
     public function test_a_transfer_that_is_no_longer_pending_leaves_the_card_in_error_and_never_back_to_pending(): void

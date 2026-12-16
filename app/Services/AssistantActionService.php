@@ -147,7 +147,7 @@ class AssistantActionService
             'sizes' => $sizes,
             'summary' => $this->summary($config['kind'], $sizes),
             'observation' => $data['observation'] ?? null,
-            'observation_required' => ! $approves,
+            'observation_required' => $this->needsReason($config['kind']),
             'editable' => $show_curve ? $config['editable'] : array_values(array_diff($config['editable'], ['quantities'])),
             'done' => $config['done'],
         ];
@@ -163,6 +163,10 @@ class AssistantActionService
     private function summary(string $kind, array $sizes): array
     {
         $sent = array_sum(array_column($sizes, 'sent'));
+
+        if ($kind === 'cancel') {
+            return ["Cancelas el traslado completo ($sent unidades)"];
+        }
 
         if ($kind !== 'approve') {
             return ["Rechazas el traslado completo ($sent unidades)"];
@@ -381,8 +385,8 @@ class AssistantActionService
             $errors['observation'] = 'El texto es muy largo (máximo 255 caracteres).';
         }
 
-        if ($config['kind'] === 'decline' && trim((string) ($data['observation'] ?? '')) === '') {
-            $errors['observation'] = 'Escribe el motivo del rechazo.';
+        if ($this->needsReason($config['kind']) && trim((string) ($data['observation'] ?? '')) === '') {
+            $errors['observation'] = $config['kind'] === 'cancel' ? 'Escribe el motivo de la cancelación.' : 'Escribe el motivo del rechazo.';
         }
 
         if ($config['kind'] === 'approve' && in_array('quantities', $editable, true) && is_array($input['quantities'] ?? null)) {
@@ -410,6 +414,14 @@ class AssistantActionService
         }
 
         return $data;
+    }
+
+    /**
+     * Rechazar y cancelar un traslado exigen el motivo en la tarjeta (la ruta de cancelar lo deja opcional, pero quien lo cancela debe explicarlo).
+     */
+    private function needsReason(string $kind): bool
+    {
+        return in_array($kind, ['decline', 'cancel'], true);
     }
 
     private function failureText(McpFailure $failure): string

@@ -115,6 +115,17 @@ return [
                 'editable' => ['observation'],
                 'done' => 'Listo: el traslado {reference} quedó rechazado.',
             ],
+            'cancel_transfer' => [
+                'enabled' => true,
+                'kind' => 'cancel',
+                'method' => 'POST',
+                'path' => '/movements/cancel',
+                'title' => 'Cancelar traslado',
+                'confirm_label' => 'Cancelar traslado',
+                'fields' => ['movement_detail_id', 'observation'],
+                'editable' => ['observation'],
+                'done' => 'Listo: el traslado {reference} quedó cancelado.',
+            ],
             'send_transfer' => [
                 'enabled' => false,
                 'kind' => 'send',

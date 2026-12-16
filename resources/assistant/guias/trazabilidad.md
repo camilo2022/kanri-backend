@@ -112,6 +112,29 @@ GROUP BY i.id, pr.code, pd.code, po.cut, d.destination, o.name, p.name
 ORDER BY `Referencia`, `Destino`
 ```
 
+**Traslados pendientes que enviaron los procesos de la persona** (para cancelar uno: lo cancela quien envió, mientras sigue pendiente). Es la consulta anterior filtrando el proceso que envía (`o.name`) por los procesos que la persona tiene asignados, que ya conoces por tus instrucciones. Para proponer la cancelación usa una consulta interna (`only_for_me`) que además traiga `i.id AS movement_detail_id`; nunca lo muestres. Si hay varios posibles, pregunta cuál con la tarjeta de aclaración.
+
+```sql
+SELECT i.id AS movement_detail_id, CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, o.name AS `De`, p.name AS `A`, DATE(i.created_at) AS `Fecha`, SUM(q.quantity) AS `Unidades pendientes`
+FROM movements m
+JOIN subitems p ON p.id = m.model_id
+JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+JOIN movement_details i ON i.movement_id = m.id AND i.status = 'Pendiente'
+JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL
+JOIN movements mo ON mo.id = i.model_id AND i.model_type = 'App\\Models\\Movement'
+JOIN subitems o ON o.id = mo.model_id
+JOIN items io ON io.id = o.item_id AND io.name = 'Procesos'
+JOIN production_order_details d ON d.id = m.production_order_detail_id
+JOIN production_orders po ON po.id = d.production_order_id
+JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
+JOIN products pr ON pr.id = ts.product_id
+LEFT JOIN products pd ON pd.id = d.model_id AND d.model_type = 'App\\Models\\Product'
+WHERE m.model_type = 'App\\Models\\Process' AND o.name IN ('[PROCESOS_DE_LA_PERSONA]') AND (pr.code = '[REFERENCIA]' OR pd.code = '[REFERENCIA]')
+GROUP BY i.id, pr.code, pd.code, po.cut, d.destination, o.name, p.name, i.created_at
+ORDER BY i.created_at DESC
+LIMIT 20
+```
+
 **Lo que llegó a un proceso entre dos fechas** (una sola fecha: la misma en [DESDE] y [HASTA]).
 
 ```sql
