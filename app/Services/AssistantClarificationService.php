@@ -145,4 +145,91 @@ class AssistantClarificationService
 
         return $last && ! empty(($last->meta ?: [])['clarification']);
     }
+
+    /**
+     * Lo que la persona eligió en la tarjeta, cruzado con la tarjeta guardada en el último mensaje de Blessi: la etiqueta de
+     * cada opción elegida, si coincide con la opción por defecto y el texto libre si escribió su propia respuesta. Hay que
+     * llamarlo antes de que Claude responda, porque después el último mensaje de Blessi ya es otro.
+     *
+     * @param  array<int, array{question: int, options?: array<int, int>, text?: ?string}>|null  $answers
+     * @return array<int, array{pregunta: string, opcion: array<int, string>, detalle: array<int, string>, es_defecto: bool, texto_libre: ?string}>|null
+     */
+    public function resolveAnswers(?string $conversation_id, ?array $answers): ?array
+    {
+        if (! $conversation_id || ! $answers) {
+            return null;
+        }
+
+        $last = Conversation::query()->find($conversation_id)?->messages()->where('role', 'assistant')->orderByDesc('id')->first();
+        $questions = ($last?->meta ?: [])['clarification']['questions'] ?? null;
+
+        if (! $questions) {
+            return null;
+        }
+
+        $resolved = [];
+
+        foreach ($answers as $answer) {
+            $question = $questions[$answer['question'] ?? -1] ?? null;
+
+            if (! $question) {
+                continue;
+            }
+
+            $free = trim((string) ($answer['text'] ?? ''));
+            $positions = collect($answer['options'] ?? [])->map(fn ($position) => (int) $position)->unique()->sort()->values()->all();
+
+            $resolved[] = [
+                'pregunta' => $question['question'],
+                'opcion' => collect($positions)->map(fn (int $position) => $question['options'][$position]['label'] ?? null)->filter()->values()->all(),
+                'detalle' => collect($positions)->map(fn (int $position) => isset($question['options'][$position]) ? trim($question['options'][$position]['label'].(($question['options'][$position]['description'] ?? null) ? ' — '.$question['options'][$position]['description'] : '')) : null)->filter()->values()->all(),
+                'es_defecto' => $free === '' && $positions === [(int) $question['default']],
+                'texto_libre' => $free !== '' ? mb_substr($free, 0, 120) : null,
+            ];
+        }
+
+        return $resolved ?: null;
+    }
+
+    /**
+     * Lo que la persona eligió en la tarjeta, como dato del sistema para Claude: la etiqueta y la descripción de cada opción, sin
+     * confundirlo con lo que ella escribió.
+     *
+     * @param  array<int, array<string, mixed>>|null  $resolved
+     */
+    public function systemNote(?array $resolved): ?string
+    {
+        if (! $resolved) {
+            return null;
+        }
+
+        $lines = collect($resolved)->map(fn (array $answer) => '«'.$answer['pregunta'].'» → '
+            .($answer['texto_libre'] ? 'texto libre «'.$answer['texto_libre'].'»' : (implode('; ', $answer['detalle'] ?? $answer['opcion']) ?: 'sin elegir'))
+            .($answer['es_defecto'] ? ' (opción por defecto)' : ''));
+
+        return '[Dato del sistema, no lo escribió la persona; no lo menciones ni lo repitas. Así respondió la tarjeta de aclaración: '.$lines->implode(' | ').']';
+    }
+
+    /**
+     * Deja lo que la persona eligió en el meta de su mensaje (el último de la conversación).
+     *
+     * @param  array<int, array<string, mixed>>  $resolved
+     */
+    public function saveAnswers(string $conversation_id, array $resolved): void
+    {
+        $record = Conversation::query()->find($conversation_id)?->messages()
+            ->where('role', 'user')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $record) {
+            return;
+        }
+
+        $meta = $record->meta ?: [];
+        $meta['clarification_answers'] = $resolved;
+        $record->meta = $meta;
+        $record->save();
+    }
 }

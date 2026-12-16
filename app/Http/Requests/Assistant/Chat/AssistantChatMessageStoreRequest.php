@@ -39,12 +39,27 @@ class AssistantChatMessageStoreRequest extends FormRequest
             'message' => ['required_without_all:images,files', 'nullable', 'string', 'max:2000'],
             'context' => ['nullable', 'string', 'max:500'],
             'clarification_reply' => ['nullable', 'boolean'],
+            'clarification_answers' => ['nullable', 'array', 'max:3'],
+            'clarification_answers.*.question' => ['required', 'integer', 'min:0', 'max:2'],
+            'clarification_answers.*.options' => ['nullable', 'array', 'max:4'],
+            'clarification_answers.*.options.*' => ['integer', 'min:0', 'max:3'],
+            'clarification_answers.*.text' => ['nullable', 'string', 'max:120'],
             'model' => ['nullable', 'string', 'in:'.implode(',', array_keys(config('assistant_chat.models')))],
             'images' => ['nullable', 'array', 'max:'.config('assistant_chat.attachment_max_count')],
             'images.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif', 'max:'.config('assistant_chat.image_max_kb'), 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'files' => ['nullable', 'array', 'max:'.config('assistant_chat.attachment_max_count')],
             'files.*' => ['file', 'max:'.config('assistant_chat.pdf_max_kb')],
         ];
+    }
+
+    /**
+     * Con adjuntos la petición va como multipart y la lista de respuestas llega como texto JSON.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('clarification_answers'))) {
+            $this->merge(['clarification_answers' => json_decode($this->input('clarification_answers'), true)]);
+        }
     }
 
     public function withValidator(Validator $validator): void
@@ -150,6 +165,11 @@ class AssistantChatMessageStoreRequest extends FormRequest
             'message' => 'Mensaje',
             'context' => 'Datos de la pantalla',
             'clarification_reply' => 'Respuesta de aclaración',
+            'clarification_answers' => 'Opciones elegidas de la aclaración',
+            'clarification_answers.*.question' => 'Pregunta de la aclaración',
+            'clarification_answers.*.options' => 'Opciones elegidas',
+            'clarification_answers.*.options.*' => 'Opción elegida',
+            'clarification_answers.*.text' => 'Respuesta escrita',
             'model' => 'Modelo',
             'images' => 'Imágenes',
             'images.*' => 'Imagen',

@@ -5,6 +5,7 @@ namespace App\Ai\Tools\Concerns;
 use App\Mcp\McpFailure;
 use App\Models\User;
 use App\Services\AssistantChatService;
+use App\Services\AssistantTraceService;
 use App\Services\AssistantTurnClock;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -41,6 +42,17 @@ trait RunsAssistantTool
         }
 
         (new AssistantChatService())->logTool($user, $tool, $parameters, $result['row_count'] ?? null, $type, (int) round((microtime(true) - $start) * 1000), $extra);
+
+        if ($run_id = $clock->runId()) {
+            app(AssistantTraceService::class)->register($run_id, [
+                'tool' => $tool,
+                'origen' => $extra['origen'] ?? null,
+                'consulta_guia' => $extra['consulta_guia'] ?? null,
+                'sql' => isset($parameters['sql']) ? mb_substr((string) $parameters['sql'], 0, 3000) : null,
+                'filas' => $result['row_count'] ?? null,
+                'tipo' => $type,
+            ]);
+        }
 
         return json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }

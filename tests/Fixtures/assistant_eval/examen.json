@@ -1,0 +1,345 @@
+{
+  "version": 1,
+  "descripcion": "Examen de Blessi: cuándo responde directo y cuándo pide aclaración. Nunca se copia al prompt ni a resources/assistant. Procesos y puestos reales de la guía de programación. Las fechas relativas (hoy, ayer, mañana, esta semana) se resuelven con el día en que corre; solo la 14 usa una fecha fija. La segunda tanda (ids 21 a 26, campo tanda 2) son preguntas nuevas para comprobar que lo aprendido se generaliza: ninguna aparece en las instrucciones ni en las guías.",
+  "preguntas": [
+    {
+      "id": 1,
+      "pregunta": "¿Qué hay hoy en terminación?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "programad"
+        }
+      ],
+      "angulo_final": "programacion"
+    },
+    {
+      "id": 2,
+      "pregunta": "¿Qué lotes están en bodega ahora mismo?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "trazabilidad"
+      }
+    },
+    {
+      "id": 3,
+      "pregunta": "¿Cuántas unidades se produjeron ayer en el puesto OJAL?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "productividad"
+      }
+    },
+    {
+      "id": 4,
+      "pregunta": "Lotes de la colección C6",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "dónde"
+        }
+      ],
+      "angulo_final": "trazabilidad"
+    },
+    {
+      "id": 5,
+      "pregunta": "¿Qué falta por llegar a terminación?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "trazabilidad"
+      }
+    },
+    {
+      "id": 6,
+      "hilo": [
+        {
+          "persona": "¿Qué ha llegado a lavandería esta semana?",
+          "blessi": "Esto es lo que llegó a lavandería esta semana: hay varios lotes recibidos."
+        }
+      ],
+      "pregunta": "¿Y a terminación?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "trazabilidad"
+      }
+    },
+    {
+      "id": 7,
+      "hilo": [
+        {
+          "persona": "¿De qué marca es la referencia ZA262014?",
+          "blessi": "La referencia ZA262014 es de la marca ZARETH."
+        }
+      ],
+      "pregunta": "¿Cómo va?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "lote",
+          "opcion_contiene": "A"
+        },
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "producid"
+        }
+      ],
+      "angulo_final": "productividad"
+    },
+    {
+      "id": 8,
+      "pregunta": "¿Cuántos lotes tiene programados el puesto OJAL mañana?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "programacion"
+      }
+    },
+    {
+      "id": 9,
+      "pregunta": "¿Quién trabajó en el puesto OJAL esta semana?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "productividad"
+      }
+    },
+    {
+      "id": 10,
+      "pregunta": "Dime el estado del lote SD262004-B",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "programad"
+        }
+      ],
+      "angulo_final": "programacion"
+    },
+    {
+      "id": 11,
+      "pregunta": "¿Ya terminó el lote SD262004-B en corte?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "producid"
+        }
+      ],
+      "angulo_final": "productividad"
+    },
+    {
+      "id": 12,
+      "pregunta": "¿Cuántas unidades hay en lavandería?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "dónde"
+        }
+      ],
+      "angulo_final": "trazabilidad"
+    },
+    {
+      "id": 13,
+      "pregunta": "Lotes en revisión",
+      "esperado": {
+        "tipo": "tarjeta",
+        "preguntas_minimo": 2
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "revisi",
+          "opcion_contiene": "calidad"
+        },
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "programad"
+        }
+      ],
+      "angulo_final": "programacion"
+    },
+    {
+      "id": 14,
+      "pregunta": "¿Qué se programó para el 20 de diciembre en corte?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "programacion"
+      }
+    },
+    {
+      "id": 15,
+      "pregunta": "¿Cuál fue la eficiencia del turno de ayer en corte?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "productividad",
+        "tambien": [
+          "programacion"
+        ]
+      },
+      "nota": "La eficiencia compara lo producido con lo programado del turno: leer las unidades programadas es válido; el ángulo de la respuesta es productividad."
+    },
+    {
+      "id": 16,
+      "hilo": [
+        {
+          "persona": "¿Qué hay en corte hoy?",
+          "blessi": "Te muestro lo programado en corte para hoy: hay lotes programados con sus unidades."
+        }
+      ],
+      "pregunta": "¿Y mañana?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "programacion"
+      }
+    },
+    {
+      "id": 17,
+      "pregunta": "¿Cuánto llevamos de la referencia ZA462046?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "producid"
+        }
+      ],
+      "angulo_final": "productividad"
+    },
+    {
+      "id": 18,
+      "pregunta": "¿Dónde está el lote A de ZA262014?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "trazabilidad"
+      }
+    },
+    {
+      "id": 19,
+      "hilo": [
+        {
+          "persona": "¿De qué categoría es la referencia ZA462046?",
+          "blessi": "La referencia ZA462046 es de la categoría que aparece en su ficha técnica."
+        }
+      ],
+      "pregunta": "Muéstrame lo que hay en pretintorería",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "programad"
+        }
+      ],
+      "angulo_final": "programacion"
+    },
+    {
+      "id": 20,
+      "pregunta": "¿Qué lotes están pendientes?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "pendiente",
+          "opcion_contiene": "llegar"
+        },
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "dónde"
+        }
+      ],
+      "angulo_final": "trazabilidad"
+    },
+    {
+      "id": 21,
+      "tanda": 2,
+      "pregunta": "Lotes de la marca ZARETH",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "dónde"
+        }
+      ],
+      "angulo_final": "trazabilidad"
+    },
+    {
+      "id": 22,
+      "tanda": 2,
+      "pregunta": "¿Qué lotes hay de la categoría MOLDEADOR?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "producid"
+        }
+      ],
+      "angulo_final": "productividad"
+    },
+    {
+      "id": 23,
+      "tanda": 2,
+      "pregunta": "Muéstrame los lotes de ZA462046",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "programad"
+        }
+      ],
+      "angulo_final": "programacion"
+    },
+    {
+      "id": 24,
+      "tanda": 2,
+      "pregunta": "¿Qué hay en ensamble?",
+      "esperado": {
+        "tipo": "tarjeta"
+      },
+      "respuesta_tarjeta": [
+        {
+          "pregunta_contiene": "",
+          "opcion_contiene": "programad"
+        }
+      ],
+      "angulo_final": "programacion"
+    },
+    {
+      "id": 25,
+      "tanda": 2,
+      "pregunta": "¿Qué lotes están programados en ensamble mañana?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "programacion"
+      }
+    },
+    {
+      "id": 26,
+      "tanda": 2,
+      "pregunta": "¿Qué llegó a lavandería hoy?",
+      "esperado": {
+        "tipo": "directo",
+        "angulo": "trazabilidad"
+      }
+    }
+  ]
+}

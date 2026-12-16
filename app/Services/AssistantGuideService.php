@@ -117,6 +117,7 @@ class AssistantGuideService
     public function normalize(string $sql): string
     {
         $sql = preg_replace_callback("/'(?:[^'\\\\]|\\\\.)*'/s", fn (array $text) => preg_match('/^\'(App\\\\\\\\|\\$\\.)/', $text[0]) ? $text[0] : '?', $sql);
+        $sql = preg_replace('/\[[A-Z_]+\]/', '?', $sql);
         $sql = preg_replace('/\b\d+\b/', '?', $sql);
         $sql = str_replace('`', '', rtrim(trim($sql), ';'));
 

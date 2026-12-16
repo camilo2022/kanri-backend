@@ -14,6 +14,7 @@ use App\Services\AssistantChatService;
 use App\Services\AssistantClarificationService;
 use App\Services\AssistantLinkService;
 use App\Services\AssistantTableService;
+use App\Services\AssistantTraceService;
 use App\Services\AssistantTransferService;
 use App\Services\AssistantTurnClock;
 use App\Support\AuditOrigin;
@@ -43,7 +44,8 @@ class RunAssistantTurn implements ShouldQueue
         public ?string $model = null,
         public array $attachments = [],
         public ?string $context = null,
-        public bool $free = false
+        public bool $free = false,
+        public ?array $clarification_answers = null
     ) {
         $this->onConnection(config('assistant_chat.queue_connection'));
         $this->onQueue(config('assistant_chat.queue'));
@@ -54,6 +56,7 @@ class RunAssistantTurn implements ShouldQueue
     {
         app(AssistantTurnClock::class)->start();
         app(AssistantTurnClock::class)->forRun($this->run_id);
+        Log::shareContext(['turno' => $this->run_id]);
 
         $service = new AssistantChatService;
         $user = User::find($this->user_id);
@@ -95,16 +98,22 @@ class RunAssistantTurn implements ShouldQueue
                 ->all();
             $with_files = $files !== [];
 
+            $answers = app(AssistantClarificationService::class)->resolveAnswers($this->conversation_id, $this->clarification_answers);
+
             // Con adjuntos (imágenes o archivos) siempre se usa el modelo fijo de config (Sonnet), aunque la persona haya elegido otro
             $response = (new KanriAssistant($user, $with_files ? config('assistant_chat.image_model') : $this->model, $with_files, $this->conversation_id, $this->run_id))
                 ->continue($this->conversation_id, $user)
-                ->prompt($this->prompt(), attachments: $files);
+                ->prompt($this->prompt($answers), attachments: $files);
 
             if (app(AssistantTurnClock::class)->cancelled()) {
                 throw new AssistantTurnCancelledException('La persona detuvo la respuesta.');
             }
 
             $service->cleanUserMessage($this->conversation_id, $this->message);
+
+            if ($answers) {
+                app(AssistantClarificationService::class)->saveAnswers($this->conversation_id, $answers);
+            }
 
             $service->logResponse($user, $response, ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1), 'pasos' => $response->steps->count()] + ($with_files
                 ? ['adjuntos' => collect($this->attachments)->map(fn (array $item) => array_filter(['tipo' => $item['kind'], 'kb' => (int) round($item['size'] / 1024), 'paginas' => $item['pages'] ?? null, 'hojas' => $item['sheets'] ?? null, 'filas' => $item['rows'] ?? null]))->all()]
@@ -124,6 +133,7 @@ class RunAssistantTurn implements ShouldQueue
             $clarification = app(AssistantClarificationService::class)->attach($this->run_id, $this->conversation_id);
             $action = app(AssistantActionService::class)->attach($this->run_id, $this->conversation_id);
             $transfers = app(AssistantTransferService::class)->attach($this->run_id, $this->conversation_id);
+            app(AssistantTraceService::class)->attach($this->run_id, $this->conversation_id);
 
             $service->putRun($this->run_id, array_merge($run, [
                 'status' => 'done',
@@ -149,13 +159,16 @@ class RunAssistantTurn implements ShouldQueue
 
     /**
      * Mensaje de la persona más, si la pantalla los mandó, los datos internos (ids, fechas ISO) que ayudan a consultar sin
-     * errores. Claude no debe nombrarlos: quien pregunta nunca ve ids.
+     * errores, y, si respondió una tarjeta de aclaración, lo que eligió (etiqueta y descripción) marcado como dato del sistema.
+     * Claude no debe nombrarlos: quien pregunta nunca ve ids.
      */
-    private function prompt(): string
+    private function prompt(?array $answers = null): string
     {
-        return $this->context
-            ? $this->message."\n\n[Datos de la pantalla para consultar con precisión; no los menciones ni los repitas: {$this->context}]"
-            : $this->message;
+        $note = app(AssistantClarificationService::class)->systemNote($answers);
+
+        return $this->message
+            .($this->context ? "\n\n[Datos de la pantalla para consultar con precisión; no los menciones ni los repitas: {$this->context}]" : '')
+            .($note ? "\n\n{$note}" : '');
     }
 
     public function failed(?Throwable $exception): void
@@ -183,6 +196,7 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantClarificationService::class)->discard($this->run_id);
         app(AssistantActionService::class)->discard($this->run_id);
         app(AssistantTransferService::class)->discard($this->run_id);
+        app(AssistantTraceService::class)->discard($this->run_id);
 
         $service->discardTurn($this->conversation_id, $this->message);
 
@@ -203,6 +217,7 @@ class RunAssistantTurn implements ShouldQueue
         app(AssistantClarificationService::class)->discard($this->run_id);
         app(AssistantActionService::class)->discard($this->run_id);
         app(AssistantTransferService::class)->discard($this->run_id);
+        app(AssistantTraceService::class)->discard($this->run_id);
 
         [$text, $code] = $service->apiError($e);
         $run = $service->findRun($this->run_id) ?? ['user_id' => $this->user_id, 'conversation_id' => $this->conversation_id];
@@ -213,6 +228,7 @@ class RunAssistantTurn implements ShouldQueue
     private function finish(User $user, AssistantChatService $service): void
     {
         $service->releaseRun($user, $this->run_id);
+        Log::flushSharedContext();
 
         $status = $service->findRun($this->run_id)['status'] ?? 'failed';
 

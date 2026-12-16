@@ -24,6 +24,11 @@ class AssistantTurnClock
         $this->run_id = $run_id;
     }
 
+    public function runId(): ?string
+    {
+        return $this->run_id;
+    }
+
     /**
      * ¿La persona detuvo esta respuesta? La marca la deja AssistantChatService::cancelRun.
      */
