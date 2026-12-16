@@ -38,6 +38,13 @@ Nunca muestres estos nombres a la persona: son solo para armar el SQL.
   → `productivity_detail_models` (model_type Employee o Stop: quién trabajó o la parada; model_type MovementDetailQuantity:
   el vínculo del trabajo con sus filas de producido sin talla, con model_id = el id de esa fila).
 
+## Los tres ángulos de una pregunta sobre lotes
+Una misma frase sobre lotes puede hablar de tres cosas distintas. Cada ángulo sale de tablas distintas y no se mezclan en una respuesta, salvo que la pregunta lo pida (la eficiencia compara lo producido con el estándar del trabajo):
+- **Programación (lo planeado):** `production_order_details` con `model_type` Process y la fecha en `settings.date` (por proceso), y `productivity_details` con `settings.scheduled` (por puesto).
+- **Trazabilidad (lo que llegó, salió o está en un proceso):** `movements`, `movement_details` y `movement_detail_quantities` CON talla. Aprobado = recibido; Pendiente = por llegar; las salidas de un movimiento son los `movement_details` de otros movimientos con `model_type` Movement y `model_id` = ese movimiento. Inventario = recibido − enviado.
+- **Productividad (lo hecho por los puestos):** `productivity`, `productivity_details` (con `start` y `end`), `productivity_detail_models` (quién trabajó, paradas y el vínculo con lo producido) y `movement_detail_quantities` SIN talla.
+Las guías de programación, trazabilidad y productividad traen las consultas ya armadas para cada ángulo.
+
 ## Personas
 - `employees` (person_id → people; position_id → Cargos; start_date, end_date: sin end_date = activo)
   → `people` (names, last_names, document, gender_id → Géneros).

@@ -1,6 +1,6 @@
 # Guía: programación
 
-Sirve para responder qué lotes están programados un día en un proceso o en un puesto, cuántas unidades son, en qué estado están y cuándo se programó un lote. Los nombres de tablas y columnas de esta guía son solo para armar el SQL: nunca se los muestres a la persona.
+Esta guía es el ángulo de programación: lo PLANEADO (lo que se programó para un día en un proceso o en un puesto), no lo que llegó a un proceso (guía de trazabilidad) ni lo que ya se produjo (guía de productividad). Sirve para responder qué lotes están programados un día en un proceso o en un puesto, cuántas unidades son, en qué estado están y cuándo se programó un lote. Los nombres de tablas y columnas de esta guía son solo para armar el SQL: nunca se los muestres a la persona.
 
 ## Cómo está guardado
 
@@ -26,12 +26,12 @@ Puestos (subprocesos):
 - LAVANDERIA: MANUALIDADES SIN QUÍMICOS, ARRUGAS, MANUALIDADES CON QUÍMICOS, LAVADO 1, EFECTO TRAPO, LAVADO 2, SEDA, CENTRIFUGADO 1, SECADO 1, LAVADO 3, CENTRIFUGADO 2, SECADO 2, REVISIÓN, PLANCHA.
 - TERMINACIÓN: TACHES, GARRA, TRANSFERS, MESÓN, CAUCHO, METER TIRA, CORDÓN + OJAL, CONTADOR, CORTAR PASADOR, REVISIÓN DE CALIDAD.
 
-Ojo: REVISIÓN (lavandería), REVISIÓN CORTE (corte) y REVISIÓN DE CALIDAD (terminación) son puestos distintos. Si la persona dice solo «revisión» sin decir el proceso, pregúntale cuál. Con `=` el nombre no distingue mayúsculas ni tildes ('revision corte' encuentra REVISIÓN CORTE), pero debe ser el nombre completo.
+Ojo: REVISIÓN (lavandería), REVISIÓN CORTE (corte) y REVISIÓN DE CALIDAD (terminación) son puestos distintos. Si la persona dice solo «revisión» sin decir el proceso, pregúntale cuál con ask_clarification (en la misma tarjeta del ángulo si también hay que elegirlo), con las tres opciones reales. Con `=` el nombre no distingue mayúsculas ni tildes ('revision corte' encuentra REVISIÓN CORTE), pero debe ser el nombre completo.
 
 ## Qué esperar de los datos
 
 - «Hoy» y «mañana» salen de la fecha del contexto. Las fechas van en el SQL como 'AAAA-MM-DD' (por ejemplo '2026-12-09'); nunca uses CURDATE(), NOW() ni CURRENT_DATE, para que al volver a ejecutar la consulta traiga el mismo día.
-- Si una consulta no devuelve filas, dilo así, ofrece la fecha del proceso (consulta lotes_proceso_fecha) y no inventes.
+- Si una consulta no devuelve filas, dilo así: di que no hay lotes PROGRAMADOS para eso, ofrece los otros dos ángulos (lo que llegó y lo producido) y no inventes. Sin consejos técnicos.
 
 ## Consultas (cambia solo lo que está entre corchetes: [PROCESO_ID], [PUESTO_ID], [FECHA], [DESDE], [HASTA], [REFERENCIA], [CORTE])
 
@@ -113,7 +113,7 @@ GROUP BY tsd.status
 
 ### referencias_proceso_rango
 
-Agrupar por REFERENCIA: cada referencia suma sus lotes (SD262004 con los lotes A y B es una sola fila). Sirve para un día (misma fecha en [DESDE] y [HASTA]) o para un rango.
+Agrupar por REFERENCIA: cada referencia suma sus lotes (CC262305 con los lotes A y B es una sola fila). Sirve para un día (misma fecha en [DESDE] y [HASTA]) o para un rango.
 
 ```sql
 SELECT pr.code AS referencia, COUNT(DISTINCT po.id) AS lotes, SUM(COALESCE(u.unidades, 0)) AS unidades_lote
@@ -185,7 +185,7 @@ ORDER BY fecha, inicio LIMIT 50
 
 ### estado_lote
 
-Estado y fecha programada de un lote en cada proceso. Separa antes el código que dio la persona: lo que va antes del ÚLTIMO guion es [REFERENCIA] y lo que va después es [CORTE] (BL172051-A → BL172051 y A). Si la persona da solo la referencia (SD262004, sin corte), no consultes todavía: pregúntale qué lote es (A, B…) o, si prefiere, ofrece verlos todos.
+Estado y fecha programada de un lote en cada proceso. Separa antes el código que dio la persona: lo que va antes del ÚLTIMO guion es [REFERENCIA] y lo que va después es [CORTE] (BL172051-A → BL172051 y A). Si la persona da solo la referencia (CC262305, sin corte), no consultes todavía: pregúntale con ask_clarification qué lote es (A, B… los que existan de esa referencia) o, si prefiere, ofrece verlos todos. Si además hay que elegir el ángulo, va en la misma tarjeta, como primera pregunta.
 
 ```sql
 SELECT p.name AS proceso, tsd.status AS estado_ficha_en_proceso, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS fecha_programada, po.status AS estado_lote
@@ -202,12 +202,20 @@ ORDER BY p.id
 
 ## Cómo presentar el resultado (siempre igual)
 
-1. Primero el total en una frase: «Hoy en corte hay 9 lotes, 1.509 unidades del lote.» Aclara siempre que son unidades del lote.
+1. La PRIMERA frase dice el ángulo y a qué se refiere: «Te muestro lo programado en confección para hoy: hay 9 lotes programados, 1.509 unidades del lote.» Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué ángulo se hablaba. Aclara siempre que son unidades del lote.
 2. Luego los totales por estado de la ficha, una línea cada uno (siempre, aunque la persona haya pedido un solo estado).
 3. Luego la lista según cómo pidió agruparlo (si no dijo nada, por lote): por LOTE (`lotes_proceso_fecha` o `lotes_proceso_rango`), hasta 10 lotes con su código, unidades del lote y estado; por REFERENCIA (`referencias_proceso_rango`), cada referencia con cuántos lotes y unidades suma; por MARCA (`marcas_proceso_rango`), cada marca con sus referencias, lotes y unidades. Si hay más: «y N más; dime si quieres verlos todos».
 4. Si pidió un puesto: lote, hora de inicio y fin, unidades y si ya se inició (en un rango, también la fecha).
 5. Si pidió un lote: el estado del lote, y por cada proceso su estado de ficha y su fecha programada.
-6. Si no hay filas, dilo con claridad («no hay lotes programados…») y no completes con estimados.
+6. Si no hay filas, dilo con claridad («no hay lotes programados en confección para hoy») y ofrece los otros dos ángulos («si quieres, te muestro lo que llegó o lo producido»). No completes con estimados.
+
+## Ejemplos (Pregunta → Qué hacer → Por qué)
+
+- «¿Cuándo se va a trabajar el lote BL172051-A?» → estado_lote y di la fecha programada en cada proceso. → «Se va a trabajar» es futuro: lo planeado, directo y sin tarjeta.
+- «¿Qué se programó para el viernes en ensamble?» → lotes_proceso_fecha. → «Se programó» es lo planeado.
+- «¿Qué tiene programado el módulo 4 esta semana?» → lotes_puesto_rango. → Un puesto con «programado».
+- «¿Qué tenemos en satélite?» sin hilo → pregunta el ángulo con la tarjeta, con Programación como opción por defecto. → «Hay» puede ser lo programado, lo que llegó o lo producido.
+- «¿Y el jueves?» después de una respuesta de programación → misma consulta con la nueva fecha, sin preguntar. → El hilo ya fijó el ángulo.
 
 ## Sugerencias
 
