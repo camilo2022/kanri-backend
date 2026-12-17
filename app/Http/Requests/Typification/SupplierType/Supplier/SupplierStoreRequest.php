@@ -11,8 +11,9 @@ use App\Models\Gender;
 use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Services\BankAccountService;
+use App\Services\ContactValidationService;
+use App\Services\LocationService;
 use App\Services\PermissionService;
-use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -61,7 +62,7 @@ class SupplierStoreRequest extends FormRequest
             $rules['person.gender_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];
             $rules['person.birth_date'] = ['required', 'date', 'date_format:Y-m-d', 'before:now'];
             $rules['person.blood_type_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
-            $rules['person.location_type'] = ['required', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))];
+            $rules['person.location_type'] = ['required', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))];
             $rules['person.location_id'] = ['required', 'integer'];
             $rules['person.address'] = ['required', 'string', 'max:255'];
             $rules['person.neighborhood'] = ['nullable', 'string', 'uppercase', 'max:100'];
@@ -114,20 +115,21 @@ class SupplierStoreRequest extends FormRequest
 
             // Persona de contacto: mismas reglas que una persona (documento según su tipo, teléfono según su país, ubicación al último nivel)
             if ($this->has('person')) {
-                $service = app(PersonService::class);
+                $contact_service = app(ContactValidationService::class);
+                $location_service = app(LocationService::class);
 
                 if (! $validator->errors()->has('person.document_type_id') && ! $validator->errors()->has('person.document')
-                    && ($error = $service->documentError($this->integer('person.document_type_id'), (string) $this->input('person.document')))) {
+                    && ($error = $contact_service->documentError($this->integer('person.document_type_id'), (string) $this->input('person.document')))) {
                     $validator->errors()->add('person.document', $error);
                 }
 
                 if (! $validator->errors()->has('person.phone_country_id') && ! $validator->errors()->has('person.phone')
-                    && ($error = $service->phoneError($this->integer('person.phone_country_id'), (string) $this->input('person.phone')))) {
+                    && ($error = $contact_service->phoneError($this->integer('person.phone_country_id'), (string) $this->input('person.phone')))) {
                     $validator->errors()->add('person.phone', $error);
                 }
 
                 if (! $validator->errors()->has('person.location_type') && ! $validator->errors()->has('person.location_id')
-                    && ($error = $service->locationError((string) $this->input('person.location_type'), $this->integer('person.location_id')))) {
+                    && ($error = $location_service->locationError((string) $this->input('person.location_type'), $this->integer('person.location_id')))) {
                     $validator->errors()->add('person.location_id', $error);
                 }
             }
@@ -183,7 +185,7 @@ class SupplierStoreRequest extends FormRequest
     protected function passedValidation()
     {
         if ($this->has('person')) {
-            $this->merge(['person' => ['location_type' => PersonService::LOCATION_TYPES[$this->input('person.location_type')]] + $this->input('person')]);
+            $this->merge(['person' => ['location_type' => LocationService::LOCATION_TYPES[$this->input('person.location_type')]] + $this->input('person')]);
         }
     }
 }

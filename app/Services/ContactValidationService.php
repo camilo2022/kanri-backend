@@ -2,23 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\City;
 use App\Models\Country;
-use App\Models\Department;
 use App\Models\DocumentType;
 
-class PersonService
+class ContactValidationService
 {
-    /**
-     * Niveles de ubicación que puede tener una persona: la clave viaja en la petición y la clase se guarda en
-     * people.location_type.
-     */
-    public const LOCATION_TYPES = [
-        'country' => Country::class,
-        'department' => Department::class,
-        'city' => City::class,
-    ];
-
     /**
      * Mensaje de error del documento según las reglas activas de su tipo, o null si cumple alguna. Un tipo sin reglas
      * no se puede usar.
@@ -47,30 +35,6 @@ class PersonService
         }
 
         return $this->firstMatchError($validations, $phone);
-    }
-
-    /**
-     * La ubicación debe ser el último nivel disponible: si el país tiene departamentos hay que elegir uno, y si el
-     * departamento tiene ciudades hay que elegir una. Devuelve el mensaje de error o null.
-     */
-    public function locationError(string $type, int $id): ?string
-    {
-        $class = self::LOCATION_TYPES[$type] ?? null;
-        $location = $class ? $class::find($id) : null;
-
-        if (! $location) {
-            return 'La ubicación no existe.';
-        }
-
-        if ($location instanceof Country && $location->departments()->exists()) {
-            return 'Debe elegir el departamento.';
-        }
-
-        if ($location instanceof Department && $location->cities()->exists()) {
-            return 'Debe elegir la ciudad.';
-        }
-
-        return null;
     }
 
     private function activeValidations($validations)

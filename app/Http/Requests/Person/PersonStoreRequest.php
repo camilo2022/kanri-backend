@@ -6,8 +6,9 @@ use App\Models\BloodType;
 use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Gender;
+use App\Services\ContactValidationService;
+use App\Services\LocationService;
 use App\Services\PermissionService;
-use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -44,7 +45,7 @@ class PersonStoreRequest extends FormRequest
             'birth_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:now'],
             'blood_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
             'email' => ['nullable', 'string', 'email', 'max:255', 'unique:people,email'],
-            'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))],
+            'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
             'location_id' => ['required', 'integer'],
             'address' => ['required', 'string', 'max:255'],
             'neighborhood' => ['nullable', 'string', 'uppercase', 'max:100'],
@@ -65,25 +66,26 @@ class PersonStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $service = app(PersonService::class);
+            $contact_service = app(ContactValidationService::class);
+            $location_service = app(LocationService::class);
 
             // Documento según las reglas de su tipo (un tipo sin reglas no se puede usar)
             if (! $validator->errors()->has('document_type_id') && ! $validator->errors()->has('document')) {
-                if ($error = $service->documentError($this->integer('document_type_id'), (string) $this->input('document'))) {
+                if ($error = $contact_service->documentError($this->integer('document_type_id'), (string) $this->input('document'))) {
                     $validator->errors()->add('document', $error);
                 }
             }
 
             // Teléfono según las reglas de su país (un país sin reglas no se puede usar)
             if (! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
-                if ($error = $service->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
+                if ($error = $contact_service->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
                     $validator->errors()->add('phone', $error);
                 }
             }
 
             // Ubicación en el último nivel disponible (país, departamento o ciudad)
             if (! $validator->errors()->has('location_type') && ! $validator->errors()->has('location_id')) {
-                if ($error = $service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
+                if ($error = $location_service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
                     $validator->errors()->add('location_id', $error);
                 }
             }
@@ -113,6 +115,6 @@ class PersonStoreRequest extends FormRequest
 
     protected function passedValidation()
     {
-        $this->merge(['location_type' => PersonService::LOCATION_TYPES[$this->input('location_type')]]);
+        $this->merge(['location_type' => LocationService::LOCATION_TYPES[$this->input('location_type')]]);
     }
 }

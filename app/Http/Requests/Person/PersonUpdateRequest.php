@@ -7,9 +7,10 @@ use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Gender;
 use App\Models\Person;
+use App\Services\ContactValidationService;
+use App\Services\LocationService;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
-use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -48,7 +49,7 @@ class PersonUpdateRequest extends FormRequest
             'blood_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
             'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$this->route('id').',id'],
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
-            'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))],
+            'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
             'location_id' => ['filled', 'required_with:location_type', 'integer'],
             'address' => ['sometimes', 'required', 'string', 'max:255'],
             'neighborhood' => ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'],
@@ -98,14 +99,15 @@ class PersonUpdateRequest extends FormRequest
             }
 
             $person = Person::find($this->route('id'));
-            $service = app(PersonService::class);
+            $contact_service = app(ContactValidationService::class);
+            $location_service = app(LocationService::class);
 
             // Documento según las reglas de su tipo; lo que no llega se toma de lo guardado
             if ($this->hasAny(['document_type_id', 'document']) && ! $validator->errors()->hasAny(['document_type_id', 'document'])) {
                 $type_id = $this->has('document_type_id') ? $this->integer('document_type_id') : (int) $person?->document_type_id;
                 $document = $this->has('document') ? (string) $this->input('document') : (string) $person?->document;
 
-                if ($error = $service->documentError($type_id, $document)) {
+                if ($error = $contact_service->documentError($type_id, $document)) {
                     $validator->errors()->add('document', $error);
                 }
             }
@@ -119,14 +121,14 @@ class PersonUpdateRequest extends FormRequest
 
                 if (! $country_id) {
                     $validator->errors()->add('phone_country_id', 'La persona no tiene país del teléfono: envíalo también.');
-                } elseif ($error = $service->phoneError($country_id, $phone)) {
+                } elseif ($error = $contact_service->phoneError($country_id, $phone)) {
                     $validator->errors()->add('phone', $error);
                 }
             }
 
             // Ubicación en el último nivel disponible (país, departamento o ciudad)
             if ($this->hasAny(['location_type', 'location_id']) && ! $validator->errors()->hasAny(['location_type', 'location_id'])) {
-                if ($error = $service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
+                if ($error = $location_service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
                     $validator->errors()->add('location_id', $error);
                 }
             }
@@ -138,7 +140,7 @@ class PersonUpdateRequest extends FormRequest
             $sent = $this->only($fields);
 
             if (isset($sent['location_type'])) {
-                $sent['location_type'] = PersonService::LOCATION_TYPES[$sent['location_type']] ?? $sent['location_type'];
+                $sent['location_type'] = LocationService::LOCATION_TYPES[$sent['location_type']] ?? $sent['location_type'];
             }
 
             if (app(PartialUpdateService::class)->unchanged($person, $sent)) {
@@ -154,7 +156,7 @@ class PersonUpdateRequest extends FormRequest
     protected function passedValidation()
     {
         if ($this->has('location_type')) {
-            $this->merge(['location_type' => PersonService::LOCATION_TYPES[$this->input('location_type')]]);
+            $this->merge(['location_type' => LocationService::LOCATION_TYPES[$this->input('location_type')]]);
         }
     }
 }
