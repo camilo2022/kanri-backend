@@ -66,26 +66,26 @@ class PersonStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $contact_service = app(ContactValidationService::class);
-            $location_service = app(LocationService::class);
+            $contact = app(ContactValidationService::class);
+            $location = app(LocationService::class);
 
             // Documento según las reglas de su tipo (un tipo sin reglas no se puede usar)
             if (! $validator->errors()->has('document_type_id') && ! $validator->errors()->has('document')) {
-                if ($error = $contact_service->documentError($this->integer('document_type_id'), (string) $this->input('document'))) {
+                if ($error = $contact->documentError($this->integer('document_type_id'), (string) $this->input('document'))) {
                     $validator->errors()->add('document', $error);
                 }
             }
 
             // Teléfono según las reglas de su país (un país sin reglas no se puede usar)
             if (! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
-                if ($error = $contact_service->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
+                if ($error = $contact->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
                     $validator->errors()->add('phone', $error);
                 }
             }
 
             // Ubicación en el último nivel disponible (país, departamento o ciudad)
             if (! $validator->errors()->has('location_type') && ! $validator->errors()->has('location_id')) {
-                if ($error = $location_service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
+                if ($error = $location->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
                     $validator->errors()->add('location_id', $error);
                 }
             }

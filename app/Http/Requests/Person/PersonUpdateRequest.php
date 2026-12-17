@@ -99,15 +99,15 @@ class PersonUpdateRequest extends FormRequest
             }
 
             $person = Person::find($this->route('id'));
-            $contact_service = app(ContactValidationService::class);
-            $location_service = app(LocationService::class);
+            $contact = app(ContactValidationService::class);
+            $location = app(LocationService::class);
 
             // Documento según las reglas de su tipo; lo que no llega se toma de lo guardado
             if ($this->hasAny(['document_type_id', 'document']) && ! $validator->errors()->hasAny(['document_type_id', 'document'])) {
                 $type_id = $this->has('document_type_id') ? $this->integer('document_type_id') : (int) $person?->document_type_id;
                 $document = $this->has('document') ? (string) $this->input('document') : (string) $person?->document;
 
-                if ($error = $contact_service->documentError($type_id, $document)) {
+                if ($error = $contact->documentError($type_id, $document)) {
                     $validator->errors()->add('document', $error);
                 }
             }
@@ -121,14 +121,14 @@ class PersonUpdateRequest extends FormRequest
 
                 if (! $country_id) {
                     $validator->errors()->add('phone_country_id', 'La persona no tiene país del teléfono: envíalo también.');
-                } elseif ($error = $contact_service->phoneError($country_id, $phone)) {
+                } elseif ($error = $contact->phoneError($country_id, $phone)) {
                     $validator->errors()->add('phone', $error);
                 }
             }
 
             // Ubicación en el último nivel disponible (país, departamento o ciudad)
             if ($this->hasAny(['location_type', 'location_id']) && ! $validator->errors()->hasAny(['location_type', 'location_id'])) {
-                if ($error = $location_service->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
+                if ($error = $location->locationError((string) $this->input('location_type'), $this->integer('location_id'))) {
                     $validator->errors()->add('location_id', $error);
                 }
             }

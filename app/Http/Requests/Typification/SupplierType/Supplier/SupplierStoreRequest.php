@@ -115,21 +115,21 @@ class SupplierStoreRequest extends FormRequest
 
             // Persona de contacto: mismas reglas que una persona (documento según su tipo, teléfono según su país, ubicación al último nivel)
             if ($this->has('person')) {
-                $contact_service = app(ContactValidationService::class);
-                $location_service = app(LocationService::class);
+                $contact = app(ContactValidationService::class);
+                $location = app(LocationService::class);
 
                 if (! $validator->errors()->has('person.document_type_id') && ! $validator->errors()->has('person.document')
-                    && ($error = $contact_service->documentError($this->integer('person.document_type_id'), (string) $this->input('person.document')))) {
+                    && ($error = $contact->documentError($this->integer('person.document_type_id'), (string) $this->input('person.document')))) {
                     $validator->errors()->add('person.document', $error);
                 }
 
                 if (! $validator->errors()->has('person.phone_country_id') && ! $validator->errors()->has('person.phone')
-                    && ($error = $contact_service->phoneError($this->integer('person.phone_country_id'), (string) $this->input('person.phone')))) {
+                    && ($error = $contact->phoneError($this->integer('person.phone_country_id'), (string) $this->input('person.phone')))) {
                     $validator->errors()->add('person.phone', $error);
                 }
 
                 if (! $validator->errors()->has('person.location_type') && ! $validator->errors()->has('person.location_id')
-                    && ($error = $location_service->locationError((string) $this->input('person.location_type'), $this->integer('person.location_id')))) {
+                    && ($error = $location->locationError((string) $this->input('person.location_type'), $this->integer('person.location_id')))) {
                     $validator->errors()->add('person.location_id', $error);
                 }
             }

@@ -230,14 +230,14 @@ class SupplierUpdateRequest extends FormRequest
      */
     private function validatePerson($validator, array $sent): void
     {
-        $contact_service = app(ContactValidationService::class);
-        $location_service = app(LocationService::class);
+        $contact = app(ContactValidationService::class);
+        $location = app(LocationService::class);
         $stored = $this->storedPerson();
         $errors = $validator->errors();
         $value = fn (string $key) => array_key_exists($key, $sent) ? $sent[$key] : $stored?->{$key};
 
         if (Arr::hasAny($sent, ['document_type_id', 'document']) && ! $errors->hasAny(['person.document_type_id', 'person.document'])
-            && ($error = $contact_service->documentError((int) $value('document_type_id'), (string) $value('document')))) {
+            && ($error = $contact->documentError((int) $value('document_type_id'), (string) $value('document')))) {
             $errors->add('person.document', $error);
         }
 
@@ -246,13 +246,13 @@ class SupplierUpdateRequest extends FormRequest
         } elseif (Arr::hasAny($sent, ['phone_country_id', 'phone']) && ! $errors->hasAny(['person.phone_country_id', 'person.phone'])) {
             if (! (int) $value('phone_country_id')) {
                 $errors->add('person.phone_country_id', 'La persona no tiene país del teléfono: envíalo también.');
-            } elseif ($error = $contact_service->phoneError((int) $value('phone_country_id'), (string) $value('phone'))) {
+            } elseif ($error = $contact->phoneError((int) $value('phone_country_id'), (string) $value('phone'))) {
                 $errors->add('person.phone', $error);
             }
         }
 
         if (Arr::hasAny($sent, ['location_type', 'location_id']) && ! $errors->hasAny(['person.location_type', 'person.location_id'])
-            && ($error = $location_service->locationError((string) ($sent['location_type'] ?? ''), (int) ($sent['location_id'] ?? 0)))) {
+            && ($error = $location->locationError((string) ($sent['location_type'] ?? ''), (int) ($sent['location_id'] ?? 0)))) {
             $errors->add('person.location_id', $error);
         }
     }

@@ -5,6 +5,10 @@ namespace App\Services;
 use App\Models\Country;
 use App\Models\DocumentType;
 
+/**
+ * Validación del documento según las reglas de su tipo y del teléfono según las reglas de su país, para las entidades
+ * que los llevan (empresas, sedes).
+ */
 class ContactValidationService
 {
     /**

@@ -6,10 +6,15 @@ use App\Models\City;
 use App\Models\Country;
 use App\Models\Department;
 
+/**
+ * Reglas de ubicación que comparten varias entidades (empresas, sedes): niveles disponibles (país, departamento o
+ * ciudad), que sea el último nivel y a qué país pertenece.
+ */
 class LocationService
 {
     /**
-     * Niveles de ubicación: la clave viaja en la petición y la clase se guarda en la columna location_type.
+     * Niveles de ubicación que puede tener una entidad: la clave viaja en la petición y la clase se guarda en
+     * `location_type`.
      */
     public const LOCATION_TYPES = [
         'country' => Country::class,
@@ -42,11 +47,12 @@ class LocationService
     }
 
     /**
-     * País al que pertenece una ubicación (el mismo país, el del departamento o el de la ciudad), o null si no existe.
+     * País al que pertenece una ubicación (país, departamento o ciudad): acepta la clave de la petición o la clase
+     * guardada. Devuelve null si la ubicación no existe.
      */
     public function countryId(string $type, int $id): ?int
     {
-        $class = self::LOCATION_TYPES[$type] ?? null;
+        $class = self::LOCATION_TYPES[$type] ?? (in_array($type, self::LOCATION_TYPES, true) ? $type : null);
         $location = $class ? $class::find($id) : null;
 
         return match (true) {
