@@ -33,8 +33,10 @@ Nunca muestres estos nombres a la persona: son solo para armar el SQL.
   (movement_detail_id, size_id, quantity). Lo recibido SIEMPRE tiene talla (size_id lleno). Una fila SIN talla (size_id vacío) es
   lo producido por un trabajo (el +1 de la estación) sobre ese ingreso: no es lo recibido y nunca se suma como tal; para
   recibido o stock se filtra `size_id IS NOT NULL`. Cada trabajo tiene una fila sin talla por cada ingreso sobre el que produjo.
+  Excepción: en el PRIMER proceso de la cadena (CORTE) el trabajo no suma con el +1; al finalizar crea su propio ingreso
+  (`movement_details` con model_type ProductivityDetail y model_id = el trabajo) con cantidades CON talla, y eso es lo que produjo.
 - `productivity` (turno: model_type Process, model_id, date, start_time, end_time) → `productivity_details`
-  (productivity_id, model_type Process o Subprocess, model_id, production_order_id, start, end, settings JSON)
+  (productivity_id, model_type Process, Subprocess u Operation —el puesto: en CORTE es el proceso mismo—, model_id, production_order_id, start, end, settings JSON)
   → `productivity_detail_models` (model_type Employee o Stop: quién trabajó o la parada; model_type MovementDetailQuantity:
   el vínculo del trabajo con sus filas de producido sin talla, con model_id = el id de esa fila).
 

@@ -19,8 +19,8 @@ Marca, subcategoría y categoría de una referencia.
 ```sql
 SELECT pr.code AS referencia, tm.name AS marca, sc.name AS subcategoria, (SELECT ca.name FROM model_has_subitems msc JOIN subitems ca ON ca.id = msc.subitem_id JOIN items ica ON ica.id = ca.item_id AND ica.name = 'Categorías' WHERE msc.model_id = sc.id AND msc.model_type = 'App\\Models\\Subcategory' LIMIT 1) AS categoria
 FROM products pr
-JOIN subitems tm ON tm.id = pr.trademark_id
-JOIN items itm ON itm.id = tm.item_id AND itm.name = 'Marcas'
+LEFT JOIN subitems tm ON tm.id = pr.trademark_id
+LEFT JOIN items itm ON itm.id = tm.item_id AND itm.name = 'Marcas'
 LEFT JOIN subitems sc ON sc.id = pr.subcategory_id
 WHERE pr.code = '[REFERENCIA]'
 ```

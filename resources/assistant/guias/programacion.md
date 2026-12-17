@@ -8,10 +8,10 @@ Esta guía es el ángulo de programación: lo PLANEADO (lo que se programó para
 - **Código que escribe la persona:** lo que va antes del ÚLTIMO guion es la referencia y lo que va después es el corte. BL172051-A → referencia BL172051, corte A. Si la referencia trae guiones (ABC-12-B), la referencia es ABC-12 y el corte B.
 - **Fecha por proceso:** `production_order_details` con `model_type = 'App\\Models\\Process'`, `model_id` = el proceso (tabla `subitems`, del catálogo cuyo nombre en `items` es «Procesos») y la fecha en `settings.date` ('AAAA-MM-DD'). Es UNA fecha por lote y proceso; esa fila no trae unidades.
 - **Unidades del lote:** suma de `production_order_detail_quantities.quantity` de las filas de `production_order_details` con `model_type = 'App\\Models\\Product'`, de TODOS los destinos (NACIONAL, MEDELLIN, STARA). Es la curva total del lote, NO las unidades que llegaron al proceso. Dilo siempre: «unidades del lote».
-- **Programación por puesto:** `productivity_details` con `model_type = 'App\\Models\\Subprocess'` (`model_id` = el puesto, en `subitems`, del catálogo «Subprocesos»), unida a su turno (`productivity`, columna `date`). `settings.scheduled` trae `start`, `end` y `units`; si existe `settings.scanned_at` ya se empezó a trabajar. Lo producido por el trabajo NO está en `settings`: son filas SIN talla (`size_id` vacío) de `movement_detail_quantities`, una por cada ingreso recibido sobre el que produjo, unidas al trabajo por `productivity_detail_models` (`model_type = 'App\\Models\\MovementDetailQuantity'`, `model_id` = el id de esa fila). Para estas consultas lo producido de un trabajo es la suma de `quantity` de esas filas; lo recibido (con talla) no se mezcla con eso. `settings.standard` trae los datos del estándar congelados en el trabajo.
+- **Programación por puesto:** `productivity_details` con `model_id` = el puesto: es el id de un subproceso, de una operación o del PROCESO mismo (en CORTE los trabajos están guardados con el proceso como puesto), y se une con `subitems` por ese id, sin mirar el tipo ni el catálogo (usa LEFT JOIN: si el catálogo del puesto está cerrado para la persona, el trabajo igual sale), unida a su turno (`productivity`, columna `date`). `settings.scheduled` trae `start`, `end` y `units`; si existe `settings.scanned_at` ya se empezó a trabajar. Lo producido por el trabajo NO está en `settings`: son filas SIN talla (`size_id` vacío) de `movement_detail_quantities`, una por cada ingreso recibido sobre el que produjo, unidas al trabajo por `productivity_detail_models` (`model_type = 'App\\Models\\MovementDetailQuantity'`, `model_id` = el id de esa fila). Para estas consultas lo producido de un trabajo es la suma de `quantity` de esas filas; lo recibido (con talla) no se mezcla con eso. `settings.standard` trae los datos del estándar congelados en el trabajo.
 - **Estado de la ficha en el proceso:** `technical_sheet_details.status` (Pendiente, En revision, Aprobado). Pendiente bloquea programar y trabajar ese proceso. Los procesos que no están en la ficha (por ejemplo SATELITE) no tienen estado: viene NULL, di «sin estado».
 - **Estado del lote:** `production_orders.status` (Pendiente o Aprobado).
-- Para encontrar un proceso o un puesto se une `subitems` con `items` por el NOMBRE del catálogo ('Procesos' o 'Subprocesos'), nunca por un número fijo.
+- Para encontrar un proceso se une `subitems` con `items` por el NOMBRE del catálogo ('Procesos'), nunca por un número fijo. Para encontrar un puesto por su nombre (por ejemplo «MODULO 3» o «CORTE»), búscalo en `subitems` entre los catálogos 'Procesos', 'Subprocesos' y 'Operaciones' (`items.name IN (...)`) y usa su `id` como [PUESTO_ID].
 
 ## Nombres
 
@@ -46,14 +46,14 @@ Lotes programados en un proceso en una fecha, con unidades del lote y estados.
 ```sql
 SELECT CONCAT(pr.code, '-', po.cut) AS `Referencia`, COALESCE(u.unidades, 0) AS `Unidades del lote`, po.status AS `Estado del lote`, tsd.status AS `Estado en el proceso`
 FROM production_order_details d
-JOIN subitems p ON p.id = d.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = d.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = p.id
+LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = d.model_id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
-WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) = '[FECHA]'
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) = '[FECHA]'
 ORDER BY `Referencia`
 ```
 
@@ -64,14 +64,14 @@ Totales por estado de la ficha de los lotes de un proceso en una fecha. Úsala S
 ```sql
 SELECT tsd.status AS `Estado en el proceso`, COUNT(*) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
-JOIN subitems p ON p.id = d.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = d.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = p.id
+LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = d.model_id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
-WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) = '[FECHA]'
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) = '[FECHA]'
 GROUP BY tsd.status
 ```
 
@@ -82,14 +82,14 @@ Lotes programados en un proceso entre dos fechas (por ejemplo «esta semana»), 
 ```sql
 SELECT JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS `Fecha`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, COALESCE(u.unidades, 0) AS `Unidades del lote`, po.status AS `Estado del lote`, tsd.status AS `Estado en el proceso`
 FROM production_order_details d
-JOIN subitems p ON p.id = d.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = d.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = p.id
+LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = d.model_id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
-WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
 ORDER BY `Fecha`, `Referencia`
 ```
 
@@ -100,14 +100,14 @@ Totales por estado de la ficha de los lotes de un proceso entre dos fechas. Úsa
 ```sql
 SELECT tsd.status AS `Estado en el proceso`, COUNT(*) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
-JOIN subitems p ON p.id = d.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = d.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = p.id
+LEFT JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = d.model_id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
-WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
 GROUP BY tsd.status
 ```
 
@@ -118,13 +118,13 @@ Agrupar por REFERENCIA: cada referencia suma sus lotes (CC262305 con los lotes A
 ```sql
 SELECT pr.code AS `Referencia`, COUNT(DISTINCT po.id) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
-JOIN subitems p ON p.id = d.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = d.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
-WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
 GROUP BY pr.code
 ORDER BY `Unidades del lote` DESC
 ```
@@ -136,16 +136,16 @@ Agrupar por MARCA: cada marca suma sus referencias y lotes. Sirve para un día o
 ```sql
 SELECT tm.name AS `Marca`, COUNT(DISTINCT pr.id) AS `Referencias`, COUNT(DISTINCT po.id) AS `Lotes`, SUM(COALESCE(u.unidades, 0)) AS `Unidades del lote`
 FROM production_order_details d
-JOIN subitems p ON p.id = d.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = d.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-JOIN subitems tm ON tm.id = pr.trademark_id
-JOIN items itm ON itm.id = tm.item_id AND itm.name = 'Marcas'
+LEFT JOIN subitems tm ON tm.id = pr.trademark_id
+LEFT JOIN items itm ON itm.id = tm.item_id AND itm.name = 'Marcas'
 LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
-WHERE d.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
-GROUP BY tm.name
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) BETWEEN '[DESDE]' AND '[HASTA]'
+GROUP BY pr.trademark_id, tm.name
 ORDER BY `Unidades del lote` DESC
 ```
 
@@ -157,12 +157,11 @@ Lotes programados en un puesto (subproceso) en una fecha, con hora, unidades y s
 SELECT CONCAT(pr.code, '-', po.cut) AS `Referencia`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.start')) AS `Inicio`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.end')) AS `Fin`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.units')) AS `Unidades`, IF(JSON_EXTRACT(d.settings, '$.scanned_at') IS NULL, 'sin iniciar', 'iniciado') AS `Trabajo`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id
-JOIN subitems s ON s.id = d.model_id
-JOIN items isp ON isp.id = s.item_id AND isp.name = 'Subprocesos'
+LEFT JOIN subitems s ON s.id = d.model_id
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-WHERE d.model_type = 'App\\Models\\Subprocess' AND s.id = [PUESTO_ID] AND DATE(t.date) = '[FECHA]' AND JSON_EXTRACT(d.settings, '$.scheduled') IS NOT NULL
+WHERE d.model_id = [PUESTO_ID] AND DATE(t.date) = '[FECHA]' AND JSON_EXTRACT(d.settings, '$.scheduled') IS NOT NULL
 ORDER BY `Inicio`
 ```
 
@@ -174,12 +173,11 @@ Lotes programados en un puesto entre dos fechas (por ejemplo «esta semana»), c
 SELECT DATE(t.date) AS `Fecha`, CONCAT(pr.code, '-', po.cut) AS `Referencia`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.start')) AS `Inicio`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.end')) AS `Fin`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.scheduled.units')) AS `Unidades`, IF(JSON_EXTRACT(d.settings, '$.scanned_at') IS NULL, 'sin iniciar', 'iniciado') AS `Trabajo`
 FROM productivity_details d
 JOIN productivity t ON t.id = d.productivity_id
-JOIN subitems s ON s.id = d.model_id
-JOIN items isp ON isp.id = s.item_id AND isp.name = 'Subprocesos'
+LEFT JOIN subitems s ON s.id = d.model_id
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
-WHERE d.model_type = 'App\\Models\\Subprocess' AND s.id = [PUESTO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]' AND JSON_EXTRACT(d.settings, '$.scheduled') IS NOT NULL
+WHERE d.model_id = [PUESTO_ID] AND DATE(t.date) BETWEEN '[DESDE]' AND '[HASTA]' AND JSON_EXTRACT(d.settings, '$.scheduled') IS NOT NULL
 ORDER BY `Fecha`, `Inicio`
 ```
 
@@ -193,11 +191,11 @@ FROM production_orders po
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 JOIN technical_sheet_details tsd ON tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process'
-JOIN subitems p ON p.id = tsd.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
-LEFT JOIN production_order_details d ON d.production_order_id = po.id AND d.model_type = 'App\\Models\\Process' AND d.model_id = p.id
+LEFT JOIN subitems p ON p.id = tsd.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN production_order_details d ON d.production_order_id = po.id AND d.model_type = 'App\\Models\\Process' AND d.model_id = tsd.model_id
 WHERE (pr.code = '[REFERENCIA]' OR po.id IN (SELECT dp.production_order_id FROM production_order_details dp JOIN products ps ON ps.id = dp.model_id WHERE dp.model_type = 'App\\Models\\Product' AND ps.code = '[REFERENCIA]')) AND po.cut = '[CORTE]'
-ORDER BY p.id
+ORDER BY tsd.model_id
 ```
 
 ## Cómo presentar el resultado (siempre igual)

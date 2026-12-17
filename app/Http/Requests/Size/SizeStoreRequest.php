@@ -99,7 +99,6 @@ class SizeStoreRequest extends FormRequest
             'name.regex' => $formats->name->message ?? null,
             'description.regex' => $formats->description->message ?? null,
             'settings.code.regex' => $formats->code->message ?? null,
-            'settings.code.unique' => 'Ya existe una talla con este código.',
         ]);
     }
 

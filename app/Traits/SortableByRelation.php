@@ -22,6 +22,7 @@ use ReflectionMethod;
  *   'process'      => 'model:Process.name'                                   MorphTo: se indica el tipo con `relación:Clase`
  *   'color_id'     => 'related:Color.name'                                   relación que recibe la clase (Supply::related($model))
  *   'width'        => 'settings->values->width'                              dato dentro de una columna JSON
+ *   'code'         => 'settings->code:numeric'                               dato JSON guardado como texto de dígitos, ordenado como número
  *   'detail_955'   => 'technical_sheet.technical_sheet_details[model_type=App\Models\Process,model_id=955].status'
  *                                                                            filtros de un salto entre corchetes (columna=valor, separados por coma)
  *   'reference'    => ['…product.code', 'production_order_detail.…cut']      varias rutas: se ordena por la primera y desempata con las siguientes
@@ -47,9 +48,15 @@ trait SortableByRelation
 
         foreach ((array) $paths as $path) {
             if (str_contains($path, '->')) {
-                [$json_column, $json_path] = explode('->', $path, 2);
+                $numeric = str_ends_with($path, ':numeric');
+                [$json_column, $json_path] = explode('->', $numeric ? substr($path, 0, -8) : $path, 2);
                 $value = 'json_extract('.$query->getQuery()->getGrammar()->wrap($this->qualifyColumn($json_column)).', ?)';
                 $bindings = ['$.'.str_replace('->', '.', $json_path)];
+
+                // Un texto numérico guardado en el JSON ("1007") se ordena como número: sin esto "99" quedaría después de "1007"
+                if ($numeric) {
+                    $value = 'cast(json_unquote('.$value.') as unsigned)';
+                }
 
                 // JSON_EXTRACT sin JSON_UNQUOTE: MySQL compara los números como números y los textos alfabéticamente
                 $query->orderByRaw($value.' is null', $bindings)

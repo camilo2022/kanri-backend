@@ -38,7 +38,7 @@ class SqlGateProductivityScopeTest extends TestCase
 
         config(['audit.console' => true]);
         $this->makeLot();
-        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_column(config('assistant_tables.catalogs'), 'name')));
+        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_map(fn (array $catalog) => $catalog['name'], config('assistant_tables.catalogs'))));
 
         $this->other_process = $this->make('Process', ['name' => 'ZTEST PROCESO AJENO', 'description' => 'ZTEST', 'settings' => [
             'subprocesses' => false, 'in_technical_sheet' => true, 'in_production_order' => true, 'color' => null,

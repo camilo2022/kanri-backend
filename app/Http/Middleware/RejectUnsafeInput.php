@@ -7,6 +7,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 
 /**
+ * Antes de validar, reemplaza los espacios y tabulaciones repetidos de cada texto por uno solo (TrimStrings solo recorta los
+ * extremos), para que la regla `unique` no deje pasar «PRUEBA   CLAUDE» cuando ya existe «PRUEBA CLAUDE».
+ *
  * Rechaza (422) los textos con caracteres de control o con etiquetas HTML/script, para que no se guarden en la base de
  * datos ni se muestren después en pantallas o reportes. Las contraseñas y las expresiones regulares se dejan pasar. Los
  * mensajes de los tipos de notificación (los escribe un editor de texto) pueden traer etiquetas: el controlador las
@@ -23,6 +26,8 @@ class RejectUnsafeInput
 
     public function handle(Request $request, Closure $next)
     {
+        $request->merge($this->collapseSpaces($request->input()));
+
         $errors = [];
 
         foreach (Arr::dot($request->except(self::EXCLUDED_KEYS)) as $field => $value) {
@@ -42,6 +47,23 @@ class RejectUnsafeInput
         }
 
         return $next($request);
+    }
+
+    private function collapseSpaces(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (in_array($key, self::EXCLUDED_KEYS, true)) {
+                continue;
+            }
+
+            if (is_array($value)) {
+                $data[$key] = $this->collapseSpaces($value);
+            } elseif (is_string($value)) {
+                $data[$key] = preg_replace('/[ \t]{2,}/u', ' ', $value) ?? $value;
+            }
+        }
+
+        return $data;
     }
 
     private function isExcluded(string $field): bool

@@ -283,7 +283,7 @@ class TransformationStoreRequest extends FormRequest
                 ) {
                     $validator->errors()->add(
                         "production_order_details..Product.STARA.model_id",
-                        'El código del producto STARA ya existe.'
+                        __('validation.unique')
                     );
                 }
             }
@@ -304,7 +304,7 @@ class TransformationStoreRequest extends FormRequest
                 ) {
                     $validator->errors()->add(
                         "production_order_details." . Product::class . ".STARA.model_id",
-                        'El código del producto STARA ya existe.'
+                        __('validation.unique')
                     );
                 }
             }
@@ -474,12 +474,12 @@ class TransformationStoreRequest extends FormRequest
                                     $id_row = $row['id'];
                                     $validator->errors()->add(
                                         "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                        "El valor ya existe dentro de esta tabla."
+                                        __('validation.unique')
                                     );
                                 } else {
                                     $validator->errors()->add(
                                         "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                        "El valor ya existe dentro de esta tabla."
+                                        __('validation.unique')
                                     );
                                 }
 
@@ -593,12 +593,12 @@ class TransformationStoreRequest extends FormRequest
                             $id_row = $row['id'];
                             $validator->errors()->add(
                                 "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                "El valor ya existe dentro de esta tabla."
+                                __('validation.unique')
                             );
                         } else {
                             $validator->errors()->add(
                                 "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                "El valor ya existe dentro de esta tabla."
+                                __('validation.unique')
                             );
                         }
                     }

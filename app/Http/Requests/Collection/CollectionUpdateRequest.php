@@ -187,7 +187,7 @@ class CollectionUpdateRequest extends FormRequest
                     ->exists();
 
                 if ($existsCode) {
-                    $validator->errors()->add('settings.code', 'El código ya está registrado.');
+                    $validator->errors()->add('settings.code', __('validation.unique'));
                 }
 
                 if ($startDate && $endDate) {

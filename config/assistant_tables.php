@@ -190,6 +190,7 @@ return [
                 2 => 'workflow.processes.subprocesses.settings',
                 3 => 'workflow.processes.subprocesses.operations.settings',
                 4 => 'trademarks.find',
+                5 => 'productivity.find',
             ],
         ],
         17 => [
@@ -262,15 +263,29 @@ return [
                 1 => 'users.workflow.assign',
                 2 => 'employees.store',
                 3 => 'employees.update',
+                // Quien trabaja productividad ve los nombres de los procesos (los mismos permisos que ProcessAllRequest)
+                4 => 'productivity.all',
+                5 => 'productivity.store',
+                6 => 'productivity.update',
             ],
         ],
         25 => [
             'name' => 'Subprocesos',
-            'permissions' => [0 => 'workflow.processes.subprocesses.all'],
+            'permissions' => [
+                0 => 'workflow.processes.subprocesses.all',
+                // Los puestos de los turnos y de su avance
+                1 => 'productivity.find',
+                2 => 'productivity.store',
+            ],
         ],
         26 => [
             'name' => 'Operaciones',
-            'permissions' => [0 => 'workflow.processes.subprocesses.operations.all'],
+            'permissions' => [
+                0 => 'workflow.processes.subprocesses.operations.all',
+                // Un puesto de trabajo puede ser una operación
+                1 => 'productivity.find',
+                2 => 'productivity.store',
+            ],
         ],
         27 => [
             'name' => 'Tipos de Proveedores',
@@ -446,8 +461,9 @@ return [
             0 => 'technical_sheets.production_orders.all',
             1 => 'products.all',
         ],
-        'products' => [ 0 => 'products.all'],
-        'technical_sheets' => [0 => 'products.all'],
+        // Quien trabaja productividad ve el código de la referencia de cada lote (como la pantalla de trabajos del turno)
+        'products' => [0 => 'products.all', 1 => 'productivity.find'],
+        'technical_sheets' => [0 => 'products.all', 1 => 'productivity.find'],
         'technical_sheet_details' => [0 => 'products.all'],
         'model_has_product' => [0 => 'products.all'],
         'model_has_production_order' => [0 => 'technical_sheets.production_orders.all'],

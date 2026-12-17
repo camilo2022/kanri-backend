@@ -229,11 +229,11 @@ class NotificationTypeStoreRequest extends FormRequest
                 }
 
                 if ($title !== '' && $normalize($alert->settings->title ?? '') === $title) {
-                    $validator->errors()->add('settings.title', 'Ya existe una alerta con este título.');
+                    $validator->errors()->add('settings.title', __('validation.unique'));
                 }
 
                 if ($message !== '' && $normalize(html_entity_decode(strip_tags($alert->settings->message ?? ''))) === $message) {
-                    $validator->errors()->add('settings.message', 'Ya existe una alerta con este mensaje.');
+                    $validator->errors()->add('settings.message', __('validation.unique'));
                 }
             }
         });

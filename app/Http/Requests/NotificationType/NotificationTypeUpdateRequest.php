@@ -168,11 +168,11 @@ class NotificationTypeUpdateRequest extends FormRequest
 
             foreach (NotificationType::where('id', '!=', $notification_type->id)->get() as $alert) {
                 if ($this->has('settings.title') && $normalize($alert->settings->title ?? '') === $normalize($this->input('settings.title'))) {
-                    $validator->errors()->add('settings.title', 'Ya existe una alerta con este título.');
+                    $validator->errors()->add('settings.title', __('validation.unique'));
                 }
 
                 if ($message !== null && $normalize(html_entity_decode(strip_tags($alert->settings->message ?? ''))) === $normalize(html_entity_decode(strip_tags($message)))) {
-                    $validator->errors()->add('settings.message', 'Ya existe una alerta con este mensaje.');
+                    $validator->errors()->add('settings.message', __('validation.unique'));
                 }
             }
         });

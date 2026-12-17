@@ -33,7 +33,7 @@ class AssistantShiftGuideTest extends TestCase
         parent::setUp();
 
         $this->makeLot();
-        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_column(config('assistant_tables.catalogs'), 'name')));
+        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_map(fn (array $catalog) => $catalog['name'], config('assistant_tables.catalogs'))));
 
         $this->scheduled = $this->make('ProductivityDetail', [
             'productivity_id' => $this->shift->id,

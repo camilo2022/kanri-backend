@@ -11,12 +11,15 @@ use App\Models\MovementDetail;
 use App\Models\Process;
 use App\Models\Product;
 use App\Models\ProductionOrderDetail;
+use App\Models\Productivity;
 use App\Models\Size;
 use App\Models\User;
 use App\Support\AuditOrigin;
+use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
 
@@ -95,6 +98,9 @@ class AssistantActionService
 
         return match ($config['kind']) {
             'send' => $this->proposeSend($user, $run_id, $conversation_id, $action, $config, $data),
+            'create' => $this->proposeCreateShift($user, $run_id, $conversation_id, $action, $config, $data),
+            'update' => $this->proposeUpdateShift($user, $run_id, $conversation_id, $action, $config, $data),
+            'deactivate' => $this->proposeDeleteShift($user, $run_id, $conversation_id, $action, $config, $data),
             default => $this->proposeDecision($user, $run_id, $conversation_id, $action, $config, $data, $show_curve),
         };
     }
@@ -260,11 +266,13 @@ class AssistantActionService
             app()->forgetInstance(AuditOrigin::CHAT);
         }
 
+        // Las unidades son de los traslados; un turno no las lleva
         $units = isset($data['quantities'])
             ? collect($data['quantities'])->sum(fn ($row) => (int) $row['quantity'])
             : (int) $detail?->movement_detail_quantities->sum('quantity');
+        $extra = in_array($config['kind'], ['approve', 'decline', 'cancel', 'send'], true) ? ['units' => $units] : [];
 
-        return $this->resolve($message, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), ['units' => $units]);
+        return $this->resolve($message, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), $extra);
     }
 
     public function cancel(User $user, string $message_id, string $code): array
@@ -808,5 +816,283 @@ class AssistantActionService
     private function needsReason(string $kind): bool
     {
         return in_array($kind, ['decline', 'cancel'], true);
+    }
+
+    // -------- Turnos: crear, ajustar y desactivar -----------------------------------------------------
+
+    /**
+     * Crear un turno: Blessi dice el proceso (por nombre), la fecha, las horas y, si la persona la dio, la meta por hora. Kanri busca el
+     * proceso entre los que la persona tiene asignados y arma el cuerpo de la ruta; el FormRequest real revisa todo lo demás (fechas
+     * pasadas, cruces con otros turnos y la meta, que es obligatoria cuando el proceso se mide por lotes).
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeCreateShift(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->shiftProcess($user, (string) ($data['process'] ?? ''));
+        $date = $this->shiftDate($data['date'] ?? null);
+        $start = $this->shiftTime($data['start_time'] ?? null, 'la hora de inicio');
+        $end = $this->shiftTime($data['end_time'] ?? null, 'la hora de fin');
+        $goal = $this->shiftGoal($data['hourly_goal'] ?? null);
+
+        $body = [
+            'model_type' => Process::class,
+            'model_id' => $process->id,
+            'date' => $date->toDateString(),
+            'start_time' => $start,
+            'end_time' => $end,
+            'settings' => ['goal_hour' => $goal],
+        ];
+
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        $summary = array_values(array_filter(["Horario: {$start} a {$end}", $goal !== null ? 'Meta por hora: '.$goal : null]));
+
+        return $this->shiftCard($user, $run_id, $conversation_id, $action, $config, $config['path'], $body, $process, $date, "{$start} a {$end}", $summary);
+    }
+
+    /**
+     * Ajustar un turno: Blessi identifica el turno (proceso + fecha y, si hay varios ese día, la hora de inicio) y manda solo lo que
+     * cambia. Kanri completa el id y la ruta, y la tarjeta muestra cada cambio como «antes → después» y avisa si la programación del turno
+     * se mueve con él. Un turno en curso solo admite cambiar la hora de fin (la misma regla de la pantalla).
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeUpdateShift(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->shiftProcess($user, (string) ($data['process'] ?? ''));
+        $shift = $this->shiftOf($process, $this->shiftDate($data['date'] ?? null), $data['start_time'] ?? null);
+
+        $body = [];
+        $summary = [];
+        $date = $shift->date;
+        $start = substr((string) $shift->start_time, 0, 5);
+        $end = substr((string) $shift->end_time, 0, 5);
+
+        if (filled($data['new_date'] ?? null)) {
+            $date = $this->shiftDate($data['new_date']);
+            $body['date'] = $date->toDateString();
+            $summary[] = 'Fecha: '.$this->dayLabel($shift->date).' → '.$this->dayLabel($date);
+        }
+
+        if (filled($data['new_start_time'] ?? null)) {
+            $start = $this->shiftTime($data['new_start_time'], 'la nueva hora de inicio');
+            $body['start_time'] = $start;
+            $summary[] = 'Hora de inicio: '.substr((string) $shift->start_time, 0, 5).' → '.$start;
+        }
+
+        if (filled($data['new_end_time'] ?? null)) {
+            $end = $this->shiftTime($data['new_end_time'], 'la nueva hora de fin');
+            $body['end_time'] = $end;
+            $summary[] = 'Hora de fin: '.substr((string) $shift->end_time, 0, 5).' → '.$end;
+        }
+
+        if (array_key_exists('hourly_goal', $data) && $data['hourly_goal'] !== null && $data['hourly_goal'] !== '') {
+            $goal = $this->shiftGoal($data['hourly_goal']);
+            $body['settings'] = ['goal_hour' => $goal];
+            $summary[] = 'Meta por hora: '.($shift->settings->goal_hour ?? 'sin meta').' → '.$goal;
+        }
+
+        if ($body === []) {
+            throw $this->failure('invalid', 'No dijiste qué cambiar del turno. Pregúntale qué quiere cambiar: la fecha, la hora de inicio, la hora de fin o la meta por hora.');
+        }
+
+        if ($shift->status === Productivity::IN_PROGRESS && array_diff(array_keys($body), ['end_time']) !== []) {
+            throw $this->failure('invalid', 'Ese turno ya está en curso: solo se puede cambiar la hora de fin. Díselo a la persona.');
+        }
+
+        $scheduled = $shift->productivity_details()->scheduled()->count();
+
+        if ($scheduled > 0 && (isset($body['date']) || isset($body['start_time']))) {
+            $summary[] = ($scheduled === 1 ? 'El trabajo programado del turno se mueve' : "Los {$scheduled} trabajos programados del turno se mueven").' con el nuevo horario. Si alguno queda fuera del turno o con su gente ocupada, Kanri no deja guardar.';
+        } elseif ($scheduled > 0 && isset($body['end_time'])) {
+            $summary[] = 'La programación del turno no cambia; si algún trabajo queda fuera del nuevo horario, Kanri no deja guardar.';
+        }
+
+        $path = $this->pathOf($config, ['id' => $shift->id]);
+
+        $this->simulate($user, $config['method'], $path, $body);
+
+        return $this->shiftCard($user, $run_id, $conversation_id, $action, $config, $path, $body, $process, $shift->date, substr((string) $shift->start_time, 0, 5).' a '.substr((string) $shift->end_time, 0, 5), $summary);
+    }
+
+    /**
+     * Desactivar un turno (en la pantalla se llama «Desactivar»; se puede volver a activar): solo uno que todavía no inició y sin trabajos.
+     * Blessi identifica el turno por proceso + fecha (+ hora de inicio si hay varios); el FormRequest real dice por qué no se puede.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeDeleteShift(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->shiftProcess($user, (string) ($data['process'] ?? ''));
+        $shift = $this->shiftOf($process, $this->shiftDate($data['date'] ?? null), $data['start_time'] ?? null);
+        $path = $this->pathOf($config, ['id' => $shift->id]);
+
+        $this->simulate($user, $config['method'], $path, []);
+
+        $hours = substr((string) $shift->start_time, 0, 5).' a '.substr((string) $shift->end_time, 0, 5);
+
+        return $this->shiftCard($user, $run_id, $conversation_id, $action, $config, $path, [], $process, $shift->date, $hours, [
+            "Horario: {$hours}",
+            'El turno se desactiva; se puede volver a activar desde Turnos.',
+        ]);
+    }
+
+    /**
+     * La tarjeta de un turno: el proceso y el día arriba, las líneas que arma Kanri y el texto de «hecho» ya con el proceso y el día.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $body
+     * @param  array<int, string>  $summary
+     * @return array<string, mixed>
+     */
+    private function shiftCard(User $user, string $run_id, string $conversation_id, string $action, array $config, string $path, array $body, Process $process, Carbon $date, string $hours, array $summary): array
+    {
+        $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $body, $path, $process->id);
+        $day = $this->dayLabel($date);
+
+        return $this->register($run_id, [
+            'ticket' => $ticket['code'],
+            'action' => $action,
+            'kind' => $config['kind'],
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'status' => self::PENDING,
+            'expires_at' => $ticket['expires_at'],
+            'reference' => "{$process->name} · {$day}",
+            'detail' => $hours,
+            'from' => null,
+            'to' => null,
+            'target' => null,
+            'show_curve' => false,
+            'sizes' => [],
+            'summary' => $summary,
+            'observation' => null,
+            'observation_required' => false,
+            'editable' => $config['editable'],
+            'done' => str_replace(['{process}', '{date}'], [$process->name, $day], (string) $config['done']),
+        ]);
+    }
+
+    /**
+     * El proceso que dijo la persona, entre los que tiene asignados (sin importar mayúsculas ni tildes). Si no dijo ninguno y tiene uno solo,
+     * es ese; si tiene varios, Blessi tiene que preguntar cuál.
+     */
+    private function shiftProcess(User $user, string $name): Process
+    {
+        $processes = $user->processes()->orderBy('name')->get();
+
+        if ($processes->isEmpty()) {
+            throw $this->failure('invalid', 'La persona no tiene procesos asignados, así que no puede hacer cambios en turnos. Díselo y no propongas la acción.');
+        }
+
+        if (trim($name) === '') {
+            if ($processes->count() === 1) {
+                return $processes->first();
+            }
+
+            throw $this->failure('invalid', 'Falta el proceso. Tiene asignados: '.$processes->pluck('name')->implode(', ').'. Pregúntale cuál con ask_clarification (una opción por proceso).');
+        }
+
+        $normalize = fn (string $text) => Str::upper(Str::ascii(trim($text)));
+        $process = $processes->first(fn (Process $item) => $normalize($item->name) === $normalize($name));
+
+        if (! $process) {
+            throw $this->failure('invalid', "La persona no tiene asignado el proceso «{$name}», así que no puede hacer cambios ahí. Los que tiene: ".$processes->pluck('name')->implode(', ').'. Díselo y no propongas la acción.');
+        }
+
+        $this->ensureProcessAssigned($user, $process->id);
+
+        return $process;
+    }
+
+    private function shiftDate(mixed $value): Carbon
+    {
+        try {
+            $date = is_string($value) ? Carbon::createFromFormat('!Y-m-d', trim($value)) : null;
+        } catch (\Throwable) {
+            $date = null;
+        }
+
+        if (! $date || $date->format('Y-m-d') !== trim((string) $value)) {
+            throw $this->failure('invalid', 'Falta la fecha del turno o no es válida. Calcúlala con la fecha de hoy del contexto y mándala como AAAA-MM-DD; si la persona no la dijo, pregúntasela.');
+        }
+
+        return $date;
+    }
+
+    /**
+     * La hora en formato HH:MM (24 horas). Si no la dijo la persona, Blessi tiene que preguntarla: nunca se asume.
+     */
+    private function shiftTime(mixed $value, string $what): string
+    {
+        if (! is_string($value) || ! preg_match('/^(\d{1,2}):(\d{2})$/', trim($value), $match) || (int) $match[1] > 23 || (int) $match[2] > 59) {
+            throw $this->failure('invalid', "Falta {$what} o no es válida. Mándala como HH:MM en 24 horas (por ejemplo 08:00 o 17:30); si la persona no la dijo, pregúntasela: nunca la supongas.");
+        }
+
+        return sprintf('%02d:%02d', (int) $match[1], (int) $match[2]);
+    }
+
+    private function shiftGoal(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (! is_numeric($value) || (float) $value < 1 || (float) $value != (int) $value) {
+            throw $this->failure('invalid', 'La meta por hora tiene que ser un número entero de 1 en adelante. Pregúntasela de nuevo a la persona.');
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * El turno de un proceso en una fecha. Si ese día hay varios, hace falta la hora de inicio; si no existe o hay varios sin hora, Blessi
+     * le cuenta a la persona (y pregunta con ask_clarification, una opción por turno).
+     */
+    private function shiftOf(Process $process, Carbon $date, mixed $start): Productivity
+    {
+        $shifts = Productivity::query()
+            ->where('model_type', Process::class)
+            ->where('model_id', $process->id)
+            ->whereDate('date', $date->toDateString())
+            ->orderBy('start_time')
+            ->get();
+
+        $label = fn (Productivity $shift) => substr((string) $shift->start_time, 0, 5).' a '.substr((string) $shift->end_time, 0, 5);
+
+        if (filled($start)) {
+            $wanted = $this->shiftTime($start, 'la hora de inicio del turno');
+            $shifts = $shifts->filter(fn (Productivity $shift) => substr((string) $shift->start_time, 0, 5) === $wanted)->values();
+        }
+
+        if ($shifts->isEmpty()) {
+            throw $this->failure('invalid', "No encontré un turno de {$process->name} para el ".$this->dayLabel($date).(filled($start) ? " que empiece a las {$wanted}" : '').'. Díselo a la persona; puede consultar los turnos con la guía de turnos.');
+        }
+
+        if ($shifts->count() > 1) {
+            throw $this->failure('invalid', "Hay {$shifts->count()} turnos de {$process->name} ese día: ".$shifts->map($label)->implode(', ').'. Pregúntale cuál con ask_clarification (una opción por turno) y vuelve a proponer con start_time.');
+        }
+
+        return $shifts->first();
+    }
+
+    /**
+     * «jueves 18 de diciembre» (con el año solo si no es el actual).
+     */
+    private function dayLabel(Carbon $date): string
+    {
+        $date = $date->copy()->locale('es');
+
+        return $date->translatedFormat('l j \d\e F').($date->year !== now()->year ? ' de '.$date->year : '');
     }
 }

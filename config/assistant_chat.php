@@ -87,8 +87,8 @@ return [
     // Acciones de escritura de Blessi. Solo las de esta lista blanca, con el permiso `assistant.chat.write`, con cualquier
     // modelo y nunca en un mensaje con adjuntos. Blessi propone, la persona confirma en una tarjeta que vence a los
     // `ticket_minutes` y la ejecución usa la misma ruta y los mismos permisos que la pantalla. `fields` son los campos que Blessi puede
-    // mandar y `editable` los que la persona puede cambiar en la tarjeta. Las de turnos y programación están declaradas pero
-    // apagadas hasta su etapa.
+    // mandar y `editable` los que la persona puede cambiar en la tarjeta. Las de programación están declaradas pero apagadas
+    // hasta su etapa.
     'write' => [
         'permission' => 'assistant.chat.write',
         'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),
@@ -137,40 +137,41 @@ return [
                 'editable' => [],
                 'done' => 'Listo: el traslado {reference} quedó enviado a {destination}.',
             ],
-            // Turnos y programación del líder (apagadas hasta su etapa). Las rutas con `{id}` las resuelve el servicio al proponer
-            // y guarda el path ya resuelto en el ticket; Blessi manda nombres y códigos, nunca identificadores.
+            // Turnos del líder: Blessi manda nombres (proceso) y fechas AAAA-MM-DD, nunca ids; Kanri busca el proceso entre los asignados
+            // y el turno por proceso + fecha (+ hora de inicio si hay varios) y guarda la ruta ya resuelta en el ticket. «Desactivar» es la
+            // palabra de la pantalla. Las de programación siguen apagadas hasta su etapa.
             'create_shift' => [
-                'enabled' => false,
-                'kind' => 'shift',
+                'enabled' => true,
+                'kind' => 'create',
                 'method' => 'POST',
                 'path' => '/productivity/store',
                 'title' => 'Crear turno',
                 'confirm_label' => 'Crear',
                 'fields' => ['process', 'date', 'start_time', 'end_time', 'hourly_goal'],
                 'editable' => [],
-                'done' => 'Listo: el turno quedó creado.',
+                'done' => 'Listo: el turno de {process} del {date} quedó creado.',
             ],
             'update_shift' => [
-                'enabled' => false,
-                'kind' => 'shift',
+                'enabled' => true,
+                'kind' => 'update',
                 'method' => 'PUT',
                 'path' => '/productivity/update/{id}',
                 'title' => 'Ajustar turno',
                 'confirm_label' => 'Ajustar',
                 'fields' => ['process', 'date', 'start_time', 'new_date', 'new_start_time', 'new_end_time', 'hourly_goal'],
                 'editable' => [],
-                'done' => 'Listo: el turno quedó ajustado.',
+                'done' => 'Listo: el turno de {process} del {date} quedó ajustado.',
             ],
             'delete_shift' => [
-                'enabled' => false,
-                'kind' => 'shift',
+                'enabled' => true,
+                'kind' => 'deactivate',
                 'method' => 'DELETE',
                 'path' => '/productivity/delete/{id}',
-                'title' => 'Eliminar turno',
-                'confirm_label' => 'Eliminar',
+                'title' => 'Desactivar turno',
+                'confirm_label' => 'Desactivar',
                 'fields' => ['process', 'date', 'start_time'],
                 'editable' => [],
-                'done' => 'Listo: el turno quedó eliminado.',
+                'done' => 'Listo: el turno de {process} del {date} quedó desactivado.',
             ],
             'schedule_lots' => [
                 'enabled' => false,

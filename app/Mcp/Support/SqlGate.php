@@ -70,6 +70,10 @@ class SqlGate
             $catalogs = $this->schema->allowedCatalogs($actor);
         }
 
+        if (array_intersect($tables, [config('assistant_tables.catalog_table'), config('assistant_tables.catalog_items_table')])) {
+            $this->authorizeCatalogs($actor, $tokens, $catalogs ?? $this->schema->allowedCatalogs($actor));
+        }
+
         $text = trim($sql);
         $text = rtrim($text, " \t\n\r;");
 
@@ -362,6 +366,52 @@ class SqlGate
         $titles = Permission::whereIn('name', $permissions)->pluck('title')->unique()->join(', ');
 
         throw McpFailure::forbidden($permissions, 'No tienes permiso para ver esta información en Kanri.'.($titles !== '' ? ' Te falta uno de estos permisos: '.$titles.'.' : '').' Pídeselo a un administrador.');
+    }
+
+    /**
+     * Si la consulta nombra un catálogo (por su nombre, como «Procesos», o por su item_id) que la persona no puede leer, se rechaza con el
+     * permiso que falta: el catálogo vacío no debe confundirse con «no hay datos».
+     *
+     * @param  array<int, array{t: string, v: string}>  $tokens
+     * @param  array<int, string>  $allowed
+     */
+    private function authorizeCatalogs(User $actor, array $tokens, array $allowed): void
+    {
+        $catalogs = (array) config('assistant_tables.catalogs', []);
+        $by_name = [];
+
+        foreach ($catalogs as $item_id => $catalog) {
+            $by_name[mb_strtolower(trim($catalog['name']))] = $item_id;
+        }
+
+        $used = [];
+
+        foreach ($tokens as $index => $token) {
+            if ($token['t'] === 'string') {
+                $name = mb_strtolower(trim(substr($token['v'], 1, -1)));
+
+                if (isset($by_name[$name])) {
+                    $used[$by_name[$name]] = true;
+                }
+
+                continue;
+            }
+
+            if ($token['t'] === 'word' && strtolower($token['v']) === 'item_id' && ($tokens[$index + 1]['v'] ?? null) === '=' && ($tokens[$index + 2]['t'] ?? null) === 'num' && isset($catalogs[(int) $tokens[$index + 2]['v']])) {
+                $used[(int) $tokens[$index + 2]['v']] = true;
+            }
+        }
+
+        foreach (array_keys($used) as $item_id) {
+            if (isset($allowed[$item_id])) {
+                continue;
+            }
+
+            $permissions = (array) $catalogs[$item_id]['permissions'];
+            $titles = Permission::whereIn('name', $permissions)->pluck('title')->unique()->join(', ');
+
+            throw McpFailure::forbidden($permissions, 'No tienes permiso para ver '.$catalogs[$item_id]['name'].' en Kanri.'.($titles !== '' ? ' Te falta uno de estos permisos: '.$titles.'.' : '').' Pídeselo a un administrador.');
+        }
     }
 
     /**

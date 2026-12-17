@@ -444,7 +444,7 @@ class SubprocessSettingRequest extends FormRequest
 
                                         $validator->errors()->add(
                                             "$basePath.label",
-                                            'Ya esta registrado.'
+                                            __('validation.unique')
                                         );
                                     } else {
 
@@ -508,7 +508,7 @@ class SubprocessSettingRequest extends FormRequest
 
                                         $validator->errors()->add(
                                             "$basePath.field",
-                                            'El nombre del campo ya existe.'
+                                            __('validation.unique')
                                         );
                                     } else {
 

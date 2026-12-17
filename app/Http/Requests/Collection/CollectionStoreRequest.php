@@ -103,7 +103,7 @@ class CollectionStoreRequest extends FormRequest
 
                 $validator->errors()->add(
                     'settings.code',
-                    'El código ya está registrado.'
+                    __('validation.unique')
                 );
             }
 

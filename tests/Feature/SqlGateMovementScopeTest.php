@@ -40,7 +40,7 @@ class SqlGateMovementScopeTest extends TestCase
 
         config(['audit.console' => true]);
         $this->makeTransfer();
-        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_column(config('assistant_tables.catalogs'), 'name')));
+        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_map(fn (array $catalog) => $catalog['name'], config('assistant_tables.catalogs'))));
 
         $this->origin = Movement::query()->where('model_id', $this->origin_process->id)->where('model_type', Process::class)->where('production_order_detail_id', $this->curve->id)->firstOrFail();
         $this->destination = Movement::query()->where('model_id', $this->destination_process->id)->where('model_type', Process::class)->where('production_order_detail_id', $this->curve->id)->firstOrFail();

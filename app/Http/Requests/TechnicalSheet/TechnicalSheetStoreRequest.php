@@ -351,12 +351,12 @@ class TechnicalSheetStoreRequest extends FormRequest
                                         $id_row = $row['id'];
                                         $validator->errors()->add(
                                             "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                            'El valor ya existe dentro de esta tabla.'
+                                            __('validation.unique')
                                         );
                                     } else {
                                         $validator->errors()->add(
                                             "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                            'El valor ya existe dentro de esta tabla.'
+                                            __('validation.unique')
                                         );
                                     }
 

@@ -23,13 +23,21 @@ class ProposeAction implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepara una acción de escritura para que la persona la confirme en una tarjeta en la pantalla. No guarda nada: la persona decide con los botones. Úsala SOLO cuando la persona pida de forma explícita aprobar, rechazar, cancelar o enviar un traslado y ya identificaste cuál con tus consultas. Una sola acción por mensaje. Nunca inventes datos: si falta algo (por ejemplo el motivo de un rechazo o de una cancelación), pregúntaselo antes. Después de usarla termina tu turno con UNA frase corta.';
+        return 'Prepara una acción de escritura para que la persona la confirme en una tarjeta en la pantalla. No guarda nada: la persona decide con los botones. Úsala SOLO cuando la persona pida de forma explícita aprobar, rechazar, cancelar o enviar un traslado, o crear, ajustar o desactivar un turno, y ya identificaste cuál con tus consultas o tienes todos los datos. Una sola acción por mensaje. Nunca inventes datos: si falta algo (por ejemplo el motivo de un rechazo o de una cancelación), pregúntaselo antes. Después de usarla termina tu turno con UNA frase corta.';
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
-            'action' => $schema->string()->enum(array_keys(app(AssistantActionService::class)->enabled()))->description('approve_transfer aprueba un traslado pendiente; decline_transfer lo rechaza (lo hace quien lo recibe); cancel_transfer lo cancela (lo hace quien lo envió, mientras sigue pendiente); send_transfer envía unidades de un lote desde un proceso de la persona a otro proceso.')->required(),
+            'action' => $schema->string()->enum(array_keys(app(AssistantActionService::class)->enabled()))->description('approve_transfer aprueba un traslado pendiente; decline_transfer lo rechaza (lo hace quien lo recibe); cancel_transfer lo cancela (lo hace quien lo envió, mientras sigue pendiente); send_transfer envía unidades de un lote desde un proceso de la persona a otro proceso; create_shift crea un turno de un proceso suyo; update_shift ajusta la fecha, las horas o la meta de un turno; delete_shift desactiva un turno que todavía no inició y no tiene trabajos.')->required(),
+            'process' => $schema->string()->description('Solo en create_shift, update_shift y delete_shift: el NOMBRE del proceso del turno, tal como la persona lo dijo (por ejemplo «CORTE»); tiene que ser uno de los que tiene asignados. Si tiene varios y no lo dijo, pregúntaselo; nunca mandes ids.'),
+            'date' => $schema->string()->description('Solo en turnos: la fecha del turno como AAAA-MM-DD, calculada con la fecha de hoy del contexto (nunca la adivines: si la persona no la dijo, pregúntala). En ajustar y desactivar identifica el turno que ya existe.'),
+            'start_time' => $schema->string()->description('Solo en turnos, en HH:MM de 24 horas. En crear es la hora de inicio y NUNCA se supone: pregúntala. En ajustar y desactivar sirve para identificar el turno solo cuando ese día hay varios del mismo proceso.'),
+            'end_time' => $schema->string()->description('Solo en create_shift: la hora de fin del turno en HH:MM de 24 horas. Nunca se supone: pregúntala.'),
+            'hourly_goal' => $schema->integer()->description('Solo en turnos: la meta por hora (entero de 1 en adelante). En crear es opcional, pero es OBLIGATORIA cuando el proceso se mide por lotes: si Kanri responde que es obligatoria, pregúntasela a la persona y vuelve a proponer. En ajustar, solo si quiere cambiarla.'),
+            'new_date' => $schema->string()->description('Solo en update_shift: la nueva fecha del turno como AAAA-MM-DD, solo si la persona quiere cambiarla.'),
+            'new_start_time' => $schema->string()->description('Solo en update_shift: la nueva hora de inicio en HH:MM de 24 horas, solo si la persona quiere cambiarla.'),
+            'new_end_time' => $schema->string()->description('Solo en update_shift: la nueva hora de fin en HH:MM de 24 horas, solo si la persona quiere cambiarla. Es lo único que se puede cambiar en un turno que ya está en curso.'),
             'movement_detail_id' => $schema->integer()->description('Identificador interno del traslado pendiente (sale de tus consultas; nunca se lo muestres a la persona). Solo en aprobar, rechazar y cancelar.'),
             'movement_id' => $schema->integer()->description('Solo en send_transfer: identificador interno del movimiento del lote (y destino) en el proceso que ENVÍA, que sea un proceso asignado a la persona y donde el lote tenga inventario. Nunca se lo muestres.'),
             'destination_process_id' => $schema->integer()->description('Solo en send_transfer: identificador interno del proceso al que va el traslado. Si no sabes a cuál va, pregúntaselo antes de proponer. Si pasan las unidades a OTRA referencia en el mismo proceso, no lo mandes.'),
@@ -64,6 +72,14 @@ class ProposeAction implements Tool
             'redistributions' => $request['redistributions'] ?? null,
             'only_listed' => $request['only_listed'] ?? null,
             'observation' => $request['observation'] ?? null,
+            'process' => $request['process'] ?? null,
+            'date' => $request['date'] ?? null,
+            'start_time' => $request['start_time'] ?? null,
+            'end_time' => $request['end_time'] ?? null,
+            'hourly_goal' => $request['hourly_goal'] ?? null,
+            'new_date' => $request['new_date'] ?? null,
+            'new_start_time' => $request['new_start_time'] ?? null,
+            'new_end_time' => $request['new_end_time'] ?? null,
         ], fn ($value) => $value !== null);
         $show_curve = $request->boolean('show_curve');
 
@@ -74,7 +90,7 @@ class ProposeAction implements Tool
 
             return [
                 'ok' => true,
-                'message' => $card['kind'] === 'send' ? 'La tarjeta ya está en la pantalla con las tallas y las unidades y no se ha guardado nada. Escribe UNA sola frase corta que le pida revisar la tarjeta y confirmar con el botón. No repitas las tallas, las unidades ni cómo queda la curva: ya están en la tarjeta. No nombres ids.' : 'La tarjeta ya está en la pantalla y no se ha guardado nada.'.($needs_reason ? ' La tarjeta pide el motivo: dile que lo escriba allí.' : '').' Ahora escribe un mensaje corto que cuente qué va a pasar con estos datos (referencia, de dónde a dónde y la curva como queda) y pídele que confirme con los botones. No nombres ids.',
+                'message' => in_array($card['kind'], ['create', 'update', 'deactivate'], true) ? 'La tarjeta del turno ya está en la pantalla y no se ha guardado nada. Escribe UNA sola frase corta que le pida revisar la tarjeta y confirmar con el botón. No repitas lo que dice la tarjeta (proceso, fecha, horas ni cambios). No nombres ids.' : ($card['kind'] === 'send' ? 'La tarjeta ya está en la pantalla con las tallas y las unidades y no se ha guardado nada. Escribe UNA sola frase corta que le pida revisar la tarjeta y confirmar con el botón. No repitas las tallas, las unidades ni cómo queda la curva: ya están en la tarjeta. No nombres ids.' : 'La tarjeta ya está en la pantalla y no se ha guardado nada.'.($needs_reason ? ' La tarjeta pide el motivo: dile que lo escriba allí.' : '').' Ahora escribe un mensaje corto que cuente qué va a pasar con estos datos (referencia, de dónde a dónde y la curva como queda) y pídele que confirme con los botones. No nombres ids.'),
                 'referencia' => $card['reference'],
                 'de' => $card['from'],
                 'a' => $card['to'],

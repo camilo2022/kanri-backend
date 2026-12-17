@@ -48,11 +48,11 @@ class AssistantActionBaseTest extends TestCase
         $this->assertSame('/productivity/store', $service->pathOf($config['create_shift']));
     }
 
-    public function test_the_productivity_actions_are_declared_but_off_until_their_stage(): void
+    public function test_the_scheduling_actions_are_declared_but_off_until_their_stage(): void
     {
         $actions = config('assistant_chat.write.actions');
 
-        foreach (['create_shift', 'update_shift', 'delete_shift', 'schedule_lots', 'add_work', 'update_work', 'remove_work'] as $name) {
+        foreach (['schedule_lots', 'add_work', 'update_work', 'remove_work'] as $name) {
             $this->assertFalse($actions[$name]['enabled']);
             $this->assertNotContains($name, array_keys(app(AssistantActionService::class)->enabled()));
         }

@@ -60,13 +60,13 @@ class QueryData implements Tool
             $runner = app(SqlRunner::class);
 
             if ($only_for_me) {
-                return $this->read($runner->run($this->user, $sql, $max_rows, $include_deleted), $max_rows);
+                return $this->read($this->closedNotice($runner->run($this->user, $sql, $max_rows, $include_deleted)), $max_rows);
             }
 
             $result = $runner->run($this->user, $sql, $service->inlineMax() + 1, $include_deleted);
 
             if (! $result['truncated']) {
-                return $result;
+                return $this->closedNotice($result);
             }
 
             if (count($service->registered($this->run_id)) >= config('assistant_chat.table_max_per_answer')) {
@@ -90,6 +90,32 @@ class QueryData implements Tool
                 'message' => $message,
             ];
         }, ['origen' => $guide ? 'guia' : 'claude', 'consulta_guia' => $guide]);
+    }
+
+    /**
+     * Una consulta que toca los catálogos y devuelve 0 filas puede estar vacía porque la persona no puede leer algún catálogo (el catálogo
+     * cerrado quita las filas que se unen por id sin avisar): el resultado lo dice y nombra los catálogos cerrados.
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function closedNotice(array $result): array
+    {
+        if ($result['row_count'] !== 0 || ! isset($result['catalogs_visible'])) {
+            return $result;
+        }
+
+        $names = array_map(fn (array $catalog) => $catalog['name'], config('assistant_tables.catalogs', []));
+        $closed = array_values(array_diff($names, $result['catalogs_visible']));
+
+        if (! $closed) {
+            return $result;
+        }
+
+        $result['closed_catalogs'] = $closed;
+        $result['message'] = 'La consulta no devolvió filas y esta persona no puede ver estos catálogos de Kanri: '.implode(', ', $closed).'. Si la consulta los usa (por ejemplo las tallas), pueden ser la razón: nunca respondas «no hay» ni «no existe». Dile que no pudiste verlo con sus permisos y que se lo pida a un administrador, o revisa que la consulta una los catálogos con LEFT JOIN.';
+
+        return $result;
     }
 
     /**

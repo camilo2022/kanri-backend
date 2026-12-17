@@ -173,7 +173,7 @@ class AssistantTraceGuideTest extends TestCase
 
     public function test_todas_las_plantillas_de_las_guias_pasan_por_sqlgate(): void
     {
-        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true));
+        $this->partialMock(SchemaCatalog::class, fn (MockInterface $mock) => $mock->shouldReceive('canRead')->andReturn(true)->shouldReceive('allowedCatalogs')->andReturn(array_map(fn (array $catalog) => $catalog['name'], config('assistant_tables.catalogs'))));
         $user = $this->makeUser(['assistant.chat']);
         $gate = app(SqlGate::class);
         $count = 0;

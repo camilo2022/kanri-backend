@@ -85,7 +85,7 @@ class BootTypeUpdateRequest extends FormRequest
             if ($exists) {
                 $validator->errors()->add(
                     'settings.code',
-                    'El código ya se encuentra registrado.'
+                    __('validation.unique')
                 );
             }
         });

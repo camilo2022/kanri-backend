@@ -32,14 +32,14 @@ SELECT CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destin
  COALESCE((SELECT SUM(q.quantity) FROM movement_details i JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL WHERE i.movement_id = m.id AND i.status = 'Aprobado'), 0) AS `Llegaron`,
  COALESCE((SELECT SUM(q.quantity) FROM movement_details o JOIN movement_detail_quantities q ON q.movement_detail_id = o.id AND q.size_id IS NOT NULL WHERE o.model_type = 'App\\Models\\Movement' AND o.model_id = m.id AND o.status IN ('Aprobado', 'Pendiente')), 0) AS `Salieron`
 FROM movements m
-JOIN subitems p ON p.id = m.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = m.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_order_details d ON d.id = m.production_order_detail_id
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
 JOIN products pr ON pr.id = ts.product_id
 LEFT JOIN products pd ON pd.id = d.model_id AND d.model_type = 'App\\Models\\Product'
-WHERE m.model_type = 'App\\Models\\Process' AND p.id = [PROCESO_ID]
+WHERE m.model_type = 'App\\Models\\Process' AND m.model_id = [PROCESO_ID]
 ) t
 WHERE t.`Llegaron` - t.`Salieron` > 0
 ORDER BY t.`Referencia`, t.`Destino`
@@ -95,13 +95,13 @@ GROUP BY pr.code, pd.code, po.cut, d.destination ORDER BY `Referencia`, `Destino
 ```sql
 SELECT CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, o.name AS `De`, p.name AS `A`, SUM(q.quantity) AS `Unidades pendientes`
 FROM movements m
-JOIN subitems p ON p.id = m.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = m.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN movement_details i ON i.movement_id = m.id AND i.status = 'Pendiente'
 JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL
 JOIN movements mo ON mo.id = i.model_id AND i.model_type = 'App\\Models\\Movement'
-JOIN subitems o ON o.id = mo.model_id
-JOIN items io ON io.id = o.item_id AND io.name = 'Procesos'
+LEFT JOIN subitems o ON o.id = mo.model_id
+LEFT JOIN items io ON io.id = o.item_id AND io.name = 'Procesos'
 JOIN production_order_details d ON d.id = m.production_order_detail_id
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
@@ -117,8 +117,8 @@ ORDER BY `Referencia`, `Destino`
 ```sql
 SELECT i.id AS movement_detail_id, CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`, o.name AS `De`, p.name AS `A`, DATE(i.created_at) AS `Fecha`, SUM(q.quantity) AS `Unidades pendientes`
 FROM movements m
-JOIN subitems p ON p.id = m.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = m.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN movement_details i ON i.movement_id = m.id AND i.status = 'Pendiente'
 JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL
 JOIN movements mo ON mo.id = i.model_id AND i.model_type = 'App\\Models\\Movement'
@@ -140,12 +140,12 @@ LIMIT 20
 ```sql
 SELECT t.movement_id, t.process_id, t.`Proceso`, t.`Referencia`, t.`Destino`, t.`Llegaron` - t.`Salieron` AS `Inventario`
 FROM (
-SELECT m.id AS movement_id, p.id AS process_id, p.name AS `Proceso`, CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`,
+SELECT m.id AS movement_id, m.model_id AS process_id, p.name AS `Proceso`, CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`,
  COALESCE((SELECT SUM(q.quantity) FROM movement_details i JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL WHERE i.movement_id = m.id AND i.status = 'Aprobado'), 0) AS `Llegaron`,
  COALESCE((SELECT SUM(q.quantity) FROM movement_details o JOIN movement_detail_quantities q ON q.movement_detail_id = o.id AND q.size_id IS NOT NULL WHERE o.model_type = 'App\\Models\\Movement' AND o.model_id = m.id AND o.status IN ('Aprobado', 'Pendiente')), 0) AS `Salieron`
 FROM movements m
-JOIN subitems p ON p.id = m.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = m.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_order_details d ON d.id = m.production_order_detail_id
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
@@ -203,12 +203,12 @@ GROUP BY i.id, pr.code, pd.code, po.cut, d.destination ORDER BY `Fecha`, `Refere
 ```sql
 SELECT t.`Proceso`, t.`Destino`, t.`Llegaron`, t.`Salieron`, t.`Llegaron` - t.`Salieron` AS `Inventario`
 FROM (
-SELECT p.id AS orden, p.name AS `Proceso`, d.destination AS `Destino`,
+SELECT m.model_id AS orden, p.name AS `Proceso`, d.destination AS `Destino`,
  COALESCE((SELECT SUM(q.quantity) FROM movement_details i JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL WHERE i.movement_id = m.id AND i.status = 'Aprobado'), 0) AS `Llegaron`,
  COALESCE((SELECT SUM(q.quantity) FROM movement_details o JOIN movement_detail_quantities q ON q.movement_detail_id = o.id AND q.size_id IS NOT NULL WHERE o.model_type = 'App\\Models\\Movement' AND o.model_id = m.id AND o.status IN ('Aprobado', 'Pendiente')), 0) AS `Salieron`
 FROM movements m
-JOIN subitems p ON p.id = m.model_id
-JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+LEFT JOIN subitems p ON p.id = m.model_id
+LEFT JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
 JOIN production_order_details d ON d.id = m.production_order_detail_id
 JOIN production_orders po ON po.id = d.production_order_id
 JOIN technical_sheets ts ON ts.id = po.technical_sheet_id

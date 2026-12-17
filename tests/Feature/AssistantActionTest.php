@@ -133,7 +133,7 @@ class AssistantActionTest extends TestCase
 
     public function test_only_the_whitelisted_and_enabled_actions_can_be_proposed(): void
     {
-        $this->assertSame(['approve_transfer', 'decline_transfer', 'cancel_transfer', 'send_transfer'], array_keys($this->actions()->enabled()));
+        $this->assertSame(['approve_transfer', 'decline_transfer', 'cancel_transfer', 'send_transfer', 'create_shift', 'update_shift', 'delete_shift'], array_keys($this->actions()->enabled()));
 
         $this->expectException(McpFailure::class);
         $this->actions()->propose($this->user, 'run', $this->conversation_id, 'schedule_lots', ['movement_detail_id' => $this->transfer->id]);

@@ -183,7 +183,7 @@ class SupplierUpdateRequest extends FormRequest
                     ->exists();
 
                 if ($exists) {
-                    $validator->errors()->add('settings.code', 'El código ya se encuentra registrado.');
+                    $validator->errors()->add('settings.code', __('validation.unique'));
                 }
             }
 
