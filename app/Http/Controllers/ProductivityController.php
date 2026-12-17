@@ -96,7 +96,7 @@ class ProductivityController extends Controller
      *     path="/productivity/all",
      *     tags={"Productivities"},
      *     summary="Listar los turnos de un proceso, subproceso u operación",
-     *     description="Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`.",
+     *     description="Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`. Solo con los procesos que la persona tiene asignados: si el proceso (o el proceso del subproceso u operación) no es de uno de ellos, responde 422 en `model_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="model_type", in="query", required=true, description="Tipo de elemento.", @OA\Schema(type="string", enum={"App\Models\Process", "App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Process")),
@@ -193,7 +193,7 @@ class ProductivityController extends Controller
      *     path="/productivity/store",
      *     tags={"Productivities"},
      *     summary="Crear un turno",
-     *     description="Crea el turno de un proceso en un día. No se permiten fechas anteriores a hoy ni horarios que se crucen con otro turno del mismo proceso ese día. Si el proceso se mide por lotes, `settings.goal_hour` es obligatorio. Hoy responde 200 (no 201), tal como está escrito el controlador. Requiere el permiso `productivity.store`.",
+     *     description="Crea el turno de un proceso en un día. No se permiten fechas anteriores a hoy ni horarios que se crucen con otro turno del mismo proceso ese día. Si el proceso se mide por lotes, `settings.goal_hour` es obligatorio. Hoy responde 200 (no 201), tal como está escrito el controlador. Requiere el permiso `productivity.store`. Solo con los procesos que la persona tiene asignados: si el proceso no es de uno de ellos, responde 422 en `model_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
@@ -262,7 +262,7 @@ class ProductivityController extends Controller
      *     path="/productivity/find/{id}",
      *     tags={"Productivities"},
      *     summary="Consultar un turno activo",
-     *     description="Devuelve el turno con su estado (Por iniciar, En curso o Terminado) y la meta por hora. Lo usa el modal de editar turno.",
+     *     description="Devuelve el turno con su estado (Por iniciar, En curso o Terminado) y la meta por hora. Lo usa el modal de editar turno. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -315,7 +315,7 @@ class ProductivityController extends Controller
      *     path="/productivity/update/{id}",
      *     tags={"Productivities"},
      *     summary="Editar un turno",
-     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Por iniciar: se puede cambiar fecha, horario y meta por hora; cada revisión solo corre si su campo llega (la fecha no puede ser anterior a hoy solo si se envía la fecha; la hora de fin debe ser posterior a la actual solo si se envía la hora de fin; las horas se comparan con las guardadas cuando llega una sola) y la programación sin iniciar solo se corre si cambian la fecha o el inicio. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo.",
+     *     description="Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Por iniciar: se puede cambiar fecha, horario y meta por hora; cada revisión solo corre si su campo llega (la fecha no puede ser anterior a hoy solo si se envía la fecha; la hora de fin debe ser posterior a la actual solo si se envía la hora de fin; las horas se comparan con las guardadas cuando llega una sola) y la programación sin iniciar solo se corre si cambian la fecha o el inicio. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -406,7 +406,7 @@ class ProductivityController extends Controller
      *     path="/productivity/delete/{id}",
      *     tags={"Productivities"},
      *     summary="Desactivar un turno",
-     *     description="Solo un turno que todavía no ha iniciado y sin trabajo registrado.",
+     *     description="Solo un turno que todavía no ha iniciado y sin trabajo registrado. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -451,7 +451,7 @@ class ProductivityController extends Controller
      *     path="/productivity/restore/{id}",
      *     tags={"Productivities"},
      *     summary="Activar un turno desactivado",
-     *     description="No debe cruzarse con otro turno activo del mismo proceso.",
+     *     description="No debe cruzarse con otro turno activo del mismo proceso. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),

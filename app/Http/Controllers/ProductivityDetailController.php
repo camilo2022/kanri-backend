@@ -152,7 +152,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/all/{productivity_id}",
      *     tags={"Productivities › Details"},
      *     summary="Registros de trabajo de un turno",
-     *     description="Registros del turno ordenados por hora de inicio (ojito de la tabla de turnos). Los finalizados traen referencia, lote, puesto, regla, empleados, inicio oficial, hora de escaneo, fin, personas, minutos (duración, paradas, trabajado y estándar), eficiencia, paradas, unidades (ingresos que creó en Corte o lo que sumó con el +1 en procesos por unidades) y, si creó ingresos, sus destinos con las cantidades por talla y el estado del ingreso. Los que están en curso traen status «En curso», su inicio y sus paradas. Los puestos que no crean ingresos ni cuentan unidades traen status «Terminado» y `units` null.",
+     *     description="Registros del turno ordenados por hora de inicio (ojito de la tabla de turnos). Los finalizados traen referencia, lote, puesto, regla, empleados, inicio oficial, hora de escaneo, fin, personas, minutos (duración, paradas, trabajado y estándar), eficiencia, paradas, unidades (ingresos que creó en Corte o lo que sumó con el +1 en procesos por unidades) y, si creó ingresos, sus destinos con las cantidades por talla y el estado del ingreso. Los que están en curso traen status «En curso», su inicio y sus paradas. Los puestos que no crean ingresos ni cuentan unidades traen status «Terminado» y `units` null. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="productivity_id", in="path", required=true, description="Turno", @OA\Schema(type="integer", example=1)),
@@ -254,7 +254,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/movement/{movement_id}",
      *     tags={"Productivities › Details"},
      *     summary="Productividad de un movimiento",
-     *     description="Registros de trabajo iniciados del lote en los puestos del proceso del movimiento (todos los turnos), con las unidades que le tocaron a ese destino: por unidades, los +1 contados contra sus ingresos aprobados (y other_units, lo del mismo registro en otros destinos); en Corte, los ingresos que creó el registro para el destino; si no, null. Trae lo recibido por el destino (ingresos aprobados).",
+     *     description="Registros de trabajo iniciados del lote en los puestos del proceso del movimiento (todos los turnos), con las unidades que le tocaron a ese destino: por unidades, los +1 contados contra sus ingresos aprobados (y other_units, lo del mismo registro en otros destinos); en Corte, los ingresos que creó el registro para el destino; si no, null. Trae lo recibido por el destino (ingresos aprobados). Solo con los procesos que la persona tiene asignados: si el proceso del movimiento no es de uno de ellos, responde 422 en `movement_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="movement_id", in="path", required=true, @OA\Schema(type="integer", example=12)),
@@ -697,7 +697,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/options/{productivity_id}",
      *     tags={"Productivities › Details"},
      *     summary="Opciones para programar un turno",
-     *     description="Datos que necesita la pantalla de programación de un turno. Solo aplica a turnos de un proceso con puestos que tengan medición (por lote o por unidades) y que aún no hayan terminado; en otro caso responde 422. `busy` trae los trabajos de otros turnos que se cruzan en el tiempo con este: sus empleados están ocupados ahí. `by_lot` es true si el proceso es el primero (se programa por lote, con la hora de fin que digita quien programa). `chain` es true si el turno se programa como cadena (proceso medido por lote con sus subprocesos en secuencia): se programan las referencias y su orden, y el sistema calcula las horas; solo en ese caso `workstations` trae los puestos en el orden de la cadena con sus empleados (si no, viene vacío). `parallel_groups` agrupa los puestos que se pueden trabajar a la vez (el mismo grupo de empleados puede estar en dos del mismo lote). Los lotes y su `estimate` (unidades por hacer y tiempo por unidad de la regla) salen de `production_orders/all` con `process_id`, `model_type` y `model_id`. Requiere el permiso `productivity.store`.",
+     *     description="Datos que necesita la pantalla de programación de un turno. Solo aplica a turnos de un proceso con puestos que tengan medición (por lote o por unidades) y que aún no hayan terminado; en otro caso responde 422. `busy` trae los trabajos de otros turnos que se cruzan en el tiempo con este: sus empleados están ocupados ahí. `by_lot` es true si el proceso es el primero (se programa por lote, con la hora de fin que digita quien programa). `chain` es true si el turno se programa como cadena (proceso medido por lote con sus subprocesos en secuencia): se programan las referencias y su orden, y el sistema calcula las horas; solo en ese caso `workstations` trae los puestos en el orden de la cadena con sus empleados (si no, viene vacío). `parallel_groups` agrupa los puestos que se pueden trabajar a la vez (el mismo grupo de empleados puede estar en dos del mismo lote). Los lotes y su `estimate` (unidades por hacer y tiempo por unidad de la regla) salen de `production_orders/all` con `process_id`, `model_type` y `model_id`. Requiere el permiso `productivity.store`. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="productivity_id", in="path", required=true, description="Turno (productivity) que se va a programar", @OA\Schema(type="integer", example=10)),
@@ -772,7 +772,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/store",
      *     tags={"Productivities › Details"},
      *     summary="Programar un registro de trabajo",
-     *     description="Solo procesos por unidades y antes de que inicie el turno. Crea el registro (sin settings.scanned_at = programado) con el lote, el puesto, la regla, el inicio y los empleados; crea en 0 los contadores que falten y reparte las unidades por hacer del lote entre sus registros del turno en partes iguales y enteras (settings.scheduled: start, end, units = tope, people, unit_time, time_unit, minutes).",
+     *     description="Solo procesos por unidades y antes de que inicie el turno. Crea el registro (sin settings.scanned_at = programado) con el lote, el puesto, la regla, el inicio y los empleados; crea en 0 los contadores que falten y reparte las unidades por hacer del lote entre sus registros del turno en partes iguales y enteras (settings.scheduled: start, end, units = tope, people, unit_time, time_unit, minutes). Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(required=true, @OA\JsonContent(
@@ -865,7 +865,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/schedule/{productivity_id}",
      *     tags={"Productivities › Details"},
      *     summary="Programar en cadena un turno de Corte",
-     *     description="Para el primer proceso con sus subprocesos en secuencia (Corte): recibe las referencias en el orden en que se trabajan, cada una con los puestos que el líder le quitó (`removed`, «model_type:model_id»; desde el primero quitado no sigue a los siguientes) y sus empleados por puesto (`employees`: los elige el líder; sin personas la fila no tiene tiempo y no se puede guardar). Con `preview: true` solo calcula y responde `{rows, errors}` (lo iniciado y lo calculado) sin guardar. Sin `preview` quita lo programado sin iniciar del turno y lo vuelve a crear: cada lote entra a cada puesto cuando lo soltó el puesto anterior y el puesto terminó el lote anterior, con el tiempo de la regla para esas personas (settings.scheduled: start, end, minutes, units). Lo ya iniciado se queda. Responde 422 si falta una regla o su capacidad, si un puesto no tiene empleados, si una referencia no alcanza a terminar en el turno o si un empleado está ocupado en esa franja.",
+     *     description="Para el primer proceso con sus subprocesos en secuencia (Corte): recibe las referencias en el orden en que se trabajan, cada una con los puestos que el líder le quitó (`removed`, «model_type:model_id»; desde el primero quitado no sigue a los siguientes) y sus empleados por puesto (`employees`: los elige el líder; sin personas la fila no tiene tiempo y no se puede guardar). Con `preview: true` solo calcula y responde `{rows, errors}` (lo iniciado y lo calculado) sin guardar. Sin `preview` quita lo programado sin iniciar del turno y lo vuelve a crear: cada lote entra a cada puesto cuando lo soltó el puesto anterior y el puesto terminó el lote anterior, con el tiempo de la regla para esas personas (settings.scheduled: start, end, minutes, units). Lo ya iniciado se queda. Responde 422 si falta una regla o su capacidad, si un puesto no tiene empleados, si una referencia no alcanza a terminar en el turno o si un empleado está ocupado en esa franja. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="productivity_id", in="path", required=true, @OA\Schema(type="integer", example=10)),
@@ -980,7 +980,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/update/{id}",
      *     tags={"Productivities › Details"},
      *     summary="Editar un registro programado",
-     *     description="Edición parcial: se envían solo los campos que cambian (`model_type` y `model_id` en pareja, `production_order_id`, `start`, `employees`, `multiplier`, `units`, `end`); lo que no llega se completa con lo guardado y se revisa todo igual que al programar, sin contar el registro mismo. Al cambiar de puesto no se heredan `multiplier`, `units` ni `end`. Los errores de un campo que no se envió indican que viene de lo ya guardado. `employees` reemplaza la lista completa y solo se rehacen los empleados si llegan distintos o cambia el puesto (las paradas no se tocan); la regla de tiempo (`rule_id`) solo se recalcula si cambia el puesto o la referencia. Si no se envía ningún campo, o todo es igual a lo guardado, responde 422 bajo la llave `fields`. Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote (y del lote anterior si cambió).",
+     *     description="Edición parcial: se envían solo los campos que cambian (`model_type` y `model_id` en pareja, `production_order_id`, `start`, `employees`, `multiplier`, `units`, `end`); lo que no llega se completa con lo guardado y se revisa todo igual que al programar, sin contar el registro mismo. Al cambiar de puesto no se heredan `multiplier`, `units` ni `end`. Los errores de un campo que no se envió indican que viene de lo ya guardado. `employees` reemplaza la lista completa y solo se rehacen los empleados si llegan distintos o cambia el puesto (las paradas no se tocan); la regla de tiempo (`rule_id`) solo se recalcula si cambia el puesto o la referencia. Si no se envía ningún campo, o todo es igual a lo guardado, responde 422 bajo la llave `fields`. Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote (y del lote anterior si cambió). Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -1087,7 +1087,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/delete/{id}",
      *     tags={"Productivities › Details"},
      *     summary="Quitar un registro programado",
-     *     description="Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote entre los registros que quedan; los contadores del lote no se tocan.",
+     *     description="Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote entre los registros que quedan; los contadores del lote no se tocan. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
@@ -1451,7 +1451,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/reprocess/{id}",
      *     tags={"Productivities › Details"},
      *     summary="Reprocesos de un registro de trabajo",
-     *     description="Devuelve los reprocesos ya registrados del trabajo (`settings.reprocesses`) y los pasos del lote en el proceso a los que se pueden devolver unidades, con lo que lleva hecho cada uno. Solo aplica a procesos que permiten reprocesos (`settings.reprocesses` del proceso) y a trabajos ya iniciados; si no, responde 422. Requiere el permiso `productivity.reprocess`.",
+     *     description="Devuelve los reprocesos ya registrados del trabajo (`settings.reprocesses`) y los pasos del lote en el proceso a los que se pueden devolver unidades, con lo que lleva hecho cada uno. Solo aplica a procesos que permiten reprocesos (`settings.reprocesses` del proceso) y a trabajos ya iniciados; si no, responde 422. Requiere el permiso `productivity.reprocess`. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, description="Registro de trabajo (productivity_details)", @OA\Schema(type="integer", example=12)),
@@ -1502,7 +1502,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/reprocess/{id}",
      *     tags={"Productivities › Details"},
      *     summary="Registrar un reproceso",
-     *     description="Registra que unas unidades vuelven a los pasos elegidos: dejan de contar como hechas ahí y se vuelven a hacer. Se agrega a `settings.reprocesses` del trabajo (con el usuario y la fecha) y responde 201 con la misma forma que la consulta. Solo en procesos que permiten reprocesos y con el trabajo ya iniciado. Cada paso debe ser de los que el lote lleva en el proceso (`key` de la consulta) y tener hechas al menos las unidades que se devuelven. Requiere el permiso `productivity.reprocess`.",
+     *     description="Registra que unas unidades vuelven a los pasos elegidos: dejan de contar como hechas ahí y se vuelven a hacer. Se agrega a `settings.reprocesses` del trabajo (con el usuario y la fecha) y responde 201 con la misma forma que la consulta. Solo en procesos que permiten reprocesos y con el trabajo ya iniciado. Cada paso debe ser de los que el lote lleva en el proceso (`key` de la consulta) y tener hechas al menos las unidades que se devuelven. Requiere el permiso `productivity.reprocess`. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, description="Registro de trabajo (productivity_details)", @OA\Schema(type="integer", example=12)),
@@ -1568,7 +1568,7 @@ class ProductivityDetailController extends Controller
      *     path="/productivity/details/reprocess/{id}/{index}",
      *     tags={"Productivities › Details"},
      *     summary="Anular un reproceso",
-     *     description="Anula un reproceso registrado por error: lo quita de `settings.reprocesses` y las unidades vuelven a contar como hechas en sus pasos. Los reprocesos restantes se reenumeran. Responde 200 con la misma forma que la consulta. Requiere el permiso `productivity.reprocess`.",
+     *     description="Anula un reproceso registrado por error: lo quita de `settings.reprocesses` y las unidades vuelven a contar como hechas en sus pasos. Los reprocesos restantes se reenumeran. Responde 200 con la misma forma que la consulta. Requiere el permiso `productivity.reprocess`. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="id", in="path", required=true, description="Registro de trabajo (productivity_details)", @OA\Schema(type="integer", example=12)),

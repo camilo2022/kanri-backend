@@ -17041,6 +17041,16 @@
                         }
                     },
                     {
+                        "name": "assigned",
+                        "in": "query",
+                        "description": "Solo los procesos que la persona tiene asignados (`User::processes()`); sin procesos asignados la lista queda vacía.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": false
+                        }
+                    },
+                    {
                         "name": "process_id",
                         "in": "query",
                         "description": "Excluye de la lista al proceso con este identificador.",
@@ -18866,7 +18876,7 @@
                     "Productivities"
                 ],
                 "summary": "Listar los turnos de un proceso, subproceso u operación",
-                "description": "Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`.",
+                "description": "Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`. Solo con los procesos que la persona tiene asignados: si el proceso (o el proceso del subproceso u operación) no es de uno de ellos, responde 422 en `model_id` («No tienes asignado el proceso…»).",
                 "operationId": "820f6c315876183b86a0be3c19ee31fa",
                 "parameters": [
                     {
@@ -19021,7 +19031,7 @@
                     "Productivities"
                 ],
                 "summary": "Crear un turno",
-                "description": "Crea el turno de un proceso en un día. No se permiten fechas anteriores a hoy ni horarios que se crucen con otro turno del mismo proceso ese día. Si el proceso se mide por lotes, `settings.goal_hour` es obligatorio. Hoy responde 200 (no 201), tal como está escrito el controlador. Requiere el permiso `productivity.store`.",
+                "description": "Crea el turno de un proceso en un día. No se permiten fechas anteriores a hoy ni horarios que se crucen con otro turno del mismo proceso ese día. Si el proceso se mide por lotes, `settings.goal_hour` es obligatorio. Hoy responde 200 (no 201), tal como está escrito el controlador. Requiere el permiso `productivity.store`. Solo con los procesos que la persona tiene asignados: si el proceso no es de uno de ellos, responde 422 en `model_id` («No tienes asignado el proceso…»).",
                 "operationId": "e62a452bbc9b36b1ab6867fa83e0a724",
                 "requestBody": {
                     "required": true,
@@ -19089,7 +19099,7 @@
                     "Productivities"
                 ],
                 "summary": "Consultar un turno activo",
-                "description": "Devuelve el turno con su estado (Por iniciar, En curso o Terminado) y la meta por hora. Lo usa el modal de editar turno.",
+                "description": "Devuelve el turno con su estado (Por iniciar, En curso o Terminado) y la meta por hora. Lo usa el modal de editar turno. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "39209f4eb21f99533231a8c1fddd08ca",
                 "parameters": [
                     {
@@ -19157,7 +19167,7 @@
                     "Productivities"
                 ],
                 "summary": "Editar un turno",
-                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Por iniciar: se puede cambiar fecha, horario y meta por hora; cada revisión solo corre si su campo llega (la fecha no puede ser anterior a hoy solo si se envía la fecha; la hora de fin debe ser posterior a la actual solo si se envía la hora de fin; las horas se comparan con las guardadas cuando llega una sola) y la programación sin iniciar solo se corre si cambian la fecha o el inicio. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo.",
+                "description": "Edición parcial: solo se actualizan los campos que se envían; los que no se envían quedan como están, y todos son opcionales. Un campo obligatorio enviado vacío da 422. Si no se envía ningún campo, o si lo enviado es igual a lo guardado (los espacios de más no cuentan), responde 422 con «No enviaste ningún campo para actualizar.» o «No hiciste ningún cambio para actualizar.» bajo la llave `fields`. Por iniciar: se puede cambiar fecha, horario y meta por hora; cada revisión solo corre si su campo llega (la fecha no puede ser anterior a hoy solo si se envía la fecha; la hora de fin debe ser posterior a la actual solo si se envía la hora de fin; las horas se comparan con las guardadas cuando llega una sola) y la programación sin iniciar solo se corre si cambian la fecha o el inicio. En curso: solo la hora de fin (posterior a la hora actual; lo demás se ignora). Terminado o desactivado: 422. En todos los casos no puede cruzarse con otro turno del proceso. Si cambia el inicio (hora o día), la programación sin iniciar del turno se corre lo mismo (start y settings.scheduled.start/end). Las paradas ya no son del turno: se registran en cada registro de trabajo. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "ce430f079d02d457be4c555bf6b7839f",
                 "parameters": [
                     {
@@ -19259,7 +19269,7 @@
                     "Productivities"
                 ],
                 "summary": "Desactivar un turno",
-                "description": "Solo un turno que todavía no ha iniciado y sin trabajo registrado.",
+                "description": "Solo un turno que todavía no ha iniciado y sin trabajo registrado. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "473f1d3eb4e4343beb74aa71b61e1f08",
                 "parameters": [
                     {
@@ -19327,7 +19337,7 @@
                     "Productivities"
                 ],
                 "summary": "Activar un turno desactivado",
-                "description": "No debe cruzarse con otro turno activo del mismo proceso.",
+                "description": "No debe cruzarse con otro turno activo del mismo proceso. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "50197e2b15d50b1e7b4f8ec6cbe9a44a",
                 "parameters": [
                     {
@@ -19395,7 +19405,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Registros de trabajo de un turno",
-                "description": "Registros del turno ordenados por hora de inicio (ojito de la tabla de turnos). Los finalizados traen referencia, lote, puesto, regla, empleados, inicio oficial, hora de escaneo, fin, personas, minutos (duración, paradas, trabajado y estándar), eficiencia, paradas, unidades (ingresos que creó en Corte o lo que sumó con el +1 en procesos por unidades) y, si creó ingresos, sus destinos con las cantidades por talla y el estado del ingreso. Los que están en curso traen status «En curso», su inicio y sus paradas. Los puestos que no crean ingresos ni cuentan unidades traen status «Terminado» y `units` null.",
+                "description": "Registros del turno ordenados por hora de inicio (ojito de la tabla de turnos). Los finalizados traen referencia, lote, puesto, regla, empleados, inicio oficial, hora de escaneo, fin, personas, minutos (duración, paradas, trabajado y estándar), eficiencia, paradas, unidades (ingresos que creó en Corte o lo que sumó con el +1 en procesos por unidades) y, si creó ingresos, sus destinos con las cantidades por talla y el estado del ingreso. Los que están en curso traen status «En curso», su inicio y sus paradas. Los puestos que no crean ingresos ni cuentan unidades traen status «Terminado» y `units` null. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
                 "operationId": "5da2fc81eee8d50ee0663297e8a48b54",
                 "parameters": [
                     {
@@ -19541,7 +19551,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Productividad de un movimiento",
-                "description": "Registros de trabajo iniciados del lote en los puestos del proceso del movimiento (todos los turnos), con las unidades que le tocaron a ese destino: por unidades, los +1 contados contra sus ingresos aprobados (y other_units, lo del mismo registro en otros destinos); en Corte, los ingresos que creó el registro para el destino; si no, null. Trae lo recibido por el destino (ingresos aprobados).",
+                "description": "Registros de trabajo iniciados del lote en los puestos del proceso del movimiento (todos los turnos), con las unidades que le tocaron a ese destino: por unidades, los +1 contados contra sus ingresos aprobados (y other_units, lo del mismo registro en otros destinos); en Corte, los ingresos que creó el registro para el destino; si no, null. Trae lo recibido por el destino (ingresos aprobados). Solo con los procesos que la persona tiene asignados: si el proceso del movimiento no es de uno de ellos, responde 422 en `movement_id` («No tienes asignado el proceso…»).",
                 "operationId": "4a69a66ba84132189104cf16229cc806",
                 "parameters": [
                     {
@@ -20136,7 +20146,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Opciones para programar un turno",
-                "description": "Datos que necesita la pantalla de programación de un turno. Solo aplica a turnos de un proceso con puestos que tengan medición (por lote o por unidades) y que aún no hayan terminado; en otro caso responde 422. `busy` trae los trabajos de otros turnos que se cruzan en el tiempo con este: sus empleados están ocupados ahí. `by_lot` es true si el proceso es el primero (se programa por lote, con la hora de fin que digita quien programa). `chain` es true si el turno se programa como cadena (proceso medido por lote con sus subprocesos en secuencia): se programan las referencias y su orden, y el sistema calcula las horas; solo en ese caso `workstations` trae los puestos en el orden de la cadena con sus empleados (si no, viene vacío). `parallel_groups` agrupa los puestos que se pueden trabajar a la vez (el mismo grupo de empleados puede estar en dos del mismo lote). Los lotes y su `estimate` (unidades por hacer y tiempo por unidad de la regla) salen de `production_orders/all` con `process_id`, `model_type` y `model_id`. Requiere el permiso `productivity.store`.",
+                "description": "Datos que necesita la pantalla de programación de un turno. Solo aplica a turnos de un proceso con puestos que tengan medición (por lote o por unidades) y que aún no hayan terminado; en otro caso responde 422. `busy` trae los trabajos de otros turnos que se cruzan en el tiempo con este: sus empleados están ocupados ahí. `by_lot` es true si el proceso es el primero (se programa por lote, con la hora de fin que digita quien programa). `chain` es true si el turno se programa como cadena (proceso medido por lote con sus subprocesos en secuencia): se programan las referencias y su orden, y el sistema calcula las horas; solo en ese caso `workstations` trae los puestos en el orden de la cadena con sus empleados (si no, viene vacío). `parallel_groups` agrupa los puestos que se pueden trabajar a la vez (el mismo grupo de empleados puede estar en dos del mismo lote). Los lotes y su `estimate` (unidades por hacer y tiempo por unidad de la regla) salen de `production_orders/all` con `process_id`, `model_type` y `model_id`. Requiere el permiso `productivity.store`. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
                 "operationId": "4fca7fde3c83e97a7eaeb7ffe5dee818",
                 "parameters": [
                     {
@@ -20314,7 +20324,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Programar un registro de trabajo",
-                "description": "Solo procesos por unidades y antes de que inicie el turno. Crea el registro (sin settings.scanned_at = programado) con el lote, el puesto, la regla, el inicio y los empleados; crea en 0 los contadores que falten y reparte las unidades por hacer del lote entre sus registros del turno en partes iguales y enteras (settings.scheduled: start, end, units = tope, people, unit_time, time_unit, minutes).",
+                "description": "Solo procesos por unidades y antes de que inicie el turno. Crea el registro (sin settings.scanned_at = programado) con el lote, el puesto, la regla, el inicio y los empleados; crea en 0 los contadores que falten y reparte las unidades por hacer del lote entre sus registros del turno en partes iguales y enteras (settings.scheduled: start, end, units = tope, people, unit_time, time_unit, minutes). Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
                 "operationId": "e3613bdebba55d099a20e480449a1f77",
                 "requestBody": {
                     "required": true,
@@ -20413,7 +20423,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Programar en cadena un turno de Corte",
-                "description": "Para el primer proceso con sus subprocesos en secuencia (Corte): recibe las referencias en el orden en que se trabajan, cada una con los puestos que el líder le quitó (`removed`, «model_type:model_id»; desde el primero quitado no sigue a los siguientes) y sus empleados por puesto (`employees`: los elige el líder; sin personas la fila no tiene tiempo y no se puede guardar). Con `preview: true` solo calcula y responde `{rows, errors}` (lo iniciado y lo calculado) sin guardar. Sin `preview` quita lo programado sin iniciar del turno y lo vuelve a crear: cada lote entra a cada puesto cuando lo soltó el puesto anterior y el puesto terminó el lote anterior, con el tiempo de la regla para esas personas (settings.scheduled: start, end, minutes, units). Lo ya iniciado se queda. Responde 422 si falta una regla o su capacidad, si un puesto no tiene empleados, si una referencia no alcanza a terminar en el turno o si un empleado está ocupado en esa franja.",
+                "description": "Para el primer proceso con sus subprocesos en secuencia (Corte): recibe las referencias en el orden en que se trabajan, cada una con los puestos que el líder le quitó (`removed`, «model_type:model_id»; desde el primero quitado no sigue a los siguientes) y sus empleados por puesto (`employees`: los elige el líder; sin personas la fila no tiene tiempo y no se puede guardar). Con `preview: true` solo calcula y responde `{rows, errors}` (lo iniciado y lo calculado) sin guardar. Sin `preview` quita lo programado sin iniciar del turno y lo vuelve a crear: cada lote entra a cada puesto cuando lo soltó el puesto anterior y el puesto terminó el lote anterior, con el tiempo de la regla para esas personas (settings.scheduled: start, end, minutes, units). Lo ya iniciado se queda. Responde 422 si falta una regla o su capacidad, si un puesto no tiene empleados, si una referencia no alcanza a terminar en el turno o si un empleado está ocupado en esa franja. Solo con los procesos que la persona tiene asignados: si el proceso del turno no es de uno de ellos, responde 422 en `productivity_id` («No tienes asignado el proceso…»).",
                 "operationId": "0d244f98899902d6d3453f084cbb7501",
                 "parameters": [
                     {
@@ -20525,7 +20535,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Editar un registro programado",
-                "description": "Edición parcial: se envían solo los campos que cambian (`model_type` y `model_id` en pareja, `production_order_id`, `start`, `employees`, `multiplier`, `units`, `end`); lo que no llega se completa con lo guardado y se revisa todo igual que al programar, sin contar el registro mismo. Al cambiar de puesto no se heredan `multiplier`, `units` ni `end`. Los errores de un campo que no se envió indican que viene de lo ya guardado. `employees` reemplaza la lista completa y solo se rehacen los empleados si llegan distintos o cambia el puesto (las paradas no se tocan); la regla de tiempo (`rule_id`) solo se recalcula si cambia el puesto o la referencia. Si no se envía ningún campo, o todo es igual a lo guardado, responde 422 bajo la llave `fields`. Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote (y del lote anterior si cambió).",
+                "description": "Edición parcial: se envían solo los campos que cambian (`model_type` y `model_id` en pareja, `production_order_id`, `start`, `employees`, `multiplier`, `units`, `end`); lo que no llega se completa con lo guardado y se revisa todo igual que al programar, sin contar el registro mismo. Al cambiar de puesto no se heredan `multiplier`, `units` ni `end`. Los errores de un campo que no se envió indican que viene de lo ya guardado. `employees` reemplaza la lista completa y solo se rehacen los empleados si llegan distintos o cambia el puesto (las paradas no se tocan); la regla de tiempo (`rule_id`) solo se recalcula si cambia el puesto o la referencia. Si no se envía ningún campo, o todo es igual a lo guardado, responde 422 bajo la llave `fields`. Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote (y del lote anterior si cambió). Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "9a904845ad0232ac399050ebfd51a517",
                 "parameters": [
                     {
@@ -20588,7 +20598,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Quitar un registro programado",
-                "description": "Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote entre los registros que quedan; los contadores del lote no se tocan.",
+                "description": "Solo antes de que inicie el turno y si la estación no lo ha iniciado. Rehace el reparto del lote entre los registros que quedan; los contadores del lote no se tocan. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "d8d318ce019efd8ded32eba36308bdee",
                 "parameters": [
                     {
@@ -21102,7 +21112,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Reprocesos de un registro de trabajo",
-                "description": "Devuelve los reprocesos ya registrados del trabajo (`settings.reprocesses`) y los pasos del lote en el proceso a los que se pueden devolver unidades, con lo que lleva hecho cada uno. Solo aplica a procesos que permiten reprocesos (`settings.reprocesses` del proceso) y a trabajos ya iniciados; si no, responde 422. Requiere el permiso `productivity.reprocess`.",
+                "description": "Devuelve los reprocesos ya registrados del trabajo (`settings.reprocesses`) y los pasos del lote en el proceso a los que se pueden devolver unidades, con lo que lleva hecho cada uno. Solo aplica a procesos que permiten reprocesos (`settings.reprocesses` del proceso) y a trabajos ya iniciados; si no, responde 422. Requiere el permiso `productivity.reprocess`. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "2bb83ed9eafbe96c812288f317f780f7",
                 "parameters": [
                     {
@@ -21169,7 +21179,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Registrar un reproceso",
-                "description": "Registra que unas unidades vuelven a los pasos elegidos: dejan de contar como hechas ahí y se vuelven a hacer. Se agrega a `settings.reprocesses` del trabajo (con el usuario y la fecha) y responde 201 con la misma forma que la consulta. Solo en procesos que permiten reprocesos y con el trabajo ya iniciado. Cada paso debe ser de los que el lote lleva en el proceso (`key` de la consulta) y tener hechas al menos las unidades que se devuelven. Requiere el permiso `productivity.reprocess`.",
+                "description": "Registra que unas unidades vuelven a los pasos elegidos: dejan de contar como hechas ahí y se vuelven a hacer. Se agrega a `settings.reprocesses` del trabajo (con el usuario y la fecha) y responde 201 con la misma forma que la consulta. Solo en procesos que permiten reprocesos y con el trabajo ya iniciado. Cada paso debe ser de los que el lote lleva en el proceso (`key` de la consulta) y tener hechas al menos las unidades que se devuelven. Requiere el permiso `productivity.reprocess`. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "160b91d79ace38314387ef88d8e6b13b",
                 "parameters": [
                     {
@@ -21280,7 +21290,7 @@
                     "Productivities › Details"
                 ],
                 "summary": "Anular un reproceso",
-                "description": "Anula un reproceso registrado por error: lo quita de `settings.reprocesses` y las unidades vuelven a contar como hechas en sus pasos. Los reprocesos restantes se reenumeran. Responde 200 con la misma forma que la consulta. Requiere el permiso `productivity.reprocess`.",
+                "description": "Anula un reproceso registrado por error: lo quita de `settings.reprocesses` y las unidades vuelven a contar como hechas en sus pasos. Los reprocesos restantes se reenumeran. Responde 200 con la misma forma que la consulta. Requiere el permiso `productivity.reprocess`. Solo con los procesos que la persona tiene asignados: si el proceso del turno del registro no es de uno de ellos, responde 422 en `id` («No tienes asignado el proceso…»).",
                 "operationId": "19c19664cb77daded1ad766ce421881c",
                 "parameters": [
                     {
@@ -33735,6 +33745,14 @@
                         "example": false,
                         "nullable": true
                     },
+                    "clarification_answers": {
+                        "description": "Lo que la persona eligió en la tarjeta de aclaración (solo con `clarification_reply = true`): por cada pregunta, su posición (`question`), las posiciones de las opciones elegidas (`options`) o su propia respuesta escrita (`text`, máximo 120 caracteres). Con adjuntos va como texto JSON. Sirve para guardar la elección como dato en el mensaje; si no llega, el mensaje funciona igual con el texto de `message`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        },
+                        "nullable": true
+                    },
                     "context": {
                         "description": "Datos de la pantalla que acompañan al mensaje (por ejemplo ids de proceso o fechas ISO de una tarjeta con opciones). Claude los recibe junto al mensaje, pero no se guardan en el historial ni se muestran: el mensaje queda solo con su texto.",
                         "type": "string",
@@ -33941,6 +33959,15 @@
                         "type": "integer",
                         "example": 42
                     },
+                    "display": {
+                        "description": "Cómo se muestra: `inline` (hasta 10 filas, la tabla va directo bajo la respuesta, sin buscador ni ampliar, con botón de Excel) o `window` (solo una tarjeta con el título y «N filas»; los datos se piden al abrir la ventana con buscador, orden y Excel). Siempre viene: en mensajes guardados antes de existir se calcula con `total`.",
+                        "type": "string",
+                        "enum": [
+                            "inline",
+                            "window"
+                        ],
+                        "example": "window"
+                    },
                     "truncated": {
                         "description": "true si la consulta tenía más filas que el tope (5.000).",
                         "type": "boolean",
@@ -33986,6 +34013,13 @@
                                 }
                             },
                             "type": "object"
+                        }
+                    },
+                    "merge": {
+                        "description": "Primeras columnas que se combinan (rowspan) cuando su valor se repite en filas seguidas; se calcula sobre las filas visibles. En el Excel cada fila lleva su valor.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
                         }
                     },
                     "rows": {
@@ -34197,6 +34231,34 @@
                             }
                         },
                         "type": "object",
+                        "nullable": true
+                    },
+                    "clarification_answers": {
+                        "description": "En el mensaje de la persona que respondió una aclaración: lo que eligió, como lo mandó. La pantalla no dibuja ese mensaje como burbuja: marca la tarjeta anterior como respondida con estas opciones. Los mensajes anteriores a este campo no lo traen y se ven como un mensaje normal.",
+                        "type": "array",
+                        "items": {
+                            "properties": {
+                                "question": {
+                                    "description": "Posición (desde 0) de la pregunta en la tarjeta.",
+                                    "type": "integer",
+                                    "example": 0
+                                },
+                                "options": {
+                                    "description": "Posiciones (desde 0) de las opciones elegidas; vacío si escribió su propia respuesta.",
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer",
+                                        "example": 1
+                                    }
+                                },
+                                "text": {
+                                    "description": "Respuesta escrita por la persona («Otra respuesta»).",
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "type": "object"
+                        },
                         "nullable": true
                     },
                     "tables": {
@@ -34696,6 +34758,7 @@
                                                 "web",
                                                 "mobile",
                                                 "mcp",
+                                                "assistant",
                                                 "ai",
                                                 "api",
                                                 "system"
