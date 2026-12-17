@@ -12,6 +12,7 @@ use App\Models\TechnicalSheetDetail;
 use App\Models\Employee;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use App\Services\ProductivityDetailService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\Validator;
@@ -95,6 +96,13 @@ class ProductivityDetailUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfWork(ProductivityDetail::find($this->integer('id'))), 'id');
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }

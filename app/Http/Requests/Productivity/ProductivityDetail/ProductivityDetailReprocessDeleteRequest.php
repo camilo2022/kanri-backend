@@ -4,6 +4,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 
 use App\Models\ProductivityDetail;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -47,7 +48,16 @@ class ProductivityDetailReprocessDeleteRequest extends FormRequest
                 return;
             }
 
-            $reprocesses = (array) (ProductivityDetail::find($this->integer('id'))->settings->reprocesses ?? []);
+            $detail = ProductivityDetail::find($this->integer('id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfWork($detail), 'id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $reprocesses = (array) ($detail->settings->reprocesses ?? []);
 
             if (! array_key_exists($this->integer('index'), $reprocesses)) {
                 $validator->errors()->add('index', 'Ese reproceso no existe en el trabajo.');

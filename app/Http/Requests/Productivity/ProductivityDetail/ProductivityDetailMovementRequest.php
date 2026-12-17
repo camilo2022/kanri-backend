@@ -5,6 +5,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 use App\Models\Movement;
 use App\Models\Process;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -48,6 +49,13 @@ class ProductivityDetailMovementRequest extends FormRequest
             }
 
             $movement = Movement::with('production_order_detail')->find($this->integer('movement_id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), [$movement->model_id], 'movement_id', 'No tienes asignado el proceso de este movimiento.');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
             if (! $movement->model instanceof Process || ! $movement->production_order_detail) {
                 $validator->errors()->add('movement_id', 'El movimiento no es de un proceso con referencia.');

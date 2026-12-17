@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Productivity\ProductivityDetail;
 
+use App\Models\Productivity;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -37,6 +39,18 @@ class ProductivityDetailAllRequest extends FormRequest
             'productivity_id' => ['required', 'exists:productivity,id,deleted_at,NULL'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift(Productivity::find($this->input('productivity_id'))), 'productivity_id');
+        });
     }
 
     public function attributes(): array

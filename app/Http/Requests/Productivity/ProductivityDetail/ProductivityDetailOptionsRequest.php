@@ -5,6 +5,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 use App\Models\Process;
 use App\Models\Productivity;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -50,6 +51,13 @@ class ProductivityDetailOptionsRequest extends FormRequest
             }
 
             $shift = Productivity::find($this->input('productivity_id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift($shift), 'productivity_id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
             if (! $shift->model instanceof Process || ! app(ProductivityDetailService::class)->workstations($shift->model)->contains(fn ($item) => app(ProductivityDetailService::class)->schedulable($shift->model, $item['model_type']::find($item['model_id'])))) {
                 $validator->errors()->add('productivity_id', 'La programación solo aplica a procesos con puestos que tengan medición (por lote o por unidades).');

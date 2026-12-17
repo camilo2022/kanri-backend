@@ -113,7 +113,9 @@ class ProducedReadsTest extends TestCase
         $this->assertSame([$this->received->id => 40], $work->fresh()->withProduced()['produced']);
         $this->assertArrayNotHasKey('produced_quantities', $work->fresh()->load('produced_quantities')->withProduced());
 
-        $this->actingAs($this->makeUser(['productivity.find']), 'sanctum');
+        $reader = $this->makeUser(['productivity.find']);
+        $reader->processes()->sync([$this->process->id]);
+        $this->actingAs($reader, 'sanctum');
         $route = Route::getRoutes()->getByAction('App\\Http\\Controllers\\ProductivityDetailController@all');
         $rows = collect($this->getJson('/'.preg_replace('/\{\w+\}/', (string) $this->shift->id, $route->uri()))->assertSuccessful()->json('data.productivity_details'));
 

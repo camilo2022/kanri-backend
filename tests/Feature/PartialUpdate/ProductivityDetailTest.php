@@ -159,7 +159,9 @@ class ProductivityDetailTest extends TestCase
 
     private function actAs(): void
     {
-        $this->actingAs($this->makeUser(['productivity.store', 'productivity.update']), 'sanctum');
+        $user = $this->makeUser(['productivity.store', 'productivity.update']);
+        $user->processes()->sync([$this->process->id]);
+        $this->actingAs($user, 'sanctum');
     }
 
     private function store(array $data)

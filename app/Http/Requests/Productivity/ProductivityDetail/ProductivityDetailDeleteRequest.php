@@ -5,6 +5,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -48,6 +49,13 @@ class ProductivityDetailDeleteRequest extends FormRequest
             }
 
             $detail = ProductivityDetail::with('productivity')->find($this->integer('id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfWork($detail), 'id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
             if (isset($detail->settings->scanned_at)) {
                 $validator->errors()->add('id', 'El registro ya se inició en la estación; no se puede quitar.');

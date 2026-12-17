@@ -4,6 +4,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 
 use App\Models\ProductivityDetail;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -47,6 +48,13 @@ class ProductivityDetailReprocessAllRequest extends FormRequest
             }
 
             $detail = ProductivityDetail::with(['productivity' => ['model']])->find($this->integer('id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfWork($detail), 'id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
             $process = $detail->productivity?->model;
 
             if (! ($process->settings->reprocesses ?? false)) {

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 
 use App\Models\ProductivityDetail;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -53,6 +54,13 @@ class ProductivityDetailReprocessRequest extends FormRequest
             }
 
             $detail = ProductivityDetail::with(['productivity' => ['model'], 'production_order'])->find($this->integer('id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfWork($detail), 'id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
             // Solo en procesos que permiten reprocesos (settings.reprocesses, Lavandería)
             if (! ($detail->productivity?->model?->settings->reprocesses ?? false)) {

@@ -7,6 +7,7 @@ use App\Models\ProductionOrder;
 use App\Models\Productivity;
 use App\Models\TechnicalSheetDetail;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -61,6 +62,13 @@ class ProductivityDetailScheduleRequest extends FormRequest
             }
 
             $shift = Productivity::find($this->integer('productivity_id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift($shift), 'productivity_id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
             $service = app(ProductivityDetailService::class);
             $process = $shift->model;
 
