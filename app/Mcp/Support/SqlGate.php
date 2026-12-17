@@ -3,8 +3,11 @@
 namespace App\Mcp\Support;
 
 use App\Mcp\McpFailure;
+use App\Models\Movement;
 use App\Models\Permission;
+use App\Models\Process;
 use App\Models\User;
+use App\Services\ProcessAccessService;
 
 /**
  * Puerta de las consultas SQL del asistente. Recibe el SQL que escribió la IA y lo deja listo para ejecutarse solo si es
@@ -14,7 +17,8 @@ use App\Models\User;
  * 2. Solo acepta una sentencia SELECT, sin comentarios, variables ni palabras peligrosas.
  * 3. Cada tabla que usa debe existir en config/assistant_tables.php y la persona debe tener su permiso.
  * 4. Cada tabla se reemplaza por una consulta con solo las columnas permitidas y las filas que la persona puede ver
- *    (sin registros eliminados, y los catálogos solo con los item_id que su permiso abre). Así, aunque el SQL de la IA
+ *    (sin registros eliminados, los catálogos solo con los item_id que su permiso abre y, en productividad y movimientos,
+ *    solo lo de los procesos que tiene asignados: config assistant_tables.row_scope). Así, aunque el SQL de la IA
  *    intente otra cosa (OR 1=1, subconsultas), solo alcanza lo permitido.
  *
  * Además, la conexión que ejecuta el SQL es de un usuario de base de datos que solo puede leer.
@@ -69,10 +73,23 @@ class SqlGate
         $text = trim($sql);
         $text = rtrim($text, " \t\n\r;");
 
+        $scopes = $this->scopes($actor, $tables);
+        $derived_by_table = [];
+
         foreach (array_reverse($references) as $reference) {
-            $derived = $this->derived($reference['table'], $catalogs, $include_deleted);
+            $derived = $this->derived($reference['table'], $catalogs, $include_deleted, $scopes[$reference['table']] ?? null);
+            $derived_by_table[$reference['table']] = $derived;
             $replacement = $reference['alias'] ? $derived : $derived.' AS `'.$reference['table'].'`';
             $text = substr($text, 0, $reference['start']).$replacement.substr($text, $reference['end']);
+        }
+
+        // Seguro: cada tabla con alcance por procesos tiene que haber quedado con su condición tantas veces como se nombró; si no, no se ejecuta
+        foreach (array_keys($scopes) as $table) {
+            $mentions = count(array_filter($references, fn (array $reference) => $reference['table'] === $table));
+
+            if (substr_count($text, $derived_by_table[$table]) < $mentions) {
+                throw McpFailure::invalidSql("No se pudo limitar la consulta de la tabla {$table} a los procesos de la persona; por seguridad no se ejecuta.");
+            }
         }
 
         $first = $tokens[0];
@@ -348,9 +365,58 @@ class SqlGate
     }
 
     /**
+     * La condición por procesos de cada tabla consultada que la tiene (config assistant_tables.row_scope): solo lo de los procesos que la
+     * persona tiene asignados (User::processes()); sin procesos asignados no se ve nada (IN (0)). Si la tabla debe tener alcance y su
+     * condición está vacía, la consulta se rechaza.
+     *
+     * @param  array<int, string>  $tables
+     * @return array<string, string>
+     */
+    private function scopes(User $actor, array $tables): array
+    {
+        $rules = (array) config('assistant_tables.row_scope', []);
+        $scopes = [];
+        $values = null;
+
+        foreach ($tables as $table) {
+            if (! array_key_exists($table, $rules)) {
+                continue;
+            }
+
+            if (! is_string($rules[$table]) || trim($rules[$table]) === '') {
+                throw McpFailure::invalidSql("La tabla {$table} no tiene definida su condición por procesos; por seguridad no se consulta.");
+            }
+
+            $values ??= $this->scopeValues($actor);
+            $scopes[$table] = strtr($rules[$table], $values);
+        }
+
+        return $scopes;
+    }
+
+    /**
+     * Lo que reemplaza a los marcadores de la condición por procesos: los tipos como literales SQL (con la barra doble) y los ids.
+     *
+     * @return array<string, string>
+     */
+    private function scopeValues(User $actor): array
+    {
+        $process_type = "'".str_replace('\\', '\\\\', Process::class)."'";
+        $movement_type = "'".str_replace('\\', '\\\\', Movement::class)."'";
+        $processes = app(ProcessAccessService::class)->assigned($actor)->implode(',') ?: '0';
+
+        return [
+            '{process_type}' => $process_type,
+            '{movement_type}' => $movement_type,
+            '{processes}' => $processes,
+            '{own_movements}' => "(SELECT `id` FROM `movements` WHERE `model_type` = {$process_type} AND `model_id` IN ({$processes}))",
+        ];
+    }
+
+    /**
      * La consulta que reemplaza a la tabla: solo sus columnas permitidas y solo las filas que la persona puede ver.
      */
-    private function derived(string $table, ?array $catalogs, bool $include_deleted): string
+    private function derived(string $table, ?array $catalogs, bool $include_deleted, ?string $scope = null): string
     {
         $columns = implode(', ', array_map(fn (array $column) => '`'.$column['name'].'`', $this->schema->columns($table)));
         $filters = [];
@@ -361,6 +427,10 @@ class SqlGate
 
         if (! $include_deleted && $this->schema->hasColumn($table, 'deleted_at')) {
             $filters[] = '`deleted_at` IS NULL';
+        }
+
+        if ($scope !== null) {
+            $filters[] = '('.$scope.')';
         }
 
         return '(SELECT '.$columns.' FROM `'.$table.'`'.($filters ? ' WHERE '.implode(' AND ', $filters) : '').')';

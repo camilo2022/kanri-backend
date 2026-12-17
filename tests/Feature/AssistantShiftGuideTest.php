@@ -83,7 +83,9 @@ class AssistantShiftGuideTest extends TestCase
     {
         $sql = str_replace(['[NOMBRE_PROCESO]', '[FECHA]', '[DESDE]', '[HASTA]'], [$this->process->name, $day, $day, $day], $this->templates()[$name]);
 
-        $prepared = app(SqlGate::class)->prepare($this->makeUser(['assistant.chat']), $sql);
+        $leader = $this->makeUser(['assistant.chat']);
+        $leader->processes()->sync([$this->process->id]);
+        $prepared = app(SqlGate::class)->prepare($leader, $sql);
 
         return ProductivityDetail::fromQuery($prepared['sql'])->map(fn ($row) => $row->getAttributes())->all();
     }

@@ -40,6 +40,23 @@ return [
         'users' => ['password', 'remember_token'],
     ],
 
+    // Filas que la persona puede ver por SQL en productividad y movimientos: solo lo de los procesos que tiene asignados
+    // (User::processes(); sin procesos no ve nada). SqlGate la agrega a la consulta que reemplaza a cada tabla. Marcadores:
+    // {processes} = los ids de sus procesos (o 0), {process_type} y {movement_type} = los tipos como texto SQL y
+    // {own_movements} = los movimientos de sus procesos. Los movimientos incluyen el otro extremo de un traslado que toca a
+    // los suyos (el origen que envía y el destino que recibe), para que «De» y «A» sigan completos.
+    'row_scope' => [
+        'productivity' => '`model_type` = {process_type} AND `model_id` IN ({processes})',
+        'productivity_details' => '`productivity_id` IN (SELECT `id` FROM `productivity` WHERE `model_type` = {process_type} AND `model_id` IN ({processes}))',
+        'productivity_detail_models' => '`productivity_detail_id` IN (SELECT `id` FROM `productivity_details` WHERE `productivity_id` IN (SELECT `id` FROM `productivity` WHERE `model_type` = {process_type} AND `model_id` IN ({processes})))',
+        'movements' => '(`model_type` = {process_type} AND `model_id` IN ({processes}))'
+            .' OR `id` IN (SELECT `model_id` FROM `movement_details` WHERE `model_type` = {movement_type} AND `movement_id` IN {own_movements})'
+            .' OR `id` IN (SELECT `movement_id` FROM `movement_details` WHERE `model_type` = {movement_type} AND `model_id` IN {own_movements})',
+        'movement_details' => '`movement_id` IN {own_movements} OR (`model_type` = {movement_type} AND `model_id` IN {own_movements})',
+        'movement_detail_quantities' => '`movement_detail_id` IN (SELECT `id` FROM `movement_details` WHERE `movement_id` IN {own_movements} OR (`model_type` = {movement_type} AND `model_id` IN {own_movements}))',
+        'movement_detail_redistributions' => '`movement_detail_id` IN (SELECT `id` FROM `movement_details` WHERE `movement_id` IN {own_movements} OR (`model_type` = {movement_type} AND `model_id` IN {own_movements}))',
+    ],
+
     'catalog_table' => 'subitems',
 
     'catalog_items_table' => 'items',
