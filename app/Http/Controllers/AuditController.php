@@ -33,7 +33,7 @@ use OwenIt\Auditing\Models\Audit;
  *                 type="object",
  *
  *                 @OA\Property(property="id", type="integer", example=1842),
- *                 @OA\Property(property="event", type="string", description="Tipo de cambio, o `units` para un bloque de +1 y −1.", enum={"created", "updated", "deleted", "restored", "attach", "detach", "sync", "units"}, example="updated"),
+ *                 @OA\Property(property="event", type="string", description="Tipo de cambio (`deactivated` y `activated` son el borrado lógico y su restauración), o `units` para un bloque de +1 y −1.", enum={"created", "updated", "deleted", "restored", "deactivated", "activated", "attach", "detach", "sync", "units"}, example="updated"),
  *                 @OA\Property(property="clicks", type="object", nullable=true, description="Solo en `units`: clics del bloque.", @OA\Property(property="plus", type="integer", example=84), @OA\Property(property="minus", type="integer", example=2)),
  *                 @OA\Property(property="started_at", type="string", nullable=true, description="Solo en `units`: hora del primer clic.", example="2026-10-28 17:46:57"),
  * *                 @OA\Property(property="record", type="string", nullable=true, description="Nombre del registro modificado.", example="BO100000"),
