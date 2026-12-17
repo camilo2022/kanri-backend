@@ -904,8 +904,8 @@ Route::prefix('/users')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
         Route::prefix('/authorization')->group(function () {
-            Route::post('/assign/{id}', 'assign')->middleware(['auth:sanctum']);
-            Route::post('/remove/{id}', 'remove')->middleware(['auth:sanctum']);
+            Route::post('/assign/{id}', 'assign_authorization')->middleware(['auth:sanctum']);
+            Route::post('/remove/{id}', 'remove_authorization')->middleware(['auth:sanctum']);
         });
         Route::prefix('/workflow')->group(function () {
             Route::post('/assign/{id}', 'assign_workflow')->middleware(['auth:sanctum']);

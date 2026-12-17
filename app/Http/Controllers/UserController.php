@@ -1025,7 +1025,7 @@ class UserController extends Controller
      *     )
      * )
      */
-    public function assign(UserAuthorizationAssignRequest $request, $id)
+    public function assign_authorization(UserAuthorizationAssignRequest $request, $id)
     {
         try {
             $permission = Permission::findOrFail($request->integer('permission_id'));
@@ -1238,7 +1238,7 @@ class UserController extends Controller
      *     )
      * )
      */
-    public function remove(UserAuthorizationRemoveRequest $request, $id)
+    public function remove_authorization(UserAuthorizationRemoveRequest $request, $id)
     {
         try {
             $permission = Permission::findOrFail($request->integer('permission_id'));

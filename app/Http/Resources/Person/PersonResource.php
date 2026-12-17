@@ -2,7 +2,7 @@
 
 namespace App\Http\Resources\Person;
 
-use App\Services\PersonService;
+use App\Services\LocationService;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,7 +18,7 @@ class PersonResource extends JsonResource
                 'last_names' => $this->last_names,
                 'email' => $this->email,
                 'birth_date' => $this->birth_date?->format('Y-m-d'),
-                'location_type' => array_search($this->location_type, PersonService::LOCATION_TYPES, true) ?: null,
+                'location_type' => array_search($this->location_type, LocationService::LOCATION_TYPES, true) ?: null,
                 'location' => $this->location,
                 'address' => $this->address,
                 'neighborhood' => $this->neighborhood,

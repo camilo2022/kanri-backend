@@ -13,9 +13,10 @@ use App\Models\Person;
 use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Services\BankAccountService;
+use App\Services\ContactValidationService;
+use App\Services\LocationService;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
-use App\Services\PersonService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -124,7 +125,7 @@ class SupplierUpdateRequest extends FormRequest
             $rules['person.birth_date'] = [...$presence, 'date', 'date_format:Y-m-d', 'before:now'];
             $rules['person.blood_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
-            $rules['person.location_type'] = [$stored ? 'filled' : 'required', 'required_with:person.location_id', 'string', 'in:'.implode(',', array_keys(PersonService::LOCATION_TYPES))];
+            $rules['person.location_type'] = [$stored ? 'filled' : 'required', 'required_with:person.location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))];
             $rules['person.location_id'] = [$stored ? 'filled' : 'required', 'required_with:person.location_type', 'integer'];
             $rules['person.address'] = [...$presence, 'string', 'max:255'];
             $rules['person.neighborhood'] = ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'];
@@ -207,7 +208,7 @@ class SupplierUpdateRequest extends FormRequest
 
             if ($person) {
                 if (isset($person['location_type'])) {
-                    $person['location_type'] = PersonService::LOCATION_TYPES[$person['location_type']] ?? $person['location_type'];
+                    $person['location_type'] = LocationService::LOCATION_TYPES[$person['location_type']] ?? $person['location_type'];
                 }
 
                 $parts[] = app(PartialUpdateService::class)->unchanged($this->storedPerson(), $person);
@@ -229,13 +230,14 @@ class SupplierUpdateRequest extends FormRequest
      */
     private function validatePerson($validator, array $sent): void
     {
-        $service = app(PersonService::class);
+        $contact = app(ContactValidationService::class);
+        $location = app(LocationService::class);
         $stored = $this->storedPerson();
         $errors = $validator->errors();
         $value = fn (string $key) => array_key_exists($key, $sent) ? $sent[$key] : $stored?->{$key};
 
         if (Arr::hasAny($sent, ['document_type_id', 'document']) && ! $errors->hasAny(['person.document_type_id', 'person.document'])
-            && ($error = $service->documentError((int) $value('document_type_id'), (string) $value('document')))) {
+            && ($error = $contact->documentError((int) $value('document_type_id'), (string) $value('document')))) {
             $errors->add('person.document', $error);
         }
 
@@ -244,13 +246,13 @@ class SupplierUpdateRequest extends FormRequest
         } elseif (Arr::hasAny($sent, ['phone_country_id', 'phone']) && ! $errors->hasAny(['person.phone_country_id', 'person.phone'])) {
             if (! (int) $value('phone_country_id')) {
                 $errors->add('person.phone_country_id', 'La persona no tiene país del teléfono: envíalo también.');
-            } elseif ($error = $service->phoneError((int) $value('phone_country_id'), (string) $value('phone'))) {
+            } elseif ($error = $contact->phoneError((int) $value('phone_country_id'), (string) $value('phone'))) {
                 $errors->add('person.phone', $error);
             }
         }
 
         if (Arr::hasAny($sent, ['location_type', 'location_id']) && ! $errors->hasAny(['person.location_type', 'person.location_id'])
-            && ($error = $service->locationError((string) ($sent['location_type'] ?? ''), (int) ($sent['location_id'] ?? 0)))) {
+            && ($error = $location->locationError((string) ($sent['location_type'] ?? ''), (int) ($sent['location_id'] ?? 0)))) {
             $errors->add('person.location_id', $error);
         }
     }
@@ -292,7 +294,7 @@ class SupplierUpdateRequest extends FormRequest
     protected function passedValidation()
     {
         if ($this->input('person.location_type')) {
-            $this->merge(['person' => ['location_type' => PersonService::LOCATION_TYPES[$this->input('person.location_type')]] + $this->input('person')]);
+            $this->merge(['person' => ['location_type' => LocationService::LOCATION_TYPES[$this->input('person.location_type')]] + $this->input('person')]);
         }
     }
 }
