@@ -7,6 +7,8 @@ use App\Http\Requests\User\UserAuthorizationAssignRequest;
 use App\Http\Requests\User\UserAuthorizationRemoveRequest;
 use App\Http\Requests\User\UserDeleteRequest;
 use App\Http\Requests\User\UserFindRequest;
+use App\Http\Requests\User\UserHeadquarterAssignRequest;
+use App\Http\Requests\User\UserHeadquarterRemoveRequest;
 use App\Http\Requests\User\UserRestoreRequest;
 use App\Http\Requests\User\UserStoreRequest;
 use App\Http\Requests\User\UserUpdateRequest;
@@ -20,6 +22,7 @@ use App\Models\Permission;
 use App\Models\Process;
 use App\Models\Subprocess;
 use App\Models\User;
+use App\Services\UserHeadquarterService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\DB;
@@ -1484,6 +1487,107 @@ class UserController extends Controller
                 200
             );
 
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/users/headquarter/assign/{id}",
+     *     tags={"Users"},
+     *     summary="Dar acceso a una sede a un usuario",
+     *     description="Se asigna de a una sede por petición. Si el usuario ya la tenía no pasa nada. Con varias sedes, el usuario indica en cada petición con cuál trabaja (cabecera `X-Kanri-Headquarter`).",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"headquarter_id"},
+     *             @OA\Property(property="headquarter_id", type="integer", description="Sede activa a la que se da acceso.", example=1)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Sede asignada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="user", ref="#/components/schemas/User")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function assign_headquarter(UserHeadquarterAssignRequest $request)
+    {
+        try {
+            $user = User::findOrFail($request->integer('id'));
+
+            app(UserHeadquarterService::class)->assign($user, $request->integer('headquarter_id'));
+
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters']);
+
+            return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/users/headquarter/remove/{id}",
+     *     tags={"Users"},
+     *     summary="Quitar el acceso a una sede de un usuario",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"headquarter_id"},
+     *             @OA\Property(property="headquarter_id", type="integer", description="Sede que el usuario tiene y se le quita.", example=1)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Sede removida correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="user", ref="#/components/schemas/User")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos o sede que el usuario no tiene.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function remove_headquarter(UserHeadquarterRemoveRequest $request)
+    {
+        try {
+            $user = User::findOrFail($request->integer('id'));
+
+            app(UserHeadquarterService::class)->remove($user, $request->integer('headquarter_id'));
+
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters']);
+
+            return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [

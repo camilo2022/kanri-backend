@@ -12,6 +12,7 @@ use App\Models\TechnicalSheetDetail;
 use App\Observers\MovementDetailObserver;
 use App\Observers\NotificationObserver;
 use App\Policies\ReportPolicy;
+use App\Services\ActiveHeadquarter;
 use App\Services\AssistantTurnClock;
 use App\Services\NotificationRecorder;
 use App\Support\ApiValidator;
@@ -35,6 +36,9 @@ class AppServiceProvider extends ServiceProvider
         Passport::ignoreRoutes();
 
         $this->app->singleton(NotificationRecorder::class);
+
+        // La sede con la que trabaja el usuario en la petición (la fija el middleware ResolveHeadquarter)
+        $this->app->scoped(ActiveHeadquarter::class);
 
         // Un reloj por job: el worker reutiliza el contenedor y `scoped` se limpia entre jobs
         $this->app->scoped(AssistantTurnClock::class);

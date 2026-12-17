@@ -227,6 +227,7 @@ class AuthController extends Controller
                 'processes',
                 'subprocesses' => ['process'],
                 'operations' => ['subprocess'],
+                'headquarters' => ['company'],
             ]);
 
             $permission_ids = $user->permissions->modelKeys();

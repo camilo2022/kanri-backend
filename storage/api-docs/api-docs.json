@@ -7772,6 +7772,386 @@
                 ]
             }
         },
+        "/companies/all": {
+            "get": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Listar las empresas",
+                "operationId": "e36b09a27de2c31f464566fb883a81bb",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Busca en documento, nombre, nombre comercial, correo y teléfono.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "BLESS"
+                        }
+                    },
+                    {
+                        "name": "column",
+                        "in": "query",
+                        "description": "Columna para ordenar. Solo se aplica junto con `dir`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "document",
+                                "name",
+                                "trade_name",
+                                "address",
+                                "phone",
+                                "created_at",
+                                "updated_at",
+                                "deleted_at"
+                            ]
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/Dir"
+                    },
+                    {
+                        "$ref": "#/components/parameters/PerPage"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/WithTrashed"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de empresas cargada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Parámetros de consulta inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/companies/find/{id}": {
+            "get": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Consultar una empresa",
+                "operationId": "9229cb298cf2d8f0aedcbb92190bba0a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Empresa consultada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La empresa no existe.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/companies/store": {
+            "post": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Crear una empresa",
+                "operationId": "ed8e76dff0626a917b7e8fb531985c58",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompanyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Empresa creada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/companies/update/{id}": {
+            "put": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Editar una empresa",
+                "description": "Solo se envía lo que cambia: un campo que no llega queda como estaba. Si nada cambia responde 422 «No hiciste ningún cambio para actualizar.».",
+                "operationId": "52bb29c34accd49adc618bd174369ac7",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompanyRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Empresa actualizada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o sin cambios.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/companies/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Desactivar una empresa",
+                "description": "No se puede desactivar mientras tenga sedes activas.",
+                "operationId": "5e87b78f016d4a1f8ac92826bc09f6fe",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Empresa desactivada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La empresa no existe, ya está desactivada o tiene sedes activas.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/companies/restore/{id}": {
+            "patch": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Restaurar una empresa",
+                "operationId": "3d51bf615bcad569e03d1ce448e2026d",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Empresa restaurada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La empresa no existe o no está desactivada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/compensation_funds/all": {
             "get": {
                 "tags": [
@@ -11379,6 +11759,537 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/RecordNotFound"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/all": {
+            "get": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Listar las sedes",
+                "operationId": "8a515a41f6913a9b195841636c288b50",
+                "parameters": [
+                    {
+                        "name": "company_id",
+                        "in": "query",
+                        "description": "Solo las sedes de esta empresa.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Busca en código, nombre, dirección y teléfono.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "NACIONAL"
+                        }
+                    },
+                    {
+                        "name": "column",
+                        "in": "query",
+                        "description": "Columna para ordenar. Solo se aplica junto con `dir`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "company_id",
+                                "code",
+                                "name",
+                                "address",
+                                "phone",
+                                "created_at",
+                                "updated_at",
+                                "deleted_at"
+                            ]
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/Dir"
+                    },
+                    {
+                        "$ref": "#/components/parameters/PerPage"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/WithTrashed"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de sedes cargada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Parámetros de consulta inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/find/{id}": {
+            "get": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Consultar una sede",
+                "operationId": "448cdf40e8bdeb7c5677b4bb6c840a99",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sede consultada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La sede no existe.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/store": {
+            "post": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Crear una sede",
+                "operationId": "87b8d38fd508cf39398b20e8380110fa",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HeadquarterRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Sede creada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/update/{id}": {
+            "put": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Editar una sede",
+                "description": "Solo se envía lo que cambia: un campo que no llega queda como estaba. Si nada cambia responde 422 «No hiciste ningún cambio para actualizar.».",
+                "operationId": "558847d630fad7961f131a7f27c709a3",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HeadquarterRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Sede actualizada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o sin cambios.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Desactivar una sede",
+                "operationId": "51e5de69230b1b0f063d06418e4b08e4",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sede desactivada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La sede no existe o ya está desactivada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/restore/{id}": {
+            "patch": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Restaurar una sede",
+                "description": "La empresa de la sede debe estar activa.",
+                "operationId": "00395470132b4ef5826b053b8a81da57",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sede restaurada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La sede no existe, no está desactivada o su empresa está desactivada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/warehouse/assign/{id}": {
+            "post": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Asignar una bodega a una sede",
+                "description": "Se asigna de a una bodega por petición. Si la sede ya la tenía no pasa nada.",
+                "operationId": "f09c621129a266cb23dc291d5024d094",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "warehouse_id"
+                                ],
+                                "properties": {
+                                    "warehouse_id": {
+                                        "description": "Bodega activa que se asigna a la sede.",
+                                        "type": "integer",
+                                        "example": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Bodega asignada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/headquarters/warehouse/remove/{id}": {
+            "post": {
+                "tags": [
+                    "Headquarters"
+                ],
+                "summary": "Quitar una bodega de una sede",
+                "operationId": "c0a64da6e83f43df3d06b8950b2ec122",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "warehouse_id"
+                                ],
+                                "properties": {
+                                    "warehouse_id": {
+                                        "description": "Bodega que la sede tiene y se le quita.",
+                                        "type": "integer",
+                                        "example": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Bodega removida correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HeadquarterResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o bodega que la sede no tiene.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -32129,6 +33040,183 @@
                 ]
             }
         },
+        "/users/headquarter/assign/{id}": {
+            "post": {
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Dar acceso a una sede a un usuario",
+                "description": "Se asigna de a una sede por petición. Si el usuario ya la tenía no pasa nada. Con varias sedes, el usuario indica en cada petición con cuál trabaja (cabecera `X-Kanri-Headquarter`).",
+                "operationId": "3943d021ffb3ca2692c2f9f061d90ac8",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "headquarter_id"
+                                ],
+                                "properties": {
+                                    "headquarter_id": {
+                                        "description": "Sede activa a la que se da acceso.",
+                                        "type": "integer",
+                                        "example": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Sede asignada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "user": {
+                                                    "$ref": "#/components/schemas/User"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Operación completada con éxito."
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/users/headquarter/remove/{id}": {
+            "post": {
+                "tags": [
+                    "Users"
+                ],
+                "summary": "Quitar el acceso a una sede de un usuario",
+                "operationId": "be198bc7aba9693386f4c45785b7e97a",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "headquarter_id"
+                                ],
+                                "properties": {
+                                    "headquarter_id": {
+                                        "description": "Sede que el usuario tiene y se le quita.",
+                                        "type": "integer",
+                                        "example": 1
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Sede removida correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "user": {
+                                                    "$ref": "#/components/schemas/User"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Operación completada con éxito."
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o sede que el usuario no tiene.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/typification/waistband_types/all": {
             "get": {
                 "tags": [
@@ -32503,6 +33591,358 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/RecordNotFound"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/warehouses/all": {
+            "get": {
+                "tags": [
+                    "Warehouses"
+                ],
+                "summary": "Listar las bodegas",
+                "operationId": "ed7ffbb9f45ee7ea92d1c5b851219804",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Busca en nombre y descripción.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "PT001"
+                        }
+                    },
+                    {
+                        "name": "column",
+                        "in": "query",
+                        "description": "Columna para ordenar. Solo se aplica junto con `dir`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "name",
+                                "description",
+                                "created_at",
+                                "updated_at",
+                                "deleted_at"
+                            ]
+                        }
+                    },
+                    {
+                        "$ref": "#/components/parameters/Dir"
+                    },
+                    {
+                        "$ref": "#/components/parameters/PerPage"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Page"
+                    },
+                    {
+                        "$ref": "#/components/parameters/WithTrashed"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista de bodegas cargada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Parámetros de consulta inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/warehouses/find/{id}": {
+            "get": {
+                "tags": [
+                    "Warehouses"
+                ],
+                "summary": "Consultar una bodega",
+                "operationId": "69b24e399d3fee6966ab619c58976318",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Bodega consultada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La bodega no existe.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/warehouses/store": {
+            "post": {
+                "tags": [
+                    "Warehouses"
+                ],
+                "summary": "Crear una bodega",
+                "operationId": "bc666f09d8dfdc2153489d8a41a9014c",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Bodega creada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/warehouses/update/{id}": {
+            "put": {
+                "tags": [
+                    "Warehouses"
+                ],
+                "summary": "Editar una bodega",
+                "description": "Solo se envía lo que cambia: un campo que no llega queda como estaba. Si nada cambia responde 422 «No hiciste ningún cambio para actualizar.».",
+                "operationId": "bd4dd80510346a0e66edb279bffe1db6",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Bodega actualizada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos inválidos o sin cambios.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/warehouses/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Warehouses"
+                ],
+                "summary": "Desactivar una bodega",
+                "operationId": "c4c9c35a9b9974842366ad0f79c1530e",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Bodega desactivada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La bodega no existe o ya está desactivada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/warehouses/restore/{id}": {
+            "patch": {
+                "tags": [
+                    "Warehouses"
+                ],
+                "summary": "Restaurar una bodega",
+                "operationId": "77cb4ef1328400315e51b7b57f202215",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/PathId"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Bodega restaurada correctamente",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "La bodega no existe o no está desactivada.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorResponse"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "$ref": "#/components/responses/Unauthorized"
@@ -36411,6 +37851,212 @@
                 },
                 "type": "object"
             },
+            "CompanyDetail": {
+                "description": "Empresa como la entrega `CompanyResource` (find, store, update, delete, restore).",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "document": {
+                        "description": "NIT.",
+                        "type": "string",
+                        "example": "900123456"
+                    },
+                    "name": {
+                        "description": "Nombre de la compañía (razón social).",
+                        "type": "string",
+                        "example": "ORGANIZACION BLESS S.A.S."
+                    },
+                    "trade_name": {
+                        "description": "Nombre comercial.",
+                        "type": "string",
+                        "example": "BLESS",
+                        "nullable": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "example": "contacto@bless.test",
+                        "nullable": true
+                    },
+                    "address": {
+                        "type": "string",
+                        "example": "CALLE 10 # 5-20"
+                    },
+                    "neighborhood": {
+                        "type": "string",
+                        "example": "CENTRO",
+                        "nullable": true
+                    },
+                    "phone_country": {
+                        "description": "País del teléfono.",
+                        "type": "object"
+                    },
+                    "phone": {
+                        "type": "string",
+                        "example": "3104567812"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "example": "2026-12-17 10:00:00"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "example": "2026-12-17 10:00:00"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "document_type": {
+                        "$ref": "#/components/schemas/Subitem"
+                    },
+                    "country": {
+                        "description": "País donde está la empresa.",
+                        "type": "object"
+                    },
+                    "legal_representative": {
+                        "$ref": "#/components/schemas/Person"
+                    },
+                    "logo": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/File"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "CompanyResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "company": {
+                                "$ref": "#/components/schemas/CompanyDetail"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "CompanyListResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "companies": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/CompanyDetail"
+                                }
+                            },
+                            "meta": {
+                                "$ref": "#/components/schemas/PaginationMeta"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "CompanyRequest": {
+                "description": "Se envía como `multipart/form-data` para poder adjuntar el logo.",
+                "required": [
+                    "document_type_id",
+                    "document",
+                    "name",
+                    "country_id",
+                    "legal_representative_id",
+                    "address",
+                    "phone_country_id",
+                    "phone"
+                ],
+                "properties": {
+                    "document_type_id": {
+                        "description": "Tipo de documento activo.",
+                        "type": "integer",
+                        "example": 422
+                    },
+                    "document": {
+                        "description": "Único. Debe cumplir alguna regla del tipo de documento.",
+                        "type": "string",
+                        "example": "900123456"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 150,
+                        "example": "ORGANIZACION BLESS S.A.S."
+                    },
+                    "trade_name": {
+                        "type": "string",
+                        "maxLength": 150,
+                        "example": "BLESS"
+                    },
+                    "country_id": {
+                        "description": "País donde está la empresa.",
+                        "type": "integer",
+                        "example": 48
+                    },
+                    "legal_representative_id": {
+                        "description": "Persona activa que es el representante legal.",
+                        "type": "integer",
+                        "example": 57
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "address": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "neighborhood": {
+                        "description": "En mayúsculas.",
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "phone_country_id": {
+                        "type": "integer"
+                    },
+                    "phone": {
+                        "description": "Debe cumplir alguna regla del país del teléfono.",
+                        "type": "string"
+                    },
+                    "logo": {
+                        "description": "Opcional. Imagen de máximo 10 MB.",
+                        "type": "string",
+                        "format": "binary"
+                    },
+                    "logo_type_id": {
+                        "description": "Tipo de archivo del logo (no se valida).",
+                        "type": "integer"
+                    },
+                    "logo_subtype_id": {
+                        "description": "Subtipo de archivo del logo (no se valida).",
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
             "CompensationFund": {
                 "properties": {
                     "id": {
@@ -38129,6 +39775,180 @@
                         "type": "string",
                         "maxLength": 255,
                         "example": "PRENDAS PARA BEBÉ"
+                    }
+                },
+                "type": "object"
+            },
+            "HeadquarterDetail": {
+                "description": "Sede como la entrega `HeadquarterResource` (find, store, update, delete, restore).",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "code": {
+                        "description": "Código de la sede; prefijo de consecutivos. Único dentro de la empresa.",
+                        "type": "string",
+                        "example": "N"
+                    },
+                    "name": {
+                        "description": "Único dentro de la empresa.",
+                        "type": "string",
+                        "example": "NACIONAL"
+                    },
+                    "location_type": {
+                        "type": "string",
+                        "enum": [
+                            "country",
+                            "department",
+                            "city"
+                        ],
+                        "example": "city"
+                    },
+                    "location": {
+                        "description": "País, departamento o ciudad según `location_type`.",
+                        "type": "object"
+                    },
+                    "address": {
+                        "type": "string",
+                        "example": "CALLE 10 # 5-20"
+                    },
+                    "neighborhood": {
+                        "type": "string",
+                        "example": "CENTRO",
+                        "nullable": true
+                    },
+                    "phone_country": {
+                        "description": "País del teléfono.",
+                        "type": "object"
+                    },
+                    "phone": {
+                        "type": "string",
+                        "example": "3104567812"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "example": "2026-12-17 10:00:00"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "example": "2026-12-17 10:00:00"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "company": {
+                        "$ref": "#/components/schemas/CompanyDetail"
+                    }
+                },
+                "type": "object"
+            },
+            "HeadquarterResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "headquarter": {
+                                "$ref": "#/components/schemas/HeadquarterDetail"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "HeadquarterListResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "headquarters": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/HeadquarterDetail"
+                                }
+                            },
+                            "meta": {
+                                "$ref": "#/components/schemas/PaginationMeta"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "HeadquarterRequest": {
+                "required": [
+                    "company_id",
+                    "code",
+                    "name",
+                    "location_type",
+                    "location_id",
+                    "address",
+                    "phone_country_id",
+                    "phone"
+                ],
+                "properties": {
+                    "company_id": {
+                        "description": "Empresa activa.",
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "code": {
+                        "description": "En mayúsculas. Único dentro de la empresa.",
+                        "type": "string",
+                        "maxLength": 5,
+                        "example": "N"
+                    },
+                    "name": {
+                        "description": "Único dentro de la empresa.",
+                        "type": "string",
+                        "maxLength": 100,
+                        "example": "NACIONAL"
+                    },
+                    "location_type": {
+                        "description": "Debe ser el último nivel disponible.",
+                        "type": "string",
+                        "enum": [
+                            "country",
+                            "department",
+                            "city"
+                        ]
+                    },
+                    "location_id": {
+                        "type": "integer"
+                    },
+                    "address": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "neighborhood": {
+                        "description": "En mayúsculas.",
+                        "type": "string",
+                        "maxLength": 100
+                    },
+                    "phone_country_id": {
+                        "type": "integer"
+                    },
+                    "phone": {
+                        "description": "Debe cumplir alguna regla del país del teléfono.",
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -49633,6 +51453,146 @@
                 },
                 "type": "object"
             },
+            "WarehouseDetail": {
+                "description": "Bodega como la entrega `WarehouseResource` (find, store, update, delete, restore).",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "item_id": {
+                        "type": "integer",
+                        "example": 47
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "PT001"
+                    },
+                    "description": {
+                        "type": "string",
+                        "example": "PRODUCTO TERMINADO NACIONAL"
+                    },
+                    "settings": {
+                        "properties": {
+                            "code": {
+                                "type": "string",
+                                "example": "PT001"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "example": "2026-12-17 10:00:00"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "example": "2026-12-17 10:00:00"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "item": {
+                        "description": "Catálogo al que pertenece (Bodegas).",
+                        "type": "object"
+                    },
+                    "headquarters": {
+                        "description": "Sedes a las que está asociada la bodega.",
+                        "type": "array",
+                        "items": {
+                            "type": "object"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "warehouse": {
+                                "$ref": "#/components/schemas/WarehouseDetail"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseListResponse": {
+                "properties": {
+                    "data": {
+                        "properties": {
+                            "warehouses": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/WarehouseDetail"
+                                }
+                            },
+                            "meta": {
+                                "$ref": "#/components/schemas/PaginationMeta"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Operación completada con éxito."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "example": false
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseRequest": {
+                "required": [
+                    "name",
+                    "description",
+                    "settings"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "En mayúsculas. Único entre las bodegas.",
+                        "type": "string",
+                        "maxLength": 50,
+                        "minLength": 3,
+                        "example": "PT001"
+                    },
+                    "description": {
+                        "description": "En mayúsculas.",
+                        "type": "string",
+                        "maxLength": 255,
+                        "example": "PRODUCTO TERMINADO NACIONAL"
+                    },
+                    "settings": {
+                        "required": [
+                            "code"
+                        ],
+                        "properties": {
+                            "code": {
+                                "description": "Código de la bodega: letras mayúsculas y números. Único entre las bodegas.",
+                                "type": "string",
+                                "maxLength": 10,
+                                "example": "PT001"
+                            }
+                        },
+                        "type": "object"
+                    }
+                },
+                "type": "object"
+            },
             "WashToneSettings": {
                 "description": "Configuración del tono de lavado. Se guarda tal cual llega (reemplaza la anterior).",
                 "required": [
@@ -50492,6 +52452,10 @@
             "description": "Endpoints para gestionar colores"
         },
         {
+            "name": "Companies",
+            "description": "Endpoints para gestionar las empresas del módulo comercial"
+        },
+        {
             "name": "Compensation Funds",
             "description": "Endpoints para gestionar cajas de compensación"
         },
@@ -50502,6 +52466,10 @@
         {
             "name": "Genders",
             "description": "Endpoints para gestionar géneros"
+        },
+        {
+            "name": "Headquarters",
+            "description": "Endpoints para gestionar las sedes de las empresas del módulo comercial"
         },
         {
             "name": "Health Entities",
@@ -50566,6 +52534,10 @@
         {
             "name": "Users",
             "description": "Endpoints para gestionar usuarios"
+        },
+        {
+            "name": "Warehouses",
+            "description": "Endpoints para gestionar las bodegas"
         },
         {
             "name": "Wash Tones",

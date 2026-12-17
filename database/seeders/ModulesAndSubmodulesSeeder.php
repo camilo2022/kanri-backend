@@ -83,6 +83,13 @@ class ModulesAndSubmodulesSeeder extends Seeder
                 ],
             ],
             [
+                'module' => ['name' => 'Comercial', 'icon' => 'FaStore'],
+                'submodules' => [
+                    ['name' => 'Empresas', 'url' => '/companies', 'icon' => 'FaBuilding', 'permission' => 'companies.all'],
+                    ['name' => 'Sedes', 'url' => '/headquarters', 'icon' => 'FaMapMarkerAlt', 'permission' => 'headquarters.all'],
+                ],
+            ],
+            [
                 'module' => ['name' => 'Reportes', 'icon' => 'FaFileInvoice', 'url' => '/reports', 'permission' => 'reports.view'],
                 'submodules' => [],
             ],

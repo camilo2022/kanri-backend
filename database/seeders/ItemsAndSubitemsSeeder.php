@@ -50,6 +50,7 @@ use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
 use App\Models\Typology;
+use App\Models\Warehouse;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
@@ -1472,6 +1473,13 @@ class ItemsAndSubitemsSeeder extends Seeder
         $item->id = NotificationEvent::ITEM_ID;
         $item->name = 'Eventos de Notificación';
         $item->description = 'Entidades que generan alertas (ficha técnica, orden de producción, movimientos): sus disparadores, los campos que sirven de condición y las variables de los mensajes';
+        $item->save();
+
+        // Bodegas: se asocian a las sedes en model_has_headquarters
+        $item = new Item;
+        $item->id = Warehouse::ITEM_ID;
+        $item->name = 'Bodegas';
+        $item->description = 'Listado de bodegas.';
         $item->save();
 
         foreach ($this->notificationEventDefinitions() as $definition) {

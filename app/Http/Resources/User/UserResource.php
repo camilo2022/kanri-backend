@@ -23,6 +23,7 @@ class UserResource extends JsonResource
                 'processes' => $this->processes,
                 'subprocesses' => $this->subprocesses,
                 'operations' => $this->operations,
+                'headquarters' => $this->whenLoaded('headquarters'),
             ],
         ];
     }

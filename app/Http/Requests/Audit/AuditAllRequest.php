@@ -10,6 +10,7 @@ use App\Models\BloodType;
 use App\Models\BootType;
 use App\Models\Category;
 use App\Models\Collection;
+use App\Models\Company;
 use App\Models\Color;
 use App\Models\CompensationFund;
 use App\Models\Country;
@@ -20,6 +21,7 @@ use App\Models\FileType;
 use App\Models\GarmentType;
 use App\Models\Gender;
 use App\Models\Group;
+use App\Models\Headquarter;
 use App\Models\HealthEntity;
 use App\Models\Module;
 use App\Models\Movement;
@@ -54,6 +56,7 @@ use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\User;
 use App\Models\WaistbandType;
+use App\Models\Warehouse;
 use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
@@ -86,6 +89,9 @@ class AuditAllRequest extends FormRequest
         Position::class => 'organizational_structure.areas.positions.audit',
         PensionFund::class => 'pension_funds.audit',
         Person::class => 'people.audit',
+        Company::class => 'companies.audit',
+        Headquarter::class => 'headquarters.audit',
+        Warehouse::class => 'warehouses.audit',
         Country::class => 'locations.countries.audit',
         Piece::class => 'pieces.audit',
         Product::class => 'products.audit',

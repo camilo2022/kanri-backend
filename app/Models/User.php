@@ -66,6 +66,14 @@ class User extends Authenticatable implements Auditable
     }
 
     /**
+     * Sedes a las que el usuario tiene acceso.
+     */
+    public function headquarters(): MorphToMany
+    {
+        return $this->morphToMany(Headquarter::class, 'model', 'model_has_headquarters', 'model_id', 'headquarter_id');
+    }
+
+    /**
      * Procesos, subprocesos y operaciones del usuario. En model_has_subitems el elemento del flujo va en subitem_id
      * (su llave foránea es a subitems) y el usuario en model_type/model_id.
      */
