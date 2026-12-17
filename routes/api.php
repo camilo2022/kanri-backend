@@ -953,13 +953,13 @@ Route::prefix('/users')->group(function () {
             Route::post('/assign/{id}', 'assign_authorization')->middleware(['auth:sanctum']);
             Route::post('/remove/{id}', 'remove_authorization')->middleware(['auth:sanctum']);
         });
-        Route::prefix('/headquarter')->group(function () {
-            Route::post('/assign/{id}', 'assign_headquarter')->middleware(['auth:sanctum']);
-            Route::post('/remove/{id}', 'remove_headquarter')->middleware(['auth:sanctum']);
-        });
         Route::prefix('/workflow')->group(function () {
             Route::post('/assign/{id}', 'assign_workflow')->middleware(['auth:sanctum']);
             Route::post('/remove/{id}', 'remove_workflow')->middleware(['auth:sanctum']);
+        });
+        Route::prefix('/headquarter')->group(function () {
+            Route::post('/assign/{id}', 'assign_headquarter')->middleware(['auth:sanctum']);
+            Route::post('/remove/{id}', 'remove_headquarter')->middleware(['auth:sanctum']);
         });
     });
 });
