@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Collection;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
 
@@ -52,6 +53,46 @@ class Movement extends Model implements Auditable
     {
         return $this->hasMany(MovementDetail::class, 'model_id')
             ->where('model_type', Movement::class);
+    }
+
+    /**
+     * Unidades que el proceso puede enviar, por talla (id de la talla => unidades): ingresos aprobados − salidas aprobadas y
+     * pendientes ± redistribuciones, la misma cuenta que muestra la pantalla de movimientos. Lo que sale de una talla es lo trasladado
+     * − lo que recibe por redistribución + lo que dona. Se puede dejar fuera un traslado (el que se edita) para no contarlo.
+     *
+     * @return Collection<int, int>
+     */
+    public function availableBySize(?int $except_detail_id = null): Collection
+    {
+        $this->load([
+            'movement_details_input' => ['movement_detail_quantities'],
+            'movement_details_output' => ['movement_detail_quantities', 'movement_detail_redistributions'],
+        ]);
+
+        $received_by_size = $this->movement_details_input
+            ->where('status', MovementDetail::APPROVED)
+            ->flatMap->movement_detail_quantities
+            ->groupBy('size_id')
+            ->map->sum('quantity');
+
+        $details_outputs = $this->movement_details_output
+            ->whereIn('status', [MovementDetail::PENDING, MovementDetail::APPROVED])
+            ->where('id', '!=', (int) $except_detail_id);
+
+        $sent_by_size = $details_outputs->flatMap->movement_detail_quantities->groupBy('size_id')->map->sum('quantity');
+        $redistributions_received = $details_outputs->flatMap->movement_detail_redistributions->groupBy('input_size_id')->map->sum('quantity');
+        $redistributions_donated = $details_outputs->flatMap->movement_detail_redistributions->groupBy('output_size_id')->map->sum('quantity');
+
+        return $received_by_size->keys()
+            ->merge($sent_by_size->keys())
+            ->merge($redistributions_received->keys())
+            ->merge($redistributions_donated->keys())
+            ->filter()
+            ->unique()
+            ->mapWithKeys(fn ($size_id) => [(int) $size_id => (int) $received_by_size->get($size_id, 0)
+                - (int) $sent_by_size->get($size_id, 0)
+                + (int) $redistributions_received->get($size_id, 0)
+                - (int) $redistributions_donated->get($size_id, 0)]);
     }
 
     public static function sortable_columns(): array

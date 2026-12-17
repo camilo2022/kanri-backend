@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Ai\Agents\KanriAssistant;
 use App\Ai\Tools\ProposeAction;
 use App\Mcp\McpFailure;
+use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\Permission;
+use App\Models\Product;
+use App\Models\ProductionOrderDetail;
 use App\Models\User;
 use App\Services\AssistantActionService;
 use App\Services\AssistantChatService;
@@ -130,10 +133,10 @@ class AssistantActionTest extends TestCase
 
     public function test_only_the_whitelisted_and_enabled_actions_can_be_proposed(): void
     {
-        $this->assertSame(['approve_transfer', 'decline_transfer', 'cancel_transfer'], array_keys($this->actions()->enabled()));
+        $this->assertSame(['approve_transfer', 'decline_transfer', 'cancel_transfer', 'send_transfer'], array_keys($this->actions()->enabled()));
 
         $this->expectException(McpFailure::class);
-        $this->actions()->propose($this->user, 'run', $this->conversation_id, 'send_transfer', ['movement_detail_id' => $this->transfer->id]);
+        $this->actions()->propose($this->user, 'run', $this->conversation_id, 'schedule_lots', ['movement_detail_id' => $this->transfer->id]);
     }
 
     public function test_the_card_is_built_by_kanri_with_the_real_data(): void
@@ -176,7 +179,6 @@ class AssistantActionTest extends TestCase
         ['message' => $message, 'card' => $card] = $this->proposed('approve_transfer', ['quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 7]]]);
 
         $this->assertFalse($card['show_curve']);
-        $this->assertNotContains('quantities', $card['editable']);
         $this->assertContains('observation', $card['editable']);
 
         // Lo que llegue de fuera en cantidades se ignora: se confirma lo que Kanri guardó en el ticket
@@ -328,6 +330,378 @@ class AssistantActionTest extends TestCase
         $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
 
         $this->assertSame(1, $this->transfer->audits()->where('event', 'updated')->count());
+    }
+
+    /**
+     * Quien envía: tiene asignado el proceso de origen y el permiso de guardar traslados. El origen recibió 30, 40 y 10 aprobadas y ya
+     * tiene 10, 20 y 5 pendientes por aceptar, así que puede enviar 20, 20 y 5.
+     */
+    private function stocked(): int
+    {
+        $this->user->processes()->sync([$this->origin_process->id]);
+        $this->user->givePermissionTo('movements.save');
+
+        $origin_id = (int) $this->transfer->model_id;
+        $entry = $this->make('MovementDetail', ['movement_id' => $origin_id, 'model_type' => Movement::class, 'model_id' => $this->transfer->movement_id, 'status' => MovementDetail::APPROVED]);
+
+        foreach ([[1, 30], [2, 40], [3, 10]] as [$n, $quantity]) {
+            $this->make('MovementDetailQuantity', ['movement_detail_id' => $entry->id, 'size_id' => $this->sizes[$n]->id, 'quantity' => $quantity]);
+        }
+
+        return $origin_id;
+    }
+
+    private function sendData(int $origin_id, array $extra = []): array
+    {
+        return $extra + ['movement_id' => $origin_id, 'destination_process_id' => $this->destination_process->id];
+    }
+
+    private function sent(): ?MovementDetail
+    {
+        return MovementDetail::query()->where('model_type', Movement::class)->where('model_id', $this->transfer->model_id)->where('id', '!=', $this->transfer->id)->latest('id')->first();
+    }
+
+    public function test_sending_proposes_everything_available_when_there_are_no_quantities_and_never_more(): void
+    {
+        $origin_id = $this->stocked();
+        ['card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id));
+
+        $this->assertSame('send', $card['kind']);
+        $this->assertSame($this->origin_process->name, $card['from']);
+        $this->assertSame($this->destination_process->name, $card['to']);
+        $this->assertFalse($card['show_curve']);
+        $this->assertSame([[20, 20], [20, 20], [5, 5]], array_map(fn ($size) => [$size['sent'], $size['accepted']], $card['sizes']));
+        $this->assertSame(['Talla ZTEST TALLA 1: 20 unidades', 'Talla ZTEST TALLA 2: 20 unidades', 'Talla ZTEST TALLA 3: 5 unidades', 'Total: 45 unidades'], $card['summary']);
+        $this->assertSame([], $card['editable']);
+        $this->assertNull($card['observation']);
+    }
+
+    public function test_sending_with_quantities_only_sends_those_sizes_and_confirming_creates_the_pending_transfer_with_the_assistant_origin(): void
+    {
+        $origin_id = $this->stocked();
+        $quantities = [['size_id' => $this->sizes[2]->id, 'quantity' => 8]];
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => $quantities, 'only_listed' => true]));
+
+        $this->assertSame(['Talla ZTEST TALLA 2: 8 unidades', 'Total: 8 unidades'], $card['summary']);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.units', 8);
+
+        $sent = $this->sent();
+        $this->assertSame(MovementDetail::PENDING, $sent->status);
+        $this->assertSame($this->destination_process->id, (int) $sent->movement->model_id);
+        $this->assertSame([$this->sizes[2]->id => 8], $sent->movement_detail_quantities()->pluck('quantity', 'size_id')->map(fn ($quantity) => (int) $quantity)->all());
+        $this->assertSame('assistant', $sent->audits()->latest('id')->first()->origin);
+    }
+
+    public function test_asking_for_more_than_is_available_in_a_size_makes_no_card_and_tells_how_to_ask_with_two_faces(): void
+    {
+        $origin_id = $this->stocked();
+
+        try {
+            $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => [['size_id' => $this->sizes[3]->id, 'quantity' => 8]]]));
+            $this->fail('Más de lo disponible sin cubrir no debe tener tarjeta de envío');
+        } catch (McpFailure $failure) {
+            $message = $failure->payload['message'];
+
+            $this->assertStringContainsString('solo hay 5', $message);
+            $this->assertStringContainsString('faltan 3', $message);
+            $this->assertStringContainsString('ask_clarification', $message);
+            $this->assertStringContainsString('Enviar solo las 5', $message);
+            $this->assertStringContainsString('Redistribuir unidades por tallas', $message);
+            $this->assertStringContainsString('only_if', $message);
+            $this->assertStringContainsString('talla ZTEST TALLA 1: hasta 20', $message);
+        }
+    }
+
+    public function test_the_send_card_only_shows_how_it_ends_and_does_not_let_edit_quantities(): void
+    {
+        $origin_id = $this->stocked();
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id));
+
+        $this->assertSame([], $card['editable']);
+        $this->assertSame('Trasladar', $card['confirm_label']);
+
+        $this->confirm($message, $card, ['quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 1]]])->assertOk()->assertJsonPath('data.units', 45);
+    }
+
+    public function test_a_size_can_be_covered_by_another_one_with_leftovers_like_the_screen_does(): void
+    {
+        $origin_id = $this->stocked();
+        $quantities = [['size_id' => $this->sizes[1]->id, 'quantity' => 10], ['size_id' => $this->sizes[3]->id, 'quantity' => 8]];
+        $moves = [['from_size_id' => $this->sizes[1]->id, 'to_size_id' => $this->sizes[3]->id, 'quantity' => 3]];
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => $quantities, 'only_listed' => true, 'redistributions' => $moves]));
+
+        $this->assertSame(['Talla ZTEST TALLA 1: 10 unidades', 'Talla ZTEST TALLA 3: 8 unidades', 'Total: 18 unidades'], $card['summary']);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.units', 18);
+
+        $sent = $this->sent();
+        $this->assertSame([$this->sizes[1]->id => 10, $this->sizes[3]->id => 8], $sent->movement_detail_quantities()->pluck('quantity', 'size_id')->map(fn ($quantity) => (int) $quantity)->all());
+        $this->assertSame([[$this->sizes[1]->id, $this->sizes[3]->id, 3]], $sent->movement_detail_redistributions()->get()->map(fn ($row) => [$row->output_size_id, $row->input_size_id, (int) $row->quantity])->all());
+    }
+
+    public function test_the_sizes_the_person_did_not_name_are_sent_complete_and_the_donor_sends_less(): void
+    {
+        $origin_id = $this->stocked();
+        $quantities = [['size_id' => $this->sizes[3]->id, 'quantity' => 8]];
+        $moves = [['from_size_id' => $this->sizes[1]->id, 'to_size_id' => $this->sizes[3]->id, 'quantity' => 3]];
+
+        ['card' => $plain] = $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => [['size_id' => $this->sizes[3]->id, 'quantity' => 4]]]));
+        $this->assertSame([20, 20, 4], array_column($plain['sizes'], 'accepted'));
+        $this->assertSame(['Talla ZTEST TALLA 1: 20 unidades', 'Talla ZTEST TALLA 2: 20 unidades', 'Talla ZTEST TALLA 3: 4 unidades', 'Total: 44 unidades'], $plain['summary']);
+
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => $quantities, 'redistributions' => $moves]));
+
+        $this->assertSame([[20, 17], [20, 20], [5, 8]], array_map(fn ($size) => [$size['sent'], $size['accepted']], $card['sizes']));
+        $this->assertSame(['Talla ZTEST TALLA 1: 17 unidades', 'Talla ZTEST TALLA 2: 20 unidades', 'Talla ZTEST TALLA 3: 8 unidades', 'Total: 45 unidades'], $card['summary']);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.units', 45);
+        $this->assertEquals([$this->sizes[1]->id => 17, $this->sizes[2]->id => 20, $this->sizes[3]->id => 8], $this->sent()->movement_detail_quantities()->pluck('quantity', 'size_id')->map(fn ($quantity) => (int) $quantity)->all());
+    }
+
+    public function test_a_wrong_redistribution_makes_no_card(): void
+    {
+        $origin_id = $this->stocked();
+        $quantities = [['size_id' => $this->sizes[1]->id, 'quantity' => 10], ['size_id' => $this->sizes[3]->id, 'quantity' => 8]];
+
+        foreach ([
+            [['from_size_id' => $this->sizes[1]->id, 'to_size_id' => $this->sizes[3]->id, 'quantity' => 2]],
+            [['from_size_id' => $this->sizes[1]->id, 'to_size_id' => $this->sizes[3]->id, 'quantity' => 4]],
+            [['from_size_id' => $this->sizes[1]->id, 'to_size_id' => $this->sizes[1]->id, 'quantity' => 3]],
+            [['from_size_id' => $this->sizes[3]->id, 'to_size_id' => $this->sizes[2]->id, 'quantity' => 3]],
+        ] as $moves) {
+            try {
+                $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => $quantities, 'redistributions' => $moves]));
+                $this->fail('Una redistribución que no cuadra no debe tener tarjeta');
+            } catch (McpFailure) {
+                $this->assertNull($this->sent());
+            }
+        }
+    }
+
+    public function test_when_no_other_size_can_give_it_says_so(): void
+    {
+        $origin_id = $this->stocked();
+
+        try {
+            $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => [
+                ['size_id' => $this->sizes[1]->id, 'quantity' => 20],
+                ['size_id' => $this->sizes[2]->id, 'quantity' => 20],
+                ['size_id' => $this->sizes[3]->id, 'quantity' => 6],
+            ]]));
+            $this->fail('Sin otra talla que dé no debe haber tarjeta');
+        } catch (McpFailure $failure) {
+            $this->assertStringContainsString('Ninguna otra talla puede darlas', $failure->payload['message']);
+        }
+    }
+
+    private function otherReference(string $destination = 'MEDELLIN'): ProductionOrderDetail
+    {
+        return $this->make('ProductionOrderDetail', ['production_order_id' => $this->curve->production_order_id, 'model_type' => Product::class, 'model_id' => $this->curve->model_id, 'destination' => $destination]);
+    }
+
+    public function test_the_reference_the_person_says_is_found_by_kanri_without_ids_and_the_same_process_is_used(): void
+    {
+        $origin_id = $this->stocked();
+        $target = $this->otherReference();
+        $code = $this->curve->model->code.'-A';
+
+        ['card' => $card] = $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_reference' => $code, 'destination_process_id' => $this->origin_process->id]);
+
+        $this->assertSame($code.' · MEDELLIN', $card['target']);
+        $this->assertSame($this->origin_process->name, $card['to']);
+
+        ['card' => $by_destination] = $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_reference' => $code, 'destination_destination' => 'MEDELLIN']);
+        $this->assertSame($code.' · MEDELLIN', $by_destination['target']);
+        $this->assertNotNull($target->id);
+    }
+
+    public function test_a_reference_with_several_destinations_asks_which_and_an_unknown_one_says_so(): void
+    {
+        $origin_id = $this->stocked();
+        $code = $this->curve->model->code.'-A';
+        $this->otherReference('MEDELLIN');
+        $this->otherReference('STARA');
+
+        try {
+            $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_reference' => $code]);
+            $this->fail('Con varios destinos y sin decir cuál no debe haber tarjeta');
+        } catch (McpFailure $failure) {
+            $this->assertStringContainsString('MEDELLIN, STARA', $failure->payload['message']);
+            $this->assertStringContainsString('ask_clarification', $failure->payload['message']);
+        }
+
+        ['card' => $card] = $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_reference' => $code, 'destination_destination' => 'STARA']);
+        $this->assertSame($code.' · STARA', $card['target']);
+
+        try {
+            $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_reference' => 'NOEXISTE9-A']);
+            $this->fail('Una referencia que no existe no debe tener tarjeta');
+        } catch (McpFailure $failure) {
+            $this->assertStringContainsString('No encontré la referencia', $failure->payload['message']);
+        }
+    }
+
+    public function test_without_saying_the_destination_it_goes_to_the_same_destination_when_there_is_one(): void
+    {
+        $origin_id = $this->stocked();
+        $order = $this->curve->production_order;
+        $other_order = $this->make('ProductionOrder', [
+            'uuid' => (string) Str::uuid(),
+            'technical_sheet_id' => $order->technical_sheet_id,
+            'consecutive' => 'ZT0000022',
+            'production_place' => 'BLESS',
+            'efficiency' => 85,
+            'cut' => 'B',
+            'width' => 1.6,
+            'pocket_fabric' => false,
+            'settings' => [['large' => '4.66', 'quantity' => '8']],
+            'status' => $order->status,
+        ]);
+
+        foreach (['MEDELLIN', 'NACIONAL'] as $destination) {
+            $this->make('ProductionOrderDetail', ['production_order_id' => $other_order->id, 'model_type' => Product::class, 'model_id' => $this->curve->model_id, 'destination' => $destination]);
+        }
+
+        ['card' => $card] = $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_reference' => $this->curve->model->code.'-B']);
+
+        $this->assertSame($this->curve->model->code.'-B · NACIONAL', $card['target']);
+    }
+
+    public function test_the_same_process_without_another_reference_explains_that_another_reference_is_possible(): void
+    {
+        $origin_id = $this->stocked();
+
+        try {
+            $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_process_id' => $this->origin_process->id]);
+            $this->fail('Al mismo proceso y la misma referencia no hay traslado');
+        } catch (McpFailure $failure) {
+            $this->assertStringContainsString('destination_reference', $failure->payload['message']);
+        }
+    }
+
+    public function test_all_the_units_can_be_passed_to_another_reference_in_the_same_process(): void
+    {
+        $origin_id = $this->stocked();
+        $target = $this->otherReference();
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_detail_id' => $target->id]);
+
+        $this->assertSame($this->origin_process->name, $card['from']);
+        $this->assertSame($this->origin_process->name, $card['to']);
+        $this->assertSame($this->curve->model->code.'-A · MEDELLIN', $card['target']);
+        $this->assertSame(['Talla ZTEST TALLA 1: 20 unidades', 'Talla ZTEST TALLA 2: 20 unidades', 'Talla ZTEST TALLA 3: 5 unidades', 'Total: 45 unidades'], $card['summary']);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.units', 45);
+
+        $sent = $this->sent();
+        $this->assertSame(MovementDetail::PENDING, $sent->status);
+        $this->assertSame($target->id, (int) $sent->movement->production_order_detail_id);
+        $this->assertSame($this->origin_process->id, (int) $sent->movement->model_id);
+        $this->assertSame('assistant', $sent->audits()->latest('id')->first()->origin);
+    }
+
+    public function test_passing_to_the_same_reference_or_to_something_that_is_not_a_product_makes_no_card(): void
+    {
+        $origin_id = $this->stocked();
+
+        foreach ([$this->curve->id, 999999999] as $detail_id) {
+            try {
+                $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_detail_id' => $detail_id]);
+                $this->fail('Una referencia que no recibe no debe tener tarjeta');
+            } catch (McpFailure) {
+                $this->assertNull($this->sent());
+            }
+        }
+    }
+
+    public function test_the_sizes_of_the_other_reference_must_be_sizes_of_its_brand(): void
+    {
+        $origin_id = $this->stocked();
+        $target = $this->otherReference();
+        $target->model->trademark->sizes()->sync([$this->sizes[1]->id, $this->sizes[2]->id]);
+
+        try {
+            $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_detail_id' => $target->id]);
+            $this->fail('Una talla que la otra referencia no maneja no debe tener tarjeta');
+        } catch (McpFailure $failure) {
+            $this->assertStringContainsString('ZTEST TALLA 3', $failure->payload['message']);
+            $this->assertStringContainsString('only_listed', $failure->payload['message']);
+        }
+
+        ['card' => $card] = $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_detail_id' => $target->id, 'quantities' => [['size_id' => $this->sizes[1]->id, 'quantity' => 20], ['size_id' => $this->sizes[2]->id, 'quantity' => 20]], 'only_listed' => true]);
+        $this->assertSame('Total: 40 unidades', end($card['summary']));
+    }
+
+    public function test_a_size_with_no_units_at_all_makes_no_card(): void
+    {
+        $origin_id = $this->stocked();
+        MovementDetail::query()->where('movement_id', $origin_id)->update(['status' => MovementDetail::DECLINED]);
+
+        $this->expectException(McpFailure::class);
+        $this->proposed('send_transfer', $this->sendData($origin_id, ['quantities' => [['size_id' => $this->sizes[3]->id, 'quantity' => 6]]]));
+    }
+
+    public function test_a_destination_that_is_not_valid_returns_the_valid_ones(): void
+    {
+        $origin_id = $this->stocked();
+        $other = $this->make('Process', ['name' => 'ZTEST PROCESO AJENO', 'description' => 'ZTEST', 'settings' => $this->origin_process->settings]);
+
+        try {
+            $this->proposed('send_transfer', ['movement_id' => $origin_id, 'destination_process_id' => $other->id]);
+            $this->fail('Un destino fuera de la cadena no debe tener tarjeta');
+        } catch (McpFailure $failure) {
+            $this->assertStringContainsString($this->destination_process->name, $failure->payload['message']);
+        }
+    }
+
+    public function test_sending_needs_the_assigned_origin_process_the_route_permission_and_stock(): void
+    {
+        $origin_id = $this->stocked();
+        $this->user->processes()->sync([$this->destination_process->id]);
+
+        try {
+            $this->proposed('send_transfer', $this->sendData($origin_id));
+            $this->fail('Sin el proceso de origen asignado no debe haber tarjeta');
+        } catch (McpFailure) {
+            $this->user->processes()->sync([$this->origin_process->id]);
+        }
+
+        $this->user->revokePermissionTo('movements.save');
+
+        try {
+            $this->proposed('send_transfer', $this->sendData($origin_id));
+            $this->fail('Sin movements.save no debe haber tarjeta');
+        } catch (McpFailure) {
+            $this->user->givePermissionTo('movements.save');
+        }
+
+        MovementDetail::query()->where('movement_id', $origin_id)->update(['status' => MovementDetail::DECLINED]);
+
+        $this->expectException(McpFailure::class);
+        $this->proposed('send_transfer', $this->sendData($origin_id));
+    }
+
+    public function test_the_send_ticket_cannot_be_used_twice(): void
+    {
+        $origin_id = $this->stocked();
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id));
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+
+        $this->assertSame(1, MovementDetail::query()->where('model_type', Movement::class)->where('model_id', $this->transfer->model_id)->where('id', '!=', $this->transfer->id)->count());
+    }
+
+    public function test_the_stock_changing_before_confirming_is_checked_again_by_the_real_route(): void
+    {
+        $origin_id = $this->stocked();
+        ['message' => $message, 'card' => $card] = $this->proposed('send_transfer', $this->sendData($origin_id));
+
+        $other = $this->make('MovementDetail', ['movement_id' => $this->transfer->movement_id, 'model_type' => Movement::class, 'model_id' => $origin_id, 'status' => MovementDetail::PENDING]);
+        $this->make('MovementDetailQuantity', ['movement_detail_id' => $other->id, 'size_id' => $this->sizes[1]->id, 'quantity' => 15]);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'error');
+        $this->assertSame($other->id, $this->sent()->id, 'no se creó otro traslado: el último sigue siendo el que ya existía');
     }
 
     public function test_a_transfer_that_is_no_longer_pending_leaves_the_card_in_error_and_never_back_to_pending(): void

@@ -24,7 +24,7 @@ class AskClarification implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Le muestra a la persona una tarjeta con preguntas de opciones para tocar cuando su pregunta es genérica o ambigua y la respuesta cambia el resultado (falta el proceso, la fecha, cómo agrupar, si la curva es en total o por lote, de qué lote o referencia habla). Úsala en lugar de adivinar. Máximo 3 preguntas; cada una con 2 a 4 opciones cortas (1 a 4 palabras) y una por defecto (la más probable). Las opciones deben salir de datos reales: consulta antes los procesos, lotes o referencias que vas a ofrecer y nunca los inventes. Solo se permite UNA ronda de aclaración por pregunta: si en el turno anterior ya preguntaste, no vuelvas a llamar esta herramienta; usa la opción por defecto y dilo en tu respuesta. Si la pregunta ya es clara, responde directo sin llamarla. Al llamarla, NO hagas más consultas: termina tu turno con UNA frase corta («Para darte el dato exacto, dime esto:») sin repetir las preguntas ni las opciones: la tarjeta las muestra. La persona siempre puede escribir su propia respuesta.';
+        return 'Le muestra a la persona una tarjeta con preguntas de opciones para tocar cuando su pregunta es genérica o ambigua y la respuesta cambia el resultado (falta el proceso, la fecha, cómo agrupar, si la curva es en total o por lote, de qué lote o referencia habla). Úsala en lugar de adivinar. Máximo 3 preguntas; cada una con 2 a 4 opciones cortas (1 a 4 palabras) y una por defecto (la más probable). Las opciones deben salir de datos reales: consulta antes los procesos, lotes o referencias que vas a ofrecer y nunca los inventes. Solo se permite UNA ronda de aclaración por pregunta: si en el turno anterior ya preguntaste, no vuelvas a llamar esta herramienta; usa la opción por defecto y dilo en tu respuesta. Si la pregunta ya es clara, responde directo sin llamarla. Al llamarla, NO hagas más consultas: termina tu turno con UNA frase corta («Para darte el dato exacto, dime esto:») sin repetir las preguntas ni las opciones: la tarjeta las muestra. La persona siempre puede escribir su propia respuesta. Una pregunta puede salir solo si en otra anterior eligieron cierta opción (only_if), como una segunda cara de la tarjeta.';
     }
 
     public function schema(JsonSchema $schema): array
@@ -40,6 +40,10 @@ class AskClarification implements Tool
                 ]))->description('De 2 a 4 opciones reales.')->required(),
                 'multiple' => $schema->boolean()->description('true si la persona puede marcar varias opciones.'),
                 'default' => $schema->string()->description('Etiqueta exacta de la opción por defecto (la más probable).')->required(),
+                'only_if' => $schema->object([
+                    'question' => $schema->integer()->description('Número (desde 1) de una pregunta ANTERIOR de esta misma tarjeta.')->required(),
+                    'option' => $schema->string()->description('Etiqueta exacta de la opción de esa pregunta que hace que ESTA pregunta se muestre.')->required(),
+                ])->description('Opcional: esta pregunta solo sale si en la pregunta indicada se eligió esa opción (segunda cara de la tarjeta).'),
             ]))->description('De 1 a 3 preguntas.')->required(),
         ];
     }

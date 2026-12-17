@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Mcp\McpFailure;
-use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Models\Conversation;
 
@@ -50,12 +49,28 @@ class AssistantClarificationService
             $default = $question['default'] ?? null;
             $position = is_numeric($default) ? (int) $default : array_search(mb_strtolower(trim((string) $default)), array_map(fn (array $option) => mb_strtolower($option['label']), $options), true);
 
+            $only_if = is_array($question['only_if'] ?? null) ? $question['only_if'] : null;
+            $condition = null;
+
+            if ($only_if) {
+                $origin = (int) ($only_if['question'] ?? 0) - 1;
+                $labels = array_map(fn (array $option) => mb_strtolower($option['label']), (array) ($clean[$origin]['options'] ?? []));
+                $position = array_search(mb_strtolower(trim((string) ($only_if['option'] ?? ''))), $labels, true);
+
+                if ($origin < 0 || $origin >= count($clean) || ! is_int($position)) {
+                    throw new McpFailure(['ok' => false, 'type' => 'invalid', 'message' => 'only_if debe apuntar a una pregunta anterior y a la etiqueta exacta de una de sus opciones.']);
+                }
+
+                $condition = ['question' => $origin, 'option' => $position];
+            }
+
             $clean[] = [
                 'question' => mb_substr($text, 0, 160),
                 'chip' => mb_substr(trim((string) ($question['chip'] ?? '')) ?: ucfirst(explode(' ', trim($text, '¿? '))[0]), 0, 12),
                 'multiple' => (bool) ($question['multiple'] ?? false),
                 'default' => is_int($position) && $position >= 0 && $position < count($options) ? $position : 0,
                 'options' => $options,
+                ...($condition ? ['only_if' => $condition] : []),
             ];
         }
 

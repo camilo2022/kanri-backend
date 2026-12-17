@@ -9,7 +9,6 @@ use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\Size;
 use App\Services\PermissionService;
-use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -278,25 +277,10 @@ class MovementSaveRequest extends FormRequest
             // ingresos aprobados − salidas aprobadas y pendientes (sin contar el traslado que se edita), igual que la curva de la pantalla.
             // Lo que sale de una talla es lo trasladado − lo que recibe por redistribución + lo que dona
             if (! $this->filled('status') && is_array($this->input('quantities'))) {
-                $movement = Movement::with([
-                    'movement_details_input' => ['movement_detail_quantities'],
-                    'movement_details_output' => ['movement_detail_quantities', 'movement_detail_redistributions'],
-                ])->find($this->input('movement_origin_id'));
+                $movement = Movement::find($this->input('movement_origin_id'));
 
                 if ($movement) {
-                    $received_by_size = $movement->movement_details_input
-                        ->where('status', MovementDetail::APPROVED)
-                        ->flatMap->movement_detail_quantities
-                        ->groupBy('size_id')
-                        ->map->sum('quantity');
-
-                    $details_outputs = $movement->movement_details_output
-                        ->whereIn('status', [MovementDetail::PENDING, MovementDetail::APPROVED])
-                        ->where('id', '!=', (int) $this->input('movement_detail_id'));
-
-                    $sent_by_size = $details_outputs->flatMap->movement_detail_quantities->groupBy('size_id')->map->sum('quantity');
-                    $redistributions_received = $details_outputs->flatMap->movement_detail_redistributions->groupBy('input_size_id')->map->sum('quantity');
-                    $redistributions_donated = $details_outputs->flatMap->movement_detail_redistributions->groupBy('output_size_id')->map->sum('quantity');
+                    $available_by_size = $movement->availableBySize((int) $this->input('movement_detail_id'));
 
                     $requested_by_size = collect($this->input('quantities'))->groupBy('size_id')->map->sum('quantity');
                     $receiving_now = collect($redistributions)->groupBy('input_size_id')->map->sum('quantity');
@@ -305,10 +289,7 @@ class MovementSaveRequest extends FormRequest
                     $size_ids = $requested_by_size->keys()->merge($receiving_now->keys())->merge($donating_now->keys())->unique();
 
                     foreach ($size_ids as $size_id) {
-                        $available = (int) $received_by_size->get($size_id, 0)
-                            - (int) $sent_by_size->get($size_id, 0)
-                            + (int) $redistributions_received->get($size_id, 0)
-                            - (int) $redistributions_donated->get($size_id, 0);
+                        $available = (int) $available_by_size->get($size_id, 0);
 
                         $leaving = (int) $requested_by_size->get($size_id, 0)
                             - (int) $receiving_now->get($size_id, 0)

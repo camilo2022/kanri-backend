@@ -135,10 +135,36 @@ class AssistantTraceGuideTest extends TestCase
         $this->assertEquals($this->transfer->id, $rows[0]['movement_detail_id']);
     }
 
+    public function test_a_que_procesos_puede_enviar_un_proceso_trae_los_siguientes_y_los_anteriores(): void
+    {
+        $sql = str_replace('[PROCESO_ID]', (string) $this->origin_process->id, $this->templates()[7]);
+        $rows = collect(Movement::fromQuery($sql)->map(fn ($row) => $row->getAttributes())->all());
+
+        $this->assertSame([$this->destination_process->name], $rows->pluck('Proceso')->all());
+        $this->assertEquals($this->destination_process->id, $rows[0]['process_id']);
+    }
+
+    public function test_donde_puede_enviar_la_persona_un_lote_trae_el_movimiento_con_inventario(): void
+    {
+        $rows = $this->guide(6, $this->curve->model->code);
+
+        $this->assertSame([], $rows, 'el origen no ha recibido nada aprobado: no hay inventario que enviar');
+    }
+
+    public function test_a_que_referencia_puede_pasar_unidades_trae_el_lote_y_destino_para_reasignar(): void
+    {
+        $rows = $this->guide(8, $this->curve->model->code);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame($this->curve->model->code.'-A', $rows[0]['Referencia']);
+        $this->assertSame('NACIONAL', $rows[0]['Destino']);
+        $this->assertEquals($this->curve->id, $rows[0]['destination_detail_id']);
+    }
+
     public function test_donde_esta_un_lote_se_encuentra_por_la_referencia_stara_o_por_la_del_padre(): void
     {
-        $by_stara = $this->guide(7, $this->stara_product->code);
-        $by_parent = $this->guide(7, $this->curve->model->code);
+        $by_stara = $this->guide(10, $this->stara_product->code);
+        $by_parent = $this->guide(10, $this->curve->model->code);
 
         $this->assertNotEmpty($by_stara);
         $this->assertSame(['STARA'], array_values(array_unique(array_column($by_stara, 'Destino'))));

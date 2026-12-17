@@ -6,10 +6,16 @@ use App\Exceptions\AssistantActionInvalid;
 use App\Mcp\McpFailure;
 use App\Mcp\Support\RouteGateway;
 use App\Mcp\Support\WriteTicket;
+use App\Models\Movement;
 use App\Models\MovementDetail;
+use App\Models\Process;
+use App\Models\Product;
+use App\Models\ProductionOrderDetail;
+use App\Models\Size;
 use App\Models\User;
 use App\Support\AuditOrigin;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Models\ConversationMessage;
@@ -32,6 +38,8 @@ class AssistantActionService
     public const ERROR = 'error';
 
     public const EXPIRED = 'expired';
+
+    // -------- Común: lista cerrada, proceso asignado, simulación, ticket, confirmación y ejecución ----
 
     /**
      * Acciones de la lista blanca que están activas.
@@ -85,103 +93,61 @@ class AssistantActionService
             throw $this->failure('limit', 'Solo puedes proponer una acción por mensaje. Termina tu turno y dile a la persona que confirme la tarjeta.');
         }
 
-        $data = Arr::only($data, $config['fields']);
+        return match ($config['kind']) {
+            'send' => $this->proposeSend($user, $run_id, $conversation_id, $action, $config, $data),
+            default => $this->proposeDecision($user, $run_id, $conversation_id, $action, $config, $data, $show_curve),
+        };
+    }
 
-        if ((int) ($data['movement_detail_id'] ?? 0) < 1) {
-            throw $this->failure('invalid', 'Falta identificar el traslado. Búscalo con las consultas y vuelve a proponer.');
-        }
-
-        $data['movement_detail_id'] = (int) $data['movement_detail_id'];
-
-        if (array_key_exists('observation', $data) && trim((string) $data['observation']) === '') {
-            unset($data['observation']);
-        }
-
-        // El FormRequest real de la ruta comprueba el permiso y las reglas; el ticket del MCP que deja se descarta
-        $prepared = app(RouteGateway::class)->prepare($user, $config['method'], $config['path'], $data);
+    /**
+     * Pasa el cuerpo por el FormRequest real de la ruta sin ejecutarla (permiso y reglas); el ticket del MCP que deja se descarta.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function simulate(User $user, string $method, string $path, array $body): array
+    {
+        $prepared = app(RouteGateway::class)->prepare($user, $method, $path, $body);
         app(WriteTicket::class)->claim($prepared['code'], $user);
 
-        $detail = MovementDetail::with(['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => ['model'], 'movement_detail_quantities' => ['size']])->find($data['movement_detail_id']);
+        return $prepared;
+    }
 
-        $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $data);
-        $card = $this->card($action, $config, $detail, $data, $ticket, $show_curve);
-
+    /**
+     * Anota la tarjeta para el turno: al terminar, attach() la guarda en el mensaje de Blessi.
+     *
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private function register(string $run_id, array $card): array
+    {
         Cache::put('ai_run_action:'.$run_id, $card, now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
 
         return $card;
     }
 
     /**
-     * La tarjeta que ve la persona: todo sale de Kanri, nada lo escribe Claude.
+     * La ruta de la acción con su identificador: «/productivity/update/{id}» + ['id' => 12] = «/productivity/update/12». Es el path
+     * que se guarda en el ticket y el que ejecuta la confirmación, porque la puerta de rutas necesita el path ya resuelto.
      *
      * @param  array<string, mixed>  $config
-     * @param  array<string, mixed>  $data
-     * @param  array{code: string, expires_at: string}  $ticket
-     * @return array<string, mixed>
+     * @param  array<string, int|string>  $parameters
      */
-    private function card(string $action, array $config, MovementDetail $detail, array $data, array $ticket, bool $show_curve): array
+    public function pathOf(array $config, array $parameters = []): string
     {
-        $order_detail = $detail->movement?->production_order_detail;
-        $proposed = collect($data['quantities'] ?? [])->mapWithKeys(fn ($row) => [(int) ($row['size_id'] ?? 0) => (int) ($row['quantity'] ?? 0)]);
-        $approves = $config['kind'] === 'approve';
-
-        $sizes = $detail->movement_detail_quantities->map(fn ($row) => [
-            'size_id' => $row->size_id,
-            'name' => $row->size?->name,
-            'sent' => (int) $row->quantity,
-            'accepted' => $approves ? min((int) $row->quantity, (int) ($proposed[$row->size_id] ?? $row->quantity)) : null,
-        ])->values()->all();
-
-        return [
-            'ticket' => $ticket['code'],
-            'action' => $action,
-            'kind' => $config['kind'],
-            'title' => $config['title'],
-            'confirm_label' => $config['confirm_label'],
-            'status' => self::PENDING,
-            'expires_at' => $ticket['expires_at'],
-            'reference' => collect([$order_detail?->model?->code, $order_detail?->production_order?->cut])->filter()->implode('-'),
-            'from' => $detail->model?->model?->name,
-            'to' => $detail->movement?->model?->name,
-            'show_curve' => $show_curve,
-            'sizes' => $sizes,
-            'summary' => $this->summary($config['kind'], $sizes),
-            'observation' => $data['observation'] ?? null,
-            'observation_required' => $this->needsReason($config['kind']),
-            'editable' => $show_curve ? $config['editable'] : array_values(array_diff($config['editable'], ['quantities'])),
-            'done' => $config['done'],
-        ];
+        return collect($parameters)->reduce(fn (string $path, $value, $name) => str_replace('{'.$name.'}', (string) $value, $path), (string) $config['path']);
     }
 
     /**
-     * El resumen que Kanri arma con las cantidades del ticket (nunca con el texto de Blessi): el total aceptado de lo enviado, cada
-     * talla que cambia y, si no cambia ninguna, que todas van completas.
-     *
-     * @param  array<int, array{name: ?string, sent: int, accepted: ?int}>  $sizes
-     * @return array<int, string>
+     * Las rutas de turnos y programación no validan el proceso asignado: lo exige el chat, al proponer y otra vez al confirmar.
      */
-    private function summary(string $kind, array $sizes): array
+    public function ensureProcessAssigned(User $user, int $process_id): void
     {
-        $sent = array_sum(array_column($sizes, 'sent'));
+        if ($process_id < 1 || ! $user->processes()->whereKey($process_id)->exists()) {
+            $name = Process::query()->whereKey($process_id)->value('name');
 
-        if ($kind === 'cancel') {
-            return ["Cancelas el traslado completo ($sent unidades)"];
+            throw $this->failure('invalid', 'La persona no tiene asignado el proceso '.($name ?: 'de esta acción').', así que no puede hacer cambios ahí. Díselo y no propongas la acción.');
         }
-
-        if ($kind !== 'approve') {
-            return ["Rechazas el traslado completo ($sent unidades)"];
-        }
-
-        $changes = array_values(array_filter($sizes, fn ($size) => $size['accepted'] < $size['sent']));
-
-        if ($changes === []) {
-            return ["Todas las tallas completas ($sent)"];
-        }
-
-        return array_merge(
-            ['Aceptas '.array_sum(array_column($sizes, 'accepted'))." de $sent"],
-            array_map(fn ($size) => 'Talla '.$size['name'].": {$size['accepted']} de {$size['sent']}", $changes)
-        );
     }
 
     /**
@@ -271,7 +237,13 @@ class AssistantActionService
             return $this->resolve($message, self::ERROR, 'Esta acción ya no está disponible desde el chat. Hazla en Kanri.');
         }
 
-        $detail = MovementDetail::with(['movement_detail_quantities'])->find($ticket['data']['movement_detail_id']);
+        if (isset($ticket['process_id']) && ! $user->processes()->whereKey($ticket['process_id'])->exists()) {
+            $tickets->claim($code, $user);
+
+            return $this->resolve($message, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');
+        }
+
+        $detail = isset($ticket['data']['movement_detail_id']) ? MovementDetail::with(['movement_detail_quantities'])->find($ticket['data']['movement_detail_id']) : null;
         $data = $this->executable($config, $ticket['data'], $input, $detail, $card['editable'] ?? $config['editable']);
 
         if (! $tickets->claim($code, $user)) {
@@ -281,7 +253,7 @@ class AssistantActionService
         app()->instance(AuditOrigin::CHAT, true);
 
         try {
-            app(RouteGateway::class)->write($user, $config['method'], $config['path'], $data);
+            app(RouteGateway::class)->write($user, $config['method'], $ticket['path'] ?? $config['path'], $data);
         } catch (McpFailure $failure) {
             return $this->resolve($message, self::ERROR, $this->failureText($failure));
         } finally {
@@ -357,6 +329,420 @@ class AssistantActionService
         return $card;
     }
 
+    private function failureText(McpFailure $failure): string
+    {
+        $payload = $failure->payload;
+
+        if (($payload['type'] ?? null) === 'validation') {
+            return collect($payload['errors'] ?? [])->flatten()->first() ?: 'Kanri no aceptó la acción.';
+        }
+
+        if (($payload['type'] ?? null) === 'permission') {
+            return 'No tienes permiso para realizar esta acción en Kanri.';
+        }
+
+        return 'Kanri no pudo completar la acción en este momento. Inténtalo de nuevo en Kanri.';
+    }
+
+    private function failure(string $type, string $message): McpFailure
+    {
+        return new McpFailure(['ok' => false, 'type' => $type, 'message' => $message]);
+    }
+
+    // -------- Traslados: aprobar, rechazar, cancelar y enviar ------------------------------------
+
+    /**
+     * Aprobar, rechazar o cancelar un traslado que ya existe: Blessi solo identifica el traslado (y la observación o las cantidades).
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeDecision(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data, bool $show_curve): array
+    {
+        $data = Arr::only($data, $config['fields']);
+
+        if ((int) ($data['movement_detail_id'] ?? 0) < 1) {
+            throw $this->failure('invalid', 'Falta identificar el traslado. Búscalo con las consultas y vuelve a proponer.');
+        }
+
+        $data['movement_detail_id'] = (int) $data['movement_detail_id'];
+
+        if (array_key_exists('observation', $data) && trim((string) $data['observation']) === '') {
+            unset($data['observation']);
+        }
+
+        // El FormRequest real de la ruta comprueba el permiso y las reglas
+        $this->simulate($user, $config['method'], $config['path'], $data);
+
+        $detail = MovementDetail::with(['movement' => ['model', 'production_order_detail' => ['model', 'production_order']], 'model' => ['model'], 'movement_detail_quantities' => ['size']])->find($data['movement_detail_id']);
+
+        $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $data);
+
+        return $this->register($run_id, $this->card($action, $config, $detail, $data, $ticket, $show_curve));
+    }
+
+    /**
+     * Enviar un traslado: Blessi solo dice qué lote (movimiento del proceso que envía), a qué proceso y, si la persona lo dijo,
+     * cuántas unidades por talla. Kanri arma el cuerpo completo de la ruta con lo disponible que calcula el modelo (la misma cuenta
+     * que valida el FormRequest), el destino siempre es el mismo lote y destino, y sin cantidades se propone todo lo disponible.
+     * Nunca se manda más de lo disponible en una talla ni se compensa con otra.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeSend(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $origin = Movement::with(['model', 'production_order_detail' => ['model' => ['trademark' => ['sizes']], 'production_order']])->find((int) ($data['movement_id'] ?? 0));
+
+        if (! $origin || $origin->model_type !== Process::class) {
+            throw $this->failure('invalid', 'Falta identificar el lote en el proceso que envía. Búscalo con las consultas y vuelve a proponer.');
+        }
+
+        // Pasar las unidades a OTRA referencia («reasignar» en la pantalla): el lote y destino de la otra referencia; sin proceso, el mismo
+        $target = $this->targetOf($origin, (int) ($data['destination_detail_id'] ?? 0) ?: $this->detailOfReference($origin, (string) ($data['destination_reference'] ?? ''), (string) ($data['destination_destination'] ?? '')));
+        $valid = $this->destinations($origin->model);
+
+        if ($target) {
+            $valid = $valid->prepend($origin->model)->unique('id')->values();
+            $data['destination_process_id'] = (int) ($data['destination_process_id'] ?? 0) ?: $origin->model_id;
+        }
+
+        $destination = $valid->firstWhere('id', (int) ($data['destination_process_id'] ?? 0));
+
+        if (! $destination) {
+            throw $this->failure('invalid', 'Ese proceso no es un destino válido para un traslado de otro proceso desde '.$origin->model->name.'. Los destinos válidos son: '.$valid->pluck('name')->implode(', ').'. Pasar unidades a OTRA referencia sin cambiar de proceso SÍ se puede: en ese caso manda destination_reference con esa referencia (por ejemplo «ZA462047-A») y no mandes destination_process_id. Si no es eso, pregúntale a la persona a cuál proceso va; no propongas hasta que lo diga.');
+        }
+
+        $available = $origin->availableBySize()->filter(fn (int $units) => $units > 0);
+
+        if ($available->isEmpty()) {
+            throw $this->failure('invalid', 'Ese lote no tiene unidades disponibles para enviar desde '.$origin->model->name.'. Díselo a la persona.');
+        }
+
+        $requested = collect($data['quantities'] ?? [])->mapWithKeys(fn ($row) => [(int) ($row['size_id'] ?? 0) => (int) ($row['quantity'] ?? 0)]);
+        $redistributions = collect($data['redistributions'] ?? [])
+            ->map(fn ($row) => ['output_size_id' => (int) ($row['from_size_id'] ?? 0), 'input_size_id' => (int) ($row['to_size_id'] ?? 0), 'quantity' => (int) ($row['quantity'] ?? 0)])
+            ->filter(fn (array $row) => $row['quantity'] > 0)
+            ->values();
+        $names = Size::query()->whereKey($available->keys()->merge($requested->keys())->merge($redistributions->pluck('output_size_id'))->merge($redistributions->pluck('input_size_id'))->all())->pluck('name', 'id');
+
+        $to_send = $this->quantitiesToSend($available, $requested, $redistributions, $names, filter_var($data['only_listed'] ?? false, FILTER_VALIDATE_BOOLEAN));
+
+        if ($to_send->sum() < 1) {
+            throw $this->failure('invalid', 'No hay unidades para enviar con esas cantidades. Pregúntale a la persona cuántas quiere enviar.');
+        }
+
+        $this->checkTargetSizes($target, $to_send, $names);
+
+        $order = $origin->production_order_detail?->model?->trademark?->sizes?->pluck('id') ?? collect();
+
+        $body = [
+            'movement_origin_id' => $origin->id,
+            'origin' => ['production_order_detail_id' => $origin->production_order_detail_id, 'process' => ['model_type' => Process::class, 'model_id' => $origin->model_id]],
+            'destination' => ['production_order_detail_id' => $target?->id ?? $origin->production_order_detail_id, 'process' => ['model_type' => Process::class, 'model_id' => $destination->id]],
+            'quantities' => $to_send->map(fn (int $units, int $size_id) => ['size_id' => $size_id, 'quantity' => $units])->values()->all(),
+        ];
+
+        if ($redistributions->isNotEmpty()) {
+            $body['redistributions'] = $redistributions->all();
+        }
+
+        // El FormRequest real de la ruta comprueba el permiso, el proceso asignado y el disponible
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        $sizes = $available->keys()->merge($to_send->keys())->unique()
+            ->sortBy(fn (int $size_id) => $order->search($size_id) === false ? PHP_INT_MAX : $order->search($size_id))
+            ->map(fn (int $size_id) => [
+                'size_id' => $size_id,
+                'name' => $names[$size_id] ?? null,
+                'sent' => (int) $available->get($size_id, 0),
+                'accepted' => (int) $to_send->get($size_id, 0),
+            ])->values()->all();
+
+        $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $body);
+
+        $card = [
+            'ticket' => $ticket['code'],
+            'action' => $action,
+            'kind' => $config['kind'],
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'status' => self::PENDING,
+            'expires_at' => $ticket['expires_at'],
+            'reference' => collect([$origin->production_order_detail?->model?->code, $origin->production_order_detail?->production_order?->cut])->filter()->implode('-'),
+            'from' => $origin->model->name,
+            'to' => $destination->name,
+            'target' => $target ? collect([$target->model?->code, $target->production_order?->cut])->filter()->implode('-').' · '.$target->destination : null,
+            'show_curve' => false,
+            'sizes' => $sizes,
+            'summary' => $this->summary($config['kind'], $sizes),
+            'observation' => null,
+            'observation_required' => false,
+            'editable' => $config['editable'],
+            'done' => str_replace('{destination}', $destination->name, (string) $config['done']),
+        ];
+
+        return $this->register($run_id, $card);
+    }
+
+    /**
+     * Resuelve en Kanri la referencia que dijo la persona («ZA462047-A»: el código del producto y, tras el último guion, el corte) al lote y
+     * destino que recibe, para que Blessi no tenga que buscar identificadores. Se descarta el lote y destino donde ya están las unidades; si quedan
+     * varios destinos y la persona no dijo cuál, Blessi tiene que preguntarlo.
+     */
+    private function detailOfReference(Movement $origin, string $reference, string $destination): int
+    {
+        $reference = trim($reference);
+
+        if ($reference === '') {
+            return 0;
+        }
+
+        $dash = strrpos($reference, '-');
+        $code = trim($dash === false ? $reference : substr($reference, 0, $dash));
+        $cut = $dash === false ? '' : trim(substr($reference, $dash + 1));
+
+        $details = ProductionOrderDetail::query()
+            ->where('model_type', Product::class)
+            ->whereNotNull('destination')
+            ->whereKeyNot($origin->production_order_detail_id)
+            ->whereHasMorph('model', [Product::class], fn ($query) => $query->where('code', $code))
+            ->when($cut !== '', fn ($query) => $query->whereHas('production_order', fn ($order) => $order->where('cut', $cut)))
+            ->when(trim($destination) !== '', fn ($query) => $query->where('destination', mb_strtoupper(trim($destination))))
+            ->orderBy('destination')
+            ->get();
+
+        if ($details->isEmpty()) {
+            throw $this->failure('invalid', "No encontré la referencia $reference para recibir unidades (con ese destino, distinta de donde están). Díselo a la persona y pídele que la revise.");
+        }
+
+        // Sin destino dicho, se asume el mismo destino donde ya están las unidades (de NACIONAL a NACIONAL); la tarjeta lo muestra
+        $same = trim($destination) === '' ? $details->where('destination', $origin->production_order_detail?->destination) : collect();
+
+        if ($same->count() === 1) {
+            return (int) $same->first()->id;
+        }
+
+        if ($details->count() > 1) {
+            throw $this->failure('invalid', "La referencia $reference tiene varios destinos: ".$details->pluck('destination')->implode(', ').'. Pregúntale a la persona a cuál con ask_clarification (una pregunta, una opción por destino) y vuelve a proponer con destination_destination.');
+        }
+
+        return (int) $details->first()->id;
+    }
+
+    /**
+     * El lote y destino de OTRA referencia a la que se pasan las unidades (reasignar). Tiene que ser el lote y destino de un producto
+     * (no un insumo), distinto de donde están las unidades; en la pantalla salen las mismas opciones (reassignment_options).
+     */
+    private function targetOf(Movement $origin, int $detail_id): ?ProductionOrderDetail
+    {
+        if ($detail_id < 1) {
+            return null;
+        }
+
+        $target = ProductionOrderDetail::with(['model' => ['trademark' => ['sizes']], 'production_order'])->find($detail_id);
+
+        if (! $target || $target->model_type !== Product::class || blank($target->destination)) {
+            throw $this->failure('invalid', 'Esa referencia con su destino no existe para recibir unidades. Búscala de nuevo con la consulta de referencias y destinos.');
+        }
+
+        if ((int) $target->id === (int) $origin->production_order_detail_id) {
+            throw $this->failure('invalid', 'Esa es la misma referencia y destino donde ya están las unidades. Si quiere moverlas de proceso, no mandes destination_detail_id.');
+        }
+
+        return $target;
+    }
+
+    /**
+     * Las tallas que se pasan a otra referencia tienen que ser tallas de su marca (como en la pantalla, que apaga las que no).
+     *
+     * @param  Collection<int, int>  $to_send
+     * @param  Collection<int, string>  $names
+     */
+    private function checkTargetSizes(?ProductionOrderDetail $target, Collection $to_send, Collection $names): void
+    {
+        $allowed = $target?->model?->trademark?->sizes?->pluck('id');
+
+        if (! $allowed || $allowed->isEmpty()) {
+            return;
+        }
+
+        $missing = $to_send->keys()->reject(fn (int $size_id) => $allowed->contains($size_id))->map(fn (int $size_id) => $names[$size_id] ?? $size_id)->implode(', ');
+
+        if ($missing !== '') {
+            throw $this->failure('invalid', 'La referencia '.collect([$target->model?->code, $target->production_order?->cut])->filter()->implode('-')." no maneja las tallas $missing. Dile a la persona cuáles tallas sí puede pasar y pregúntale si pasa solo esas (only_listed).");
+        }
+    }
+
+    /**
+     * Lo que se envía de cada talla. La persona dice las tallas que le importan; las demás van completas (lo disponible), salvo que haya
+     * dicho que solo esas (`only_listed`). Sin cantidades se envía todo lo disponible. Si una talla pide más de lo que hay, la falta la
+     * cubre otra talla (redistribución, igual que en la pantalla): una talla que la persona nombró solo puede dar lo que le sobra de lo que
+     * pidió y una que no nombró da de lo suyo y entonces se envía menos de esa. Lo que recibe una talla es exactamente lo que le falta.
+     *
+     * @param  Collection<int, int>  $available  Unidades disponibles por talla (solo las que tienen)
+     * @param  Collection<int, int>  $requested  Lo que la persona pidió por talla (puede traer ceros)
+     * @param  Collection<int, array{output_size_id: int, input_size_id: int, quantity: int}>  $redistributions
+     * @param  Collection<int, string>  $names
+     * @return Collection<int, int> Unidades a enviar por talla, sin ceros
+     */
+    private function quantitiesToSend(Collection $available, Collection $requested, Collection $redistributions, Collection $names, bool $only_listed): Collection
+    {
+        if ($redistributions->isNotEmpty() && $requested->isEmpty()) {
+            throw $this->failure('invalid', 'Para cubrir una talla con otra primero tienes que saber cuántas unidades por talla quiere enviar la persona.');
+        }
+
+        if ($redistributions->contains(fn (array $row) => $row['output_size_id'] < 1 || $row['input_size_id'] < 1 || $row['output_size_id'] === $row['input_size_id'])) {
+            throw $this->failure('invalid', 'Cada cambio entre tallas necesita dos tallas distintas: la que da las unidades (from_size_id) y la que cubre (to_size_id).');
+        }
+
+        $donated = $redistributions->groupBy('output_size_id')->map->sum('quantity');
+        $received = $redistributions->groupBy('input_size_id')->map->sum('quantity');
+        $implicit = $requested->isEmpty() || ! $only_listed ? $available->reject(fn (int $units, int $size_id) => $requested->has($size_id)) : collect();
+        $have = fn (int $size_id) => (int) $available->get($size_id, 0);
+        $can_give = fn (int $size_id) => $requested->has($size_id) ? max(0, $have($size_id) - (int) $requested->get($size_id)) : ($implicit->has($size_id) ? $have($size_id) : 0);
+        $name = fn (int $size_id) => $names[$size_id] ?? '';
+
+        foreach ($requested->keys()->merge($implicit->keys())->merge($donated->keys())->merge($received->keys())->unique() as $size_id) {
+            if ($donated->get($size_id, 0) > $can_give($size_id)) {
+                throw $this->failure('invalid', 'La talla '.$name($size_id).' solo puede dar '.$can_give($size_id).' unidades a otra talla. Díselo a la persona y pregúntale de cuál otra talla las toma.');
+            }
+
+            if (! $requested->has($size_id)) {
+                if ($received->get($size_id, 0) > 0) {
+                    throw $this->failure('invalid', 'La talla '.$name($size_id).' no tiene unidades pedidas, así que no necesita que la cubran con otra.');
+                }
+
+                continue;
+            }
+
+            $short = max(0, (int) $requested->get($size_id) - $have($size_id));
+            $got = (int) $received->get($size_id, 0);
+
+            if ($got > $short) {
+                throw $this->failure('invalid', 'La talla '.$name($size_id).' no necesita que la cubran con otra: tiene '.$have($size_id).' y piden '.(int) $requested->get($size_id).'.');
+            }
+
+            if ($got < $short) {
+                $donors = $available->keys()->reject(fn (int $other) => $other === $size_id)->filter(fn (int $other) => $can_give($other) - (int) $donated->get($other, 0) > 0)
+                    ->map(fn (int $other) => 'talla '.$name($other).': hasta '.($can_give($other) - (int) $donated->get($other, 0)))->implode(', ');
+
+                $size = $name($size_id);
+                $lacks = $short - $got;
+                $stock = $have($size_id);
+
+                throw $this->failure('invalid', "En la talla $size piden ".(int) $requested->get($size_id)." pero solo hay $stock: faltan $lacks. NO propongas todavía y no preguntes en texto. Dile a la persona en una frase que no se puede enviar eso porque en la talla $size solo hay $stock y llama ask_clarification UNA sola vez con DOS preguntas. La 1 (chip «Envío»): «¿Cómo lo hago?» con las opciones «Enviar solo las {$stock}» y «Redistribuir unidades por tallas» (por defecto la primera). ".($donors === ''
+                    ? 'Ninguna otra talla puede darlas, así que no hagas la pregunta 2: ofrece solo las dos opciones y, si elige redistribuir, dile que no hay de dónde. '
+                    : "La 2 (chip «Talla»): «Faltan $lacks unidades: ¿de cuál talla las tomo?» con una opción por talla que puede dar (máximo 4; con su cuántas hay en la descripción): $donors; y con only_if = {question: 1, option: «Redistribuir unidades por tallas»} para que solo salga si elige redistribuir. ").
+                    "Con la respuesta vuelve a proponer: si eligió enviar solo lo que hay, quantities con la talla $size en $stock; si redistribuye, quantities con la talla $size en ".(int) $requested->get($size_id).' y redistributions (from_size_id = la talla elegida, to_size_id = la talla '.$size.', quantity = '.$lacks.'). Si ninguna talla sola alcanza, pregúntale en texto cuántas toma de cada una.');
+            }
+        }
+
+        return $requested->filter(fn (int $units) => $units > 0)
+            ->union($implicit->map(fn (int $units, int $size_id) => $units - (int) $donated->get($size_id, 0))->filter(fn (int $units) => $units > 0));
+    }
+
+    /**
+     * Procesos a los que puede enviar uno que envía: los anteriores y los siguientes de la cadena y los de resguardo (DISEÑO, EXTRAVIADO); desde un
+     * resguardo, los de la cadena menos el primero. Es la misma regla de MovementSaveRequest y de la pantalla (reasignar otro lote queda fuera).
+     *
+     * @return Collection<int, Process>
+     */
+    private function destinations(Process $origin): Collection
+    {
+        if ($origin->isHolding()) {
+            return Process::where('settings->in_production_order', true)->whereHas('before_processes')->get()->reject->isHolding()->values();
+        }
+
+        return $origin->after_processes->merge($origin->before_processes)->merge(Process::holding()->get())->unique('id')->reject(fn (Process $process) => $process->id === $origin->id)->values();
+    }
+
+    /**
+     * La tarjeta que ve la persona: todo sale de Kanri, nada lo escribe Claude.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @param  array{code: string, expires_at: string}  $ticket
+     * @return array<string, mixed>
+     */
+    private function card(string $action, array $config, MovementDetail $detail, array $data, array $ticket, bool $show_curve): array
+    {
+        $order_detail = $detail->movement?->production_order_detail;
+        $proposed = collect($data['quantities'] ?? [])->mapWithKeys(fn ($row) => [(int) ($row['size_id'] ?? 0) => (int) ($row['quantity'] ?? 0)]);
+        $approves = $config['kind'] === 'approve';
+
+        $sizes = $detail->movement_detail_quantities->map(fn ($row) => [
+            'size_id' => $row->size_id,
+            'name' => $row->size?->name,
+            'sent' => (int) $row->quantity,
+            'accepted' => $approves ? min((int) $row->quantity, (int) ($proposed[$row->size_id] ?? $row->quantity)) : null,
+        ])->values()->all();
+
+        return [
+            'ticket' => $ticket['code'],
+            'action' => $action,
+            'kind' => $config['kind'],
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'status' => self::PENDING,
+            'expires_at' => $ticket['expires_at'],
+            'reference' => collect([$order_detail?->model?->code, $order_detail?->production_order?->cut])->filter()->implode('-'),
+            'from' => $detail->model?->model?->name,
+            'to' => $detail->movement?->model?->name,
+            'show_curve' => $show_curve,
+            'sizes' => $sizes,
+            'summary' => $this->summary($config['kind'], $sizes),
+            'observation' => $data['observation'] ?? null,
+            'observation_required' => $this->needsReason($config['kind']),
+            'editable' => $show_curve ? $config['editable'] : array_values(array_diff($config['editable'], ['quantities'])),
+            'done' => $config['done'],
+        ];
+    }
+
+    /**
+     * El resumen que Kanri arma con las cantidades del ticket (nunca con el texto de Blessi): el total aceptado de lo enviado, cada
+     * talla que cambia y, si no cambia ninguna, que todas van completas.
+     *
+     * @param  array<int, array{name: ?string, sent: int, accepted: ?int}>  $sizes
+     * @return array<int, string>
+     */
+    private function summary(string $kind, array $sizes): array
+    {
+        $sent = array_sum(array_column($sizes, 'sent'));
+
+        if ($kind === 'cancel') {
+            return ["Cancelas el traslado completo ($sent unidades)"];
+        }
+
+        if ($kind === 'send') {
+            $total = array_sum(array_column($sizes, 'accepted'));
+            $lines = array_map(
+                fn ($size) => 'Talla '.$size['name'].': '.$size['accepted'].' '.($size['accepted'] === 1 ? 'unidad' : 'unidades'),
+                array_values(array_filter($sizes, fn ($size) => $size['accepted'] > 0))
+            );
+
+            return [...$lines, "Total: $total ".($total === 1 ? 'unidad' : 'unidades')];
+        }
+
+        if ($kind !== 'approve') {
+            return ["Rechazas el traslado completo ($sent unidades)"];
+        }
+
+        $changes = array_values(array_filter($sizes, fn ($size) => $size['accepted'] < $size['sent']));
+
+        if ($changes === []) {
+            return ["Todas las tallas completas ($sent)"];
+        }
+
+        return array_merge(
+            ['Aceptas '.array_sum(array_column($sizes, 'accepted'))." de $sent"],
+            array_map(fn ($size) => 'Talla '.$size['name'].": {$size['accepted']} de {$size['sent']}", $changes)
+        );
+    }
+
     /**
      * Lo que se envía a la ruta: lo del ticket y, de lo editable, lo que la persona cambió. Cada talla aceptada no puede superar lo
      * enviado y rechazar exige el motivo; si no, lanza una validación y el ticket sigue sirviendo.
@@ -422,25 +808,5 @@ class AssistantActionService
     private function needsReason(string $kind): bool
     {
         return in_array($kind, ['decline', 'cancel'], true);
-    }
-
-    private function failureText(McpFailure $failure): string
-    {
-        $payload = $failure->payload;
-
-        if (($payload['type'] ?? null) === 'validation') {
-            return collect($payload['errors'] ?? [])->flatten()->first() ?: 'Kanri no aceptó la acción.';
-        }
-
-        if (($payload['type'] ?? null) === 'permission') {
-            return 'No tienes permiso para realizar esta acción en Kanri.';
-        }
-
-        return 'Kanri no pudo completar la acción en este momento. Inténtalo de nuevo en Kanri.';
-    }
-
-    private function failure(string $type, string $message): McpFailure
-    {
-        return new McpFailure(['ok' => false, 'type' => $type, 'message' => $message]);
     }
 }

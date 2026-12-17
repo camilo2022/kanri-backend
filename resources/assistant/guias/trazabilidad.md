@@ -135,6 +135,53 @@ ORDER BY i.created_at DESC
 LIMIT 20
 ```
 
+**Dónde puede enviar la persona un lote** (para enviar un traslado). Con `only_for_me`: los movimientos del lote en los procesos que la persona tiene asignados (los de tus instrucciones) con inventario. `movement_id` y `process_id` son para ti, nunca los muestres. Si el lote está en varios de sus procesos o tiene varios destinos con inventario, pregunta cuál con la tarjeta de aclaración; no elijas tú. El inventario de la tarjeta lo calcula Kanri: esta consulta solo sirve para encontrar el movimiento.
+
+```sql
+SELECT t.movement_id, t.process_id, t.`Proceso`, t.`Referencia`, t.`Destino`, t.`Llegaron` - t.`Salieron` AS `Inventario`
+FROM (
+SELECT m.id AS movement_id, p.id AS process_id, p.name AS `Proceso`, CONCAT(COALESCE(pd.code, pr.code), '-', po.cut) AS `Referencia`, d.destination AS `Destino`,
+ COALESCE((SELECT SUM(q.quantity) FROM movement_details i JOIN movement_detail_quantities q ON q.movement_detail_id = i.id AND q.size_id IS NOT NULL WHERE i.movement_id = m.id AND i.status = 'Aprobado'), 0) AS `Llegaron`,
+ COALESCE((SELECT SUM(q.quantity) FROM movement_details o JOIN movement_detail_quantities q ON q.movement_detail_id = o.id AND q.size_id IS NOT NULL WHERE o.model_type = 'App\\Models\\Movement' AND o.model_id = m.id AND o.status IN ('Aprobado', 'Pendiente')), 0) AS `Salieron`
+FROM movements m
+JOIN subitems p ON p.id = m.model_id
+JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'
+JOIN production_order_details d ON d.id = m.production_order_detail_id
+JOIN production_orders po ON po.id = d.production_order_id
+JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
+JOIN products pr ON pr.id = ts.product_id
+LEFT JOIN products pd ON pd.id = d.model_id AND d.model_type = 'App\\Models\\Product'
+WHERE m.model_type = 'App\\Models\\Process' AND p.name IN ('[PROCESOS_DE_LA_PERSONA]') AND (pr.code = '[REFERENCIA]' OR pd.code = '[REFERENCIA]') AND po.cut = '[CORTE]'
+) t
+WHERE t.`Llegaron` - t.`Salieron` > 0
+ORDER BY t.`Proceso`, t.`Destino`
+```
+
+**A qué procesos puede enviar un proceso** (solo si la persona no dijo a cuál va). Con `only_for_me`: los procesos anteriores y siguientes en la cadena de [PROCESO_ID] (el `process_id` de la consulta anterior). Además valen los procesos de resguardo (DISEÑO y EXTRAVIADO). Si propones uno que no vale, la herramienta te devuelve la lista válida: ofrécela a la persona con la tarjeta de aclaración. El destino es el mismo lote y destino salvo que la persona quiera pasar las unidades a otra referencia (consulta siguiente).
+
+```sql
+SELECT s.id AS process_id, s.name AS `Proceso`
+FROM model_has_subitems h
+JOIN subitems s ON s.id = h.model_id
+WHERE h.model_type = 'App\\Models\\Process' AND h.subitem_id = [PROCESO_ID]
+UNION
+SELECT s.id, s.name
+FROM model_has_subitems h
+JOIN subitems s ON s.id = h.subitem_id
+WHERE h.model_type = 'App\\Models\\Process' AND h.model_id = [PROCESO_ID]
+```
+
+**A qué referencia puede pasar unidades** (cuando la persona quiere pasar las unidades de un lote a OTRA referencia, por ejemplo «pasa todo de MV663073-A a ZA462047-A»). Con `only_for_me`: los lotes y destinos de la referencia que recibe. `destination_detail_id` es para ti, nunca lo muestres. Si tiene varios destinos y no dijo cuál, pregunta con la tarjeta de aclaración. Es el mismo proceso, salvo que la persona diga otro.
+
+```sql
+SELECT d.id AS destination_detail_id, CONCAT(p.code, '-', po.cut) AS `Referencia`, d.destination AS `Destino`
+FROM production_order_details d
+JOIN production_orders po ON po.id = d.production_order_id
+JOIN products p ON p.id = d.model_id AND d.model_type = 'App\\Models\\Product'
+WHERE d.destination IS NOT NULL AND p.code = '[REFERENCIA]' AND po.cut = '[CORTE]'
+ORDER BY d.destination
+```
+
 **Lo que llegó a un proceso entre dos fechas** (una sola fecha: la misma en [DESDE] y [HASTA]).
 
 ```sql
