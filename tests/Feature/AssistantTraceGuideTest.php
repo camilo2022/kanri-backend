@@ -178,7 +178,7 @@ class AssistantTraceGuideTest extends TestCase
         $gate = app(SqlGate::class);
         $count = 0;
 
-        foreach (['trazabilidad', 'programacion', 'productividad', 'producto'] as $guide) {
+        foreach (['trazabilidad', 'programacion', 'productividad', 'producto', 'turnos'] as $guide) {
             preg_match_all('/```sql
 (.*?)```/s', file_get_contents(resource_path("assistant/guias/{$guide}.md")), $blocks);
 
@@ -203,7 +203,7 @@ class AssistantTraceGuideTest extends TestCase
 
     public function test_el_ejemplo_sin_resultados_empieza_con_no_hay_en_las_guias_y_en_las_instrucciones(): void
     {
-        foreach (['trazabilidad', 'programacion', 'productividad'] as $guide) {
+        foreach (['trazabilidad', 'programacion', 'productividad', 'turnos'] as $guide) {
             $text = file_get_contents(resource_path("assistant/guias/{$guide}.md"));
 
             $this->assertSame(1, preg_match('/Ejemplo sin resultados: «([^»]+)»/u', $text, $example), "{$guide}: falta el ejemplo sin resultados");
@@ -268,7 +268,7 @@ class AssistantTraceGuideTest extends TestCase
 
     public function test_las_guias_no_usan_palabras_que_la_gente_no_entiende(): void
     {
-        foreach (['trazabilidad', 'programacion', 'productividad'] as $guide) {
+        foreach (['trazabilidad', 'programacion', 'productividad', 'turnos'] as $guide) {
             $text = file_get_contents(resource_path("assistant/guias/{$guide}.md"));
             $before_suggestions = explode('## Sugerencias', $text)[0];
             $presentation = explode('## Cómo presentar el resultado', $before_suggestions)[1] ?? '';

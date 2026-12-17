@@ -2,12 +2,12 @@
 
 namespace App\Http\Requests\Productivity;
 
-use App\Models\Productivity;
-
 use App\Models\Operation;
 use App\Models\Process;
+use App\Models\Productivity;
 use App\Models\Subprocess;
 use App\Services\PermissionService;
+use App\Services\ProductivityAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -44,15 +44,26 @@ class ProductivityAllRequest extends FormRequest
                 default => 0,
             }],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
-            // Turnos de un día (tableros)
             'date' => ['nullable', 'date_format:Y-m-d'],
-            // Rango de fechas del listado de turnos
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'page' => ['nullable', 'numeric'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Productivity::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $access = app(ProductivityAccessService::class);
+
+            $access->check($validator, $this->user(), $access->processesOf($this->input('model_type'), (int) $this->input('model_id')), 'model_id', 'No tienes asignado el proceso de este elemento.');
+        });
     }
 
     public function attributes(): array

@@ -12,12 +12,6 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
-/**
- * Aprobar un traslado con lo mínimo: `movement_detail_id` y, si hace falta, las cantidades aceptadas por talla y la observación.
- * El origen, el destino y el estado se derivan siempre del traslado real (lo que mande el cliente se ignora). Sin cantidades se
- * acepta todo lo enviado; con cantidades, las tallas mencionadas usan su valor y las no mencionadas se aceptan completas (para
- * «no llegó nada de esta talla» se manda esa talla con 0). Sigue aceptando el cuerpo completo que manda la pantalla.
- */
 class MovementApproveRequest extends FormRequest
 {
     protected function failedValidation(Validator $validator)
@@ -107,12 +101,10 @@ class MovementApproveRequest extends FormRequest
                 $validator->errors()->add('movement_origin_id', 'No tienes asignado el proceso de este movimiento.');
             }
 
-
             $origin_id = $this->input('origin.process.model_id');
             $destination_id = $this->input('destination.process.model_id');
             $from_productivity = $this->input('origin.process.model_type') === ProductivityDetail::class;
 
-            // Al primer proceso (Corte) solo se ingresa desde Productividad: el origen debe ser un registro de trabajo
             $destination_process = is_numeric($destination_id) ? Process::find((int) $destination_id) : null;
 
             if ($destination_process?->isFirst()) {

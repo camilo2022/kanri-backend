@@ -161,6 +161,7 @@ class ProcessController extends Controller
      *     @OA\Parameter(name="in_technical_sheet", in="query", required=false, description="Solo los procesos con `settings.in_technical_sheet` verdadero.", @OA\Schema(type="boolean", example=true)),
      *     @OA\Parameter(name="in_production_order", in="query", required=false, description="Solo los procesos con `settings.in_production_order` verdadero.", @OA\Schema(type="boolean", example=true)),
      *     @OA\Parameter(name="with_typologies", in="query", required=false, description="Incluir las tipologías de cada proceso (`typologies`).", @OA\Schema(type="boolean", example=false)),
+     *     @OA\Parameter(name="assigned", in="query", required=false, description="Solo los procesos que la persona tiene asignados (`User::processes()`); sin procesos asignados la lista queda vacía.", @OA\Schema(type="boolean", example=false)),
      *     @OA\Parameter(name="process_id", in="query", required=false, description="Excluye de la lista al proceso con este identificador.", @OA\Schema(type="integer", example=206)),
      *     @OA\Response(
      *         response=200,
@@ -207,6 +208,9 @@ class ProcessController extends Controller
                 })
                 ->when($request->boolean('with_typologies'), function ($query) {
                     return $query->with(['typologies']);
+                })
+                ->when($request->boolean('assigned'), function ($query) use ($request) {
+                    return $query->whereIn('id', $request->user()->processes()->pluck('subitems.id'));
                 })
                 ->when($request->filled('process_id'), function ($query) use ($request) {
                     return $query->where('id', '<>', $request->integer('process_id'));

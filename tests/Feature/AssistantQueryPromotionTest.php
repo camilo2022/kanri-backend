@@ -191,7 +191,7 @@ class AssistantQueryPromotionTest extends TestCase
 
     public function test_las_instrucciones_y_las_guias_ya_no_piden_listar_hasta_diez_en_el_texto(): void
     {
-        foreach (['trazabilidad', 'programacion', 'productividad'] as $guide) {
+        foreach (['trazabilidad', 'programacion', 'productividad', 'turnos'] as $guide) {
             $this->assertStringNotContainsString('dime si quieres verlos todos', file_get_contents(resource_path("assistant/guias/{$guide}.md")));
         }
 
