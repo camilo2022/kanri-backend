@@ -11,12 +11,12 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Qué procesos puede usar una persona en productividad. Es la misma regla de Movimientos: solo los procesos que tiene asignados
- * (`User::processes()`); un subproceso o una operación se rige por el proceso al que pertenece. No hay atajo para nadie (tampoco el
- * superadmin: a él se le asignan los procesos como a los demás), y quien no tiene procesos no ve ni hace nada. Los FormRequest de
- * productividad la usan en `withValidator`; el mensaje es el mismo en todos para que la pantalla y Blessi lo muestren igual.
+ * Qué procesos puede usar una persona: solo los que tiene asignados (`User::processes()`); un subproceso o una operación se rige por
+ * el proceso al que pertenece. Es la regla única de Movimientos y de Productividad: sus FormRequest la usan en `withValidator` (o en un
+ * `in:`) y sus listados la usan para filtrar. No hay atajo para nadie (tampoco el superadmin: a él se le asignan los procesos como a
+ * los demás), y quien no tiene procesos no ve ni hace nada.
  */
-class ProductivityAccessService
+class ProcessAccessService
 {
     public const MESSAGE = 'No tienes asignado el proceso de este turno.';
 

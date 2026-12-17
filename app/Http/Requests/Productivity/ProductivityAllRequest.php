@@ -7,7 +7,7 @@ use App\Models\Process;
 use App\Models\Productivity;
 use App\Models\Subprocess;
 use App\Services\PermissionService;
-use App\Services\ProductivityAccessService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -60,7 +60,7 @@ class ProductivityAllRequest extends FormRequest
                 return;
             }
 
-            $access = app(ProductivityAccessService::class);
+            $access = app(ProcessAccessService::class);
 
             $access->check($validator, $this->user(), $access->processesOf($this->input('model_type'), (int) $this->input('model_id')), 'model_id', 'No tienes asignado el proceso de este elemento.');
         });

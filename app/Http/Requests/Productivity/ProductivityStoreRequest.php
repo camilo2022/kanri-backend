@@ -5,6 +5,7 @@ namespace App\Http\Requests\Productivity;
 use App\Models\Productivity;
 use App\Models\Process;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -50,6 +51,13 @@ class ProductivityStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOf($this->input('model_type'), (int) $this->input('model_id')), 'model_id', 'No tienes asignado el proceso de este turno.');
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }

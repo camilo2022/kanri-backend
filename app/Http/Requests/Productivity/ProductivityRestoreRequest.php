@@ -4,6 +4,7 @@ namespace App\Http\Requests\Productivity;
 
 use App\Models\Productivity;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -47,6 +48,13 @@ class ProductivityRestoreRequest extends FormRequest
             }
 
             $shift = Productivity::onlyTrashed()->find($this->input('id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift($shift), 'id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
             if (Productivity::where('model_type', $shift->model_type)
                 ->where('model_id', $shift->model_id)

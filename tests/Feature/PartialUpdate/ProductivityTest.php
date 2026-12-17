@@ -25,6 +25,11 @@ class ProductivityTest extends TestCase
         $this->travelTo(Carbon::parse('2037-06-15 10:00:00'));
     }
 
+    private function actAsUpdater(): void
+    {
+        $this->actingAsUpdater('Productivity')->processes()->sync([Process::orderBy('id')->first()->id]);
+    }
+
     private function shift(string $date, string $start = '08:00', string $end = '17:00', array $settings = ['goal_hour' => 300, 'break' => ['start' => '12:00', 'end' => '13:00']]): Productivity
     {
         $shift = new Productivity;
@@ -79,7 +84,7 @@ class ProductivityTest extends TestCase
     public function test_each_field_of_a_pending_shift_changes_alone(): void
     {
         $shift = $this->shift('2037-06-16');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $cases = [
             'date' => ['2037-06-17', ['date']],
@@ -103,7 +108,7 @@ class ProductivityTest extends TestCase
     public function test_the_current_hour_and_past_dates_are_only_checked_when_those_fields_arrive(): void
     {
         $shift = $this->shift('2037-06-15', '12:00', '17:00');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['settings' => ['goal_hour' => 400]])->assertOk();
         $this->edit($shift, ['start_time' => '11:00'])->assertOk();
@@ -117,7 +122,7 @@ class ProductivityTest extends TestCase
     public function test_the_stored_hours_are_used_when_only_one_of_them_arrives(): void
     {
         $shift = $this->shift('2037-06-16', '08:00', '17:00');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['end_time' => '07:30'])->assertStatus(422)->assertJsonValidationErrors(['end_time']);
         $this->edit($shift, ['start_time' => '17:00'])->assertStatus(422)->assertJsonValidationErrors(['end_time']);
@@ -128,7 +133,7 @@ class ProductivityTest extends TestCase
     public function test_an_in_progress_shift_only_accepts_a_later_end_time(): void
     {
         $shift = $this->shift('2037-06-15', '08:00', '17:00');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['end_time' => '09:00'])->assertStatus(422)->assertJsonValidationErrors(['end_time']);
         $this->edit($shift, ['date' => '2037-06-16', 'start_time' => '07:00', 'settings' => ['goal_hour' => 1]])
@@ -144,7 +149,7 @@ class ProductivityTest extends TestCase
     public function test_finished_and_missing_shifts_cannot_be_edited(): void
     {
         $finished = $this->shift('2037-06-14');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($finished, ['end_time' => '18:00'])->assertStatus(422)->assertJsonValidationErrors(['id']);
         $this->putJson('/api/productivity/update/99999999', ['end_time' => '18:00'])->assertStatus(422)->assertJsonValidationErrors(['id']);
@@ -153,7 +158,7 @@ class ProductivityTest extends TestCase
     public function test_empty_fields_no_fields_and_unchanged_values_are_rejected(): void
     {
         $shift = $this->shift('2037-06-16');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['end_time' => ''])->assertStatus(422)->assertJsonValidationErrors(['end_time']);
         $this->edit($shift, ['date' => ''])->assertStatus(422)->assertJsonValidationErrors(['date']);
@@ -168,7 +173,7 @@ class ProductivityTest extends TestCase
         $process->settings = (object) array_merge((array) $process->settings, ['productivity_measurement' => 'lots']);
         $process->save();
         $shift = $this->shift('2037-06-16', settings: ['goal_hour' => 100, 'break' => ['start' => '12:00', 'end' => '13:00']]);
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['end_time' => '18:00'])->assertOk();
         $this->edit($shift, ['settings' => ['goal_hour' => null]])->assertStatus(422)->assertJsonValidationErrors(['settings.goal_hour']);
@@ -179,7 +184,7 @@ class ProductivityTest extends TestCase
     {
         $shift = $this->shift('2037-06-16');
         $row = $this->row($shift, '2037-06-16 09:00:00', '2037-06-16 10:00:00');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['settings' => ['goal_hour' => 500]])->assertOk();
         $this->edit($shift, ['end_time' => '18:00'])->assertOk();
@@ -197,7 +202,7 @@ class ProductivityTest extends TestCase
     {
         $shift = $this->shift('2037-06-16');
         $this->row($shift, '2037-06-16 09:00:00', '2037-06-16 16:00:00');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['end_time' => '15:00'])->assertStatus(422)->assertJsonValidationErrors(['end_time']);
         $this->edit($shift, ['start_time' => '12:00'])->assertStatus(422)->assertJsonValidationErrors(['end_time']);
@@ -207,7 +212,7 @@ class ProductivityTest extends TestCase
     public function test_the_audit_only_records_the_field_that_changed(): void
     {
         $shift = $this->shift('2037-06-16');
-        $this->actingAsUpdater('Productivity');
+        $this->actAsUpdater();
 
         $this->edit($shift, ['end_time' => '18:00'])->assertOk();
 

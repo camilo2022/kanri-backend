@@ -9,6 +9,7 @@ use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\Size;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -97,7 +98,7 @@ class MovementSaveRequest extends FormRequest
         $validator->after(function ($validator) {
             $movement_origin = Movement::find($this->input('movement_origin_id'));
 
-            if ($movement_origin && ! $this->user()->processes()->whereKey($movement_origin->model_id)->exists()) {
+            if ($movement_origin && ! app(ProcessAccessService::class)->allows($this->user(), [$movement_origin->model_id])) {
                 $validator->errors()->add('movement_origin_id', 'No tienes asignado el proceso de este movimiento.');
             }
 

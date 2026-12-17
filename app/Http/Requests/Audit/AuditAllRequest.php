@@ -57,6 +57,7 @@ use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -148,6 +149,18 @@ class AuditAllRequest extends FormRequest
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty() || ($this->route()?->defaults['model'] ?? null) !== Productivity::class) {
+                return;
+            }
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift(Productivity::withTrashed()->find($this->route('id'))), 'id');
+        });
     }
 
     public function attributes(): array

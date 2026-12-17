@@ -4,6 +4,7 @@ namespace App\Http\Requests\Productivity;
 
 use App\Models\Productivity;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -47,6 +48,13 @@ class ProductivityDeleteRequest extends FormRequest
             }
 
             $shift = Productivity::find($this->input('id'));
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift($shift), 'id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
 
             if ($shift->status !== Productivity::PENDING) {
                 $validator->errors()->add('id', $shift->status === Productivity::IN_PROGRESS

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Movement;
 use App\Models\Movement;
 use App\Models\Process;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -37,7 +38,7 @@ class MovementAllRequest extends FormRequest
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
             'with_stock' => ['nullable', 'boolean'],
-            'process_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Process::ITEM_ID, 'in:'.($this->user()->processes()->pluck('subitems.id')->implode(',') ?: '0')],
+            'process_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Process::ITEM_ID, 'in:'.(app(ProcessAccessService::class)->assigned($this->user())->implode(',') ?: '0')],
             'production_order_detail_id' => ['nullable', 'integer', 'exists:production_order_details,id'],
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Movement::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],

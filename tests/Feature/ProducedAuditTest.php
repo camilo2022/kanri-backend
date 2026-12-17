@@ -120,6 +120,7 @@ class ProducedAuditTest extends TestCase
     {
         $work = $this->makeWork();
         $user = $this->makeUser(['productivity.audit']);
+        $user->processes()->sync([$this->process->id]);
         $url = 'http://kanri-backend.test/api/productivity/details/workstation/'.str_repeat('a', 8).'/plus';
 
         // Dos clics anteriores a la etapa 5: el total vivía en settings.produced del JSON

@@ -143,7 +143,7 @@ class AssistantActionService
      */
     public function ensureProcessAssigned(User $user, int $process_id): void
     {
-        if ($process_id < 1 || ! $user->processes()->whereKey($process_id)->exists()) {
+        if (! app(ProcessAccessService::class)->allows($user, [$process_id])) {
             $name = Process::query()->whereKey($process_id)->value('name');
 
             throw $this->failure('invalid', 'La persona no tiene asignado el proceso '.($name ?: 'de esta acción').', así que no puede hacer cambios ahí. Díselo y no propongas la acción.');
@@ -237,7 +237,7 @@ class AssistantActionService
             return $this->resolve($message, self::ERROR, 'Esta acción ya no está disponible desde el chat. Hazla en Kanri.');
         }
 
-        if (isset($ticket['process_id']) && ! $user->processes()->whereKey($ticket['process_id'])->exists()) {
+        if (isset($ticket['process_id']) && ! app(ProcessAccessService::class)->allows($user, [$ticket['process_id']])) {
             $tickets->claim($code, $user);
 
             return $this->resolve($message, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');

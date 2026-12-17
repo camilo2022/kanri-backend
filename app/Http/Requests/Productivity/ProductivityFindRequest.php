@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Productivity;
 
+use App\Models\Productivity;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -36,6 +38,18 @@ class ProductivityFindRequest extends FormRequest
         return [
             'id' => ['required', 'exists:productivity,id,deleted_at,NULL'],
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift(Productivity::find($this->input('id'))), 'id');
+        });
     }
 
     public function attributes(): array

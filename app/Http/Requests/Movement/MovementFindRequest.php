@@ -4,6 +4,7 @@ namespace App\Http\Requests\Movement;
 
 use App\Models\Movement;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -48,7 +49,7 @@ class MovementFindRequest extends FormRequest
         $validator->after(function ($validator) {
             $movement = Movement::find($this->route('id'));
 
-            if ($movement && ! $this->user()->processes()->whereKey($movement->model_id)->exists()) {
+            if ($movement && ! app(ProcessAccessService::class)->allows($this->user(), [$movement->model_id])) {
                 $validator->errors()->add('id', 'No tienes asignado el proceso de este movimiento.');
             }
         });

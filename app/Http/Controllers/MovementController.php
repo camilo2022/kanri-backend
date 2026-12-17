@@ -23,6 +23,7 @@ use App\Models\ProductionOrderDetail;
 use App\Models\ProductivityDetail;
 use App\Models\Trademark;
 use App\Services\MovementDetailService;
+use App\Services\ProcessAccessService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -254,7 +255,7 @@ class MovementController extends Controller
                     return $query->withStock();
                 })
                 ->where('model_type', Process::class)
-                ->whereIn('model_id', $request->user()->processes()->pluck('subitems.id'))
+                ->whereIn('model_id', app(ProcessAccessService::class)->assigned($request->user()))
                 ->when($request->filled('process_id'), function ($query) use ($request) {
                     return $query->where('model_id', $request->integer('process_id'));
                 })

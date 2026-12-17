@@ -6,6 +6,7 @@ use App\Models\Process;
 use App\Models\Productivity;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
+use App\Services\ProcessAccessService;
 use App\Services\ProductivityDetailService;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\Validator;
@@ -83,6 +84,13 @@ class ProductivityUpdateRequest extends FormRequest
             if (! $shift) {
                 $validator->errors()->add('id', 'El turno no existe o está desactivado.');
 
+                return;
+            }
+
+            $access = app(ProcessAccessService::class);
+            $access->check($validator, $this->user(), $access->processesOfShift($shift), 'id');
+
+            if ($validator->errors()->has('id')) {
                 return;
             }
 
