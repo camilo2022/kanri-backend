@@ -464,7 +464,7 @@ return [
         // Quien trabaja productividad ve el código de la referencia de cada lote (como la pantalla de trabajos del turno)
         'products' => [0 => 'products.all', 1 => 'productivity.find'],
         'technical_sheets' => [0 => 'products.all', 1 => 'productivity.find'],
-        'technical_sheet_details' => [0 => 'products.all'],
+        'technical_sheet_details' => [0 => 'products.all', 1 => 'productivity.find'],
         'model_has_product' => [0 => 'products.all'],
         'model_has_production_order' => [0 => 'technical_sheets.production_orders.all'],
         'productivity' => [0 => 'productivity.all' ],

@@ -78,6 +78,19 @@ class ModuleNavigationTest extends TestCase
             ->assertJsonValidationErrors(['url', 'permission_id']);
     }
 
+    public function test_format_errors_explain_the_rule(): void
+    {
+        $this->admin();
+
+        $this->postJson('/api/navegation/modules/store', ['name' => 'Ztest 1', 'icon' => 'ztest', 'has_submodules' => false, 'url' => '/prueba-claude', 'permission_id' => $this->permission('formato')->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'name' => 'Usa solo letras y espacios; no se permiten números ni símbolos.',
+                'url' => 'Usa letras minúsculas, guion bajo y barras, sin guion medio ni números, por ejemplo /tipos_bota.',
+                'icon' => 'Debe ser el nombre de un ícono, por ejemplo FaHome.',
+            ]);
+    }
+
     public function test_a_direct_page_needs_url_and_permission(): void
     {
         $this->admin();

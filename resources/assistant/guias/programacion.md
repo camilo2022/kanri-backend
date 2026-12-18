@@ -198,6 +198,81 @@ WHERE (pr.code = '[REFERENCIA]' OR po.id IN (SELECT dp.production_order_id FROM 
 ORDER BY tsd.model_id
 ```
 
+## Por programar y por reprogramar (Gestión de producción)
+
+Es lo que la programadora ve en los paneles «Programar» y «Reprogramar» de Gestión de producción. Gestión de producción se trabaja POR COLECCIÓN: estas listas son de una sola colección ([COLECCION_ID]) y su nombre va en el título de las tablas, no como columna. Se piden siempre las dos juntas. Cada consulta se usa tal cual: no armes otra ni cambies sus reglas.
+
+- **Por programar:** lotes que pueden recibir fecha en el proceso: el lote no está cancelado, su ficha no está pendiente, el proceso está «En revision» o «Aprobado» en la ficha y el lote aún no tiene fecha en ese proceso. Desde el segundo proceso de la línea, además ya le llegó al proceso un ingreso aprobado (el primer proceso, CORTE, no lo necesita).
+- **Por reprogramar:** lotes con fecha ya pasada en un proceso que mide productividad y donde NO se trabajó nada (ni un registro de trabajo ni un ingreso al proceso). Las fechas con trabajo hecho no salen.
+- **Colección:** sin colección no se consulta y NUNCA la supongas (ni «la más reciente»): la elige la persona. Si la frase ya la nombra («la C52026», «correría 5 de 2026»), úsala sin preguntar (su id sale de `coleccion_por_nombre`). Si no la nombra y no hay una elegida antes en la conversación: (1) ejecuta `colecciones_recientes` con only_for_me=true, (2) pregunta con ask_clarification «¿De qué colección?», chip «Colección», una opción por colección con la etiqueta solo el código («C52026») y su descripción («CORRERIA 5 2026»), la más reciente por defecto, (3) termina ahí y espera la respuesta; no ejecutes `por_programar_proceso` ni `por_reprogramar_proceso` antes. La persona también puede escribir otra y entonces la buscas por su nombre. Solo hay UNA ronda de aclaración: si además la frase es ambigua entre Gestión y turno, las dos preguntas van en LA MISMA tarjeta (primero dónde y, como segunda cara, la colección con depends_on la opción «Gestión de producción»); nunca se pregunta la colección en una segunda tarjeta, porque la herramienta ya no deja preguntar. Una vez elegida, úsala en el resto de la conversación sin volver a preguntar, a menos que pida otra: como el historial no trae los resultados de las consultas, vuelve a buscar su id con `coleccion_por_nombre`.
+- **[COLECCION_ID]:** el id de la colección elegida (sale de `colecciones_recientes` o de buscarla por su nombre).
+- **[LUGAR_EXCLUIDO]:** el lugar de producción que NO pasa por el proceso. ALISTAMIENTO, CONFECCION y ENSAMBLE: SATELITE (los lotes de satélite no pasan por ahí). CORTE, PRETINTORERIA, LAVANDERIA y TERMINACIÓN: NINGUNO. SATELITE como proceso todavía no está cubierto: si la persona pide por programar o por reprogramar de SATELITE, o de un proceso que no está en esta lista, dile que esa lista por ahora se consulta en la pantalla de Gestión de producción y no armes una lista con la regla incompleta.
+- **[HOY]:** la fecha de hoy del contexto, 'AAAA-MM-DD'.
+- **Alcance:** el trabajo y los ingresos se leen solo de los procesos que la persona tiene asignados (están en el contexto de la conversación). Por eso: «por programar» del primer proceso (CORTE) se calcula siempre; «por programar» de los demás procesos y «por reprogramar» de cualquier proceso solo se calculan si el proceso está entre los asignados de la persona. De otro proceso, o si la persona no tiene procesos asignados, dile que esa lista se consulta en la pantalla de Gestión de producción y no muestres una lista vacía como si no hubiera nada. Si la respuesta de una consulta trae un aviso de alcance, haz lo mismo.
+
+### colecciones_recientes
+
+Las cuatro colecciones más recientes con fichas aprobadas o en revisión (la pantalla de Gestión de producción lista todas, sin filtro; aquí se ofrecen las más recientes para elegir). Se ordenan por año y por correría, de la más nueva a la más vieja. En la tarjeta cada opción lleva como etiqueta el código y como descripción su nombre, por ejemplo «C52026» y «CORRERIA 5 2026».
+
+```sql
+SELECT col.id AS `Id`, col.name AS `Colección`, col.description AS `Descripción`
+FROM subitems col
+JOIN items ic ON ic.id = col.item_id AND ic.name = 'Colección'
+WHERE EXISTS (SELECT 1 FROM technical_sheets ts WHERE ts.collection_id = col.id AND ts.status <> 'Pendiente')
+ORDER BY RIGHT(col.name, 4) DESC, SUBSTRING(col.name, 2, 1) DESC
+LIMIT 4
+```
+
+### coleccion_por_nombre
+
+El id de una colección por su código, para usarlo como [COLECCION_ID]. [NOMBRE_COLECCION] es el código tal como lo eligió o lo escribió la persona, por ejemplo C52026.
+
+```sql
+SELECT col.id AS `Id`, col.name AS `Colección`, col.description AS `Descripción`
+FROM subitems col
+JOIN items ic ON ic.id = col.item_id AND ic.name = 'Colección'
+WHERE col.name = '[NOMBRE_COLECCION]'
+```
+
+### por_programar_proceso
+
+Lotes listos para ponerles fecha en un proceso, de una colección.
+
+```sql
+SELECT CONCAT(pr.code, '-', po.cut) AS `Referencia`, po.status AS `Estado del lote`, po.production_place AS `Lugar`, COALESCE(u.unidades, 0) AS `Unidades del lote`
+FROM production_orders po
+JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
+JOIN products pr ON pr.id = ts.product_id
+LEFT JOIN (SELECT dp.production_order_id, SUM(q.quantity) AS unidades FROM production_order_details dp JOIN production_order_detail_quantities q ON q.production_order_detail_id = dp.id WHERE dp.model_type = 'App\\Models\\Product' GROUP BY dp.production_order_id) u ON u.production_order_id = po.id
+WHERE ts.collection_id = [COLECCION_ID] AND po.status <> 'Cancelado' AND po.production_place <> '[LUGAR_EXCLUIDO]' AND ts.status <> 'Pendiente'
+AND EXISTS (SELECT 1 FROM technical_sheet_details tsd WHERE tsd.technical_sheet_id = ts.id AND tsd.model_type = 'App\\Models\\Process' AND tsd.model_id = [PROCESO_ID] AND tsd.status IN ('En revision', 'Aprobado'))
+AND NOT EXISTS (SELECT 1 FROM production_order_details d WHERE d.production_order_id = po.id AND d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND COALESCE(JSON_TYPE(JSON_EXTRACT(d.settings, '$.date')), 'NULL') <> 'NULL')
+AND (NOT EXISTS (SELECT 1 FROM model_has_subitems h JOIN subitems sb ON sb.id = h.subitem_id JOIN items ib ON ib.id = sb.item_id AND ib.name = 'Procesos' WHERE h.model_type = 'App\\Models\\Process' AND h.model_id = [PROCESO_ID])
+  OR EXISTS (SELECT 1 FROM production_order_details dp2 JOIN movements m ON m.production_order_detail_id = dp2.id AND m.model_type = 'App\\Models\\Process' AND m.model_id = [PROCESO_ID] JOIN movement_details md ON md.movement_id = m.id AND md.status = 'Aprobado' WHERE dp2.production_order_id = po.id AND dp2.model_type = 'App\\Models\\Product'))
+ORDER BY `Referencia`
+```
+
+### por_reprogramar_proceso
+
+Fechas de un proceso que ya pasaron sin que el lote se trabajara, de una colección.
+
+```sql
+SELECT CONCAT(pr.code, '-', po.cut) AS `Referencia`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS `Fecha programada`, po.production_place AS `Lugar`
+FROM production_order_details d
+JOIN production_orders po ON po.id = d.production_order_id
+JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
+JOIN products pr ON pr.id = ts.product_id
+WHERE d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID] AND COALESCE(JSON_TYPE(JSON_EXTRACT(d.settings, '$.date')), 'NULL') <> 'NULL' AND JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) < '[HOY]'
+AND ts.collection_id = [COLECCION_ID] AND po.status <> 'Cancelado' AND po.production_place <> '[LUGAR_EXCLUIDO]'
+AND EXISTS (SELECT 1 FROM subitems sp WHERE sp.id = [PROCESO_ID] AND COALESCE(JSON_TYPE(JSON_EXTRACT(sp.settings, '$.productivity_measurement')), 'NULL') = 'STRING' AND JSON_UNQUOTE(JSON_EXTRACT(sp.settings, '$.productivity_measurement')) <> '')
+AND EXISTS (SELECT 1 FROM productivity vt WHERE vt.model_type = 'App\\Models\\Process' AND vt.model_id = [PROCESO_ID])
+AND NOT EXISTS (SELECT 1 FROM productivity_details pd JOIN productivity t ON t.id = pd.productivity_id AND t.model_type = 'App\\Models\\Process' AND t.model_id = [PROCESO_ID] WHERE pd.production_order_id = po.id AND COALESCE(JSON_TYPE(JSON_EXTRACT(pd.settings, '$.scanned_at')), 'NULL') <> 'NULL')
+AND NOT EXISTS (SELECT 1 FROM production_order_details dp JOIN movements m ON m.production_order_detail_id = dp.id AND m.model_type = 'App\\Models\\Process' AND m.model_id = [PROCESO_ID] JOIN movement_details md ON md.movement_id = m.id WHERE dp.production_order_id = po.id AND (md.status = 'Aprobado' OR DATE(md.created_at) <= JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date'))))
+ORDER BY `Fecha programada`, `Referencia`
+```
+
+La condición del turno del proceso (`EXISTS … FROM productivity`) solo asegura que se ven los turnos del proceso: sin ella, una persona que no ve ese proceso tendría todas las fechas como «sin trabajar».
+
 ## Cómo presentar el resultado (siempre igual)
 
 1. La PRIMERA frase dice qué estás mostrando y a qué se refiere: «Te muestro lo programado en confección para hoy: hay 9 lotes programados, 1.509 unidades del lote.» Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué se hablaba. Aclara siempre que son unidades del lote.
@@ -208,6 +283,7 @@ ORDER BY tsd.model_id
 6. Si no hay nada, la respuesta no empieza con «Te muestro…»: la primera frase dice que no hay, con lo programado, el proceso y la fecha. Ejemplo sin resultados: «No hay lotes programados en lavandería para hoy, miércoles 16 de diciembre.» Después, una sola línea con las alternativas: «Si quieres, reviso otro día o toda la semana, o te muestro lo que llegó a lavandería o lo producido allí.» No completes con estimados.
 7. Palabras que nunca usas con la persona: saldo, filas, registros, ángulo; ni explicas cómo se armó la consulta. Habla de lotes, unidades y fechas. Una referencia Stara (por ejemplo SD664146) es otro código del mismo lote: la consulta de estado de un lote la encuentra igual que a la referencia padre.
 8. Con tabla: pasa `merge` con `["Fecha"]` cuando el rango trae varias filas por día. Ponle un título que diga qué es, por ejemplo «Lotes programados en confección para hoy» o «Programación de la semana en ensamble». Sin número de filas ni palabras técnicas.
+9. «Programar» en Gestión de producción (por programar y por reprogramar): la PRIMERA frase dice qué muestras y de qué colección: «Esto es lo que se puede programar en corte en la colección C52026: hay 24 lotes por programar y 3 por reprogramar.» Con los números de cada consulta. Después una tabla para por programar y otra para por reprogramar, cada una con un título que nombra el proceso y la colección («Lotes por programar en corte · C52026», «Fechas por reprogramar en corte · C52026»); la colección no va como columna. Si una de las dos no tiene nada, dilo en una frase en vez de mostrar una tabla vacía. Cierra con: «Poner la fecha desde el chat todavía no está disponible: se hace en la pantalla de Gestión de producción.» Nunca digas «no puedo» a secas.
 
 ## Ejemplos (Pregunta → Qué hacer → Por qué)
 
@@ -215,6 +291,9 @@ ORDER BY tsd.model_id
 - «¿Qué se programó para el viernes en ensamble?» → lotes_proceso_fecha. → «Se programó» es lo planeado.
 - «¿Qué tiene programado el módulo 4 esta semana?» → lotes_puesto_rango. → Un puesto con «programado».
 - «¿Qué tenemos en satélite?» sin hilo → pregunta el ángulo con la tarjeta, con Programación como opción por defecto. → «Hay» puede ser lo programado, lo que llegó o lo producido.
+- «Quiero programar unas referencias en corte» → si la persona puede programar en Gestión de producción y en un turno, UNA tarjeta con dos caras: dónde y, solo si elige Gestión, la colección (con las 4 de `colecciones_recientes`); si solo puede en una, ve directo a esa y, si es Gestión y no dijo la colección, la tarjeta pregunta solo la colección. En Gestión, y con ella por_programar_proceso y por_reprogramar_proceso de corte (con [LUGAR_EXCLUIDO] = NINGUNO). En un turno: la guía de turnos. → «Programar» puede ser ponerle fecha al lote en el proceso (Gestión) o decidir qué se trabaja en el turno.
+- «¿Qué referencias hay por programar en confección?» → la colección (la pregunta si no la sabes), y por_programar_proceso de confección con [LUGAR_EXCLUIDO] = SATELITE, junto con por_reprogramar_proceso. → Se piden siempre las dos listas juntas y de una sola colección.
+- «¿Y en ensamble?» después de una respuesta de por programar → la misma colección, sin volver a preguntarla. → La colección elegida sirve para el resto de la conversación.
 - «¿Y el jueves?» después de una respuesta de programación → misma consulta con la nueva fecha, sin preguntar. → El hilo ya fijó el ángulo.
 
 ## Sugerencias

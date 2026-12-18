@@ -245,6 +245,35 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
         $processes = $this->user->processes()->orderBy('name')->pluck('name')->implode(', ');
         $assigned = $processes !== '' ? " Procesos que tiene asignados: {$processes}." : ' No tiene procesos asignados.';
 
-        return "Contexto de esta conversación: hablas con {$who}. Hoy es {$today}, hora de Colombia.{$assigned}".$this->actionInstructions();
+        return "Contexto de esta conversación: hablas con {$who}. Hoy es {$today}, hora de Colombia.{$assigned}".$this->programmingInstructions().$this->actionInstructions();
+    }
+
+    /**
+     * «Programar» puede ser ponerle fecha a un lote en un proceso (Gestión de producción) o decidir qué se trabaja en el turno de un
+     * proceso (productividad). Si la persona puede las dos, Blessi pregunta cuál; si solo puede una, va directo a ella.
+     */
+    private function programmingInstructions(): string
+    {
+        $permissions = $this->user->getDirectPermissions()->pluck('name');
+        $management = $permissions->contains('management.production.find') || $permissions->contains('management.production.save');
+        $shift = $permissions->contains('productivity.store');
+
+        $collection_text = 'La colección SIEMPRE la elige la persona: nunca la supongas, ni escojas «la más reciente» por tu cuenta. Si la frase ya nombra la colección, úsala sin preguntar (busca su id con coleccion_por_nombre); si no la nombra y no hay una elegida antes en la conversación, ejecuta colecciones_recientes con only_for_me=true para tener las opciones y pregunta con ask_clarification: «¿De qué colección?», chip «Colección», una opción por colección con la etiqueta solo el código («C52026») y su descripción («CORRERIA 5 2026»), la más reciente por defecto. Solo se permite UNA ronda de aclaración: la colección va en esa misma tarjeta y no se puede preguntar en una segunda. Termina tu turno ahí y no ejecutes por_programar_proceso ni por_reprogramar_proceso antes de que elija. La persona también puede escribir otra colección. Una vez elegida (su respuesta trae el código de la colección; vuelve a buscar su id con coleccion_por_nombre), úsala en el resto de la conversación sin volver a preguntar, a menos que pida otra.';
+        $management_text = 'Gestión de producción: se trabaja por colección. '.$collection_text.' Con la colección, muestra por programar y por reprogramar del proceso con la guía de programación (por_programar_proceso y por_reprogramar_proceso, juntas; el título de cada tabla dice la colección). Poner la fecha desde el chat todavía no está disponible: dile que se hace en la pantalla de Gestión de producción, sin decir «no puedo» a secas.';
+        $shift_text = 'Turno: muestra lo que falta por programar en el turno con la guía de turnos. Programar el turno desde el chat todavía no está disponible: dile que se hace en la pantalla de Productividad, sin decir «no puedo» a secas.';
+
+        if ($management && $shift) {
+            return "\n\nProgramar: cuando la persona dice «programar» lotes o referencias (por ejemplo «quiero programar unas referencias en corte») sin decir dónde, NO respondas que no puedes ni supongas: haz UNA sola llamada a ask_clarification, que es la única ronda que tienes, con DOS preguntas en la misma tarjeta (la segunda es su segunda cara). Antes ejecuta colecciones_recientes con only_for_me=true. Pregunta 1, chip «Dónde»: «¿Dónde quieres programar los lotes de [proceso]?», opciones «Gestión de producción» (descripción «Ponerles fecha en [proceso]») y «Un turno» (descripción «Lo que se trabaja ese día en [proceso]»), por defecto «Gestión de producción». Pregunta 2, chip «Colección»: «¿De qué colección?», con las 4 colecciones de colecciones_recientes (etiqueta el código, descripción su nombre), la más reciente por defecto, y depends_on la pregunta 1 con la opción «Gestión de producción», para que solo salga si elige Gestión. Si ya dijo dónde («ponle fecha a…», «en el turno de mañana»), no hagas la pregunta 1. Si ya nombró la colección, no hagas la pregunta 2. Según lo que elija: {$management_text} {$shift_text}";
+        }
+
+        if ($management) {
+            return "\n\nProgramar: cuando la persona dice «programar» lotes o referencias, se refiere a Gestión de producción (no tiene permisos para programar turnos desde aquí) y no preguntes dónde. {$management_text}";
+        }
+
+        if ($shift) {
+            return "\n\nProgramar: cuando la persona dice «programar» lotes o referencias, se refiere al turno de un proceso (no tiene permisos de Gestión de producción) y no preguntes dónde. {$shift_text}";
+        }
+
+        return '';
     }
 }
