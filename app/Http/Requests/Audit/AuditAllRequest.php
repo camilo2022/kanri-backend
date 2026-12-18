@@ -9,8 +9,11 @@ use App\Models\Bank;
 use App\Models\BloodType;
 use App\Models\BootType;
 use App\Models\Category;
+use App\Models\Branch;
 use App\Models\Collection;
 use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Enterprise;
 use App\Models\Color;
 use App\Models\CompensationFund;
 use App\Models\Country;
@@ -56,7 +59,11 @@ use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\User;
 use App\Models\WaistbandType;
+use App\Models\Subzone;
+use App\Models\Level;
+use App\Models\Range;
 use App\Models\Warehouse;
+use App\Models\Zone;
 use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
@@ -89,9 +96,16 @@ class AuditAllRequest extends FormRequest
         Position::class => 'organizational_structure.areas.positions.audit',
         PensionFund::class => 'pension_funds.audit',
         Person::class => 'people.audit',
+        Enterprise::class => 'enterprises.audit',
+        Customer::class => 'customers.audit',
         Company::class => 'companies.audit',
+        Branch::class => 'branches.audit',
         Headquarter::class => 'headquarters.audit',
         Warehouse::class => 'warehouses.audit',
+        Level::class => 'levels.audit',
+        Range::class => 'ranges.audit',
+        Zone::class => 'zones.audit',
+        Subzone::class => 'subzones.audit',
         Country::class => 'locations.countries.audit',
         Piece::class => 'pieces.audit',
         Product::class => 'products.audit',

@@ -14,11 +14,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('companies', function (Blueprint $table) {
+        Schema::create('enterprises', function (Blueprint $table) {
             $table->id()->comment('Identificador');
             $table->foreignIdFor(DocumentType::class)->comment('Tipo de documento')->constrained()->onUpdate('cascade')->onDelete('cascade');
             $table->string('document', 30)->unique()->comment('Documento (NIT)');
-            $table->string('name', 150)->comment('Nombre de la compañía (razón social)');
+            $table->string('name', 150)->comment('Nombre de la empresa');
             $table->string('trade_name', 150)->nullable()->comment('Nombre comercial');
             $table->foreignIdFor(Country::class)->comment('País')->constrained()->onUpdate('cascade')->onDelete('cascade');
             $table->foreignIdFor(Person::class, 'legal_representative_id')->comment('Representante legal')->constrained('people')->cascadeOnUpdate()->restrictOnDelete();
@@ -38,6 +38,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('companies');
+        Schema::dropIfExists('enterprises');
     }
 };

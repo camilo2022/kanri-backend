@@ -24,7 +24,7 @@ class HeadquarterResource extends JsonResource
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
-                'company' => $this->company,
+                'enterprise' => $this->enterprise,
                 'warehouses' => $this->whenLoaded('warehouses'),
             ],
         ];

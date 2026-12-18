@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Company;
 
-use App\Models\Headquarter;
+use App\Models\Branch;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -39,8 +39,8 @@ class CompanyDeleteRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            if (! $validator->errors()->has('id') && Headquarter::where('company_id', $this->route('id'))->exists()) {
-                $validator->errors()->add('id', 'La empresa tiene sedes activas: desactívalas primero.');
+            if (! $validator->errors()->has('id') && Branch::where('company_id', $this->route('id'))->exists()) {
+                $validator->errors()->add('id', 'La razón social tiene sucursales activas: desactívalas primero.');
             }
         });
     }
@@ -48,7 +48,7 @@ class CompanyDeleteRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la empresa',
+            'id' => 'Identificador de la razón social',
         ];
     }
 

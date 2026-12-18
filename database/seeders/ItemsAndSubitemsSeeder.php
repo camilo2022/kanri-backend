@@ -50,7 +50,11 @@ use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
 use App\Models\Typology;
+use App\Models\Subzone;
+use App\Models\Level;
+use App\Models\Range;
 use App\Models\Warehouse;
+use App\Models\Zone;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
@@ -1481,6 +1485,49 @@ class ItemsAndSubitemsSeeder extends Seeder
         $item->name = 'Bodegas';
         $item->description = 'Listado de bodegas.';
         $item->save();
+
+        // Zonas y subzonas: una zona con settings.subzones admite subzonas, que se relacionan con ella en model_has_subitems
+        $item = new Item;
+        $item->id = Zone::ITEM_ID;
+        $item->name = 'Zonas';
+        $item->description = 'Listado de zonas.';
+        $item->save();
+
+        $item = new Item;
+        $item->id = Subzone::ITEM_ID;
+        $item->name = 'Subzonas';
+        $item->description = 'Listado de subzonas.';
+        $item->save();
+
+        // Niveles de las razones sociales (Diamante, Oro…) y rangos de las sucursales (S+, S, A…): se relacionan entre sí
+        // (muchos a muchos) en model_has_subitems; el resultado se guarda en la razón social y en la sucursal
+        $item = new Item;
+        $item->id = Level::ITEM_ID;
+        $item->name = 'Niveles';
+        $item->description = 'Listado de niveles de las razones sociales.';
+        $item->settings = ['period_months' => 12, 'states' => ['DESPACHADO', 'COMPROMETIDO', 'APROBADO']];
+        $item->save();
+
+        $item = new Item;
+        $item->id = Range::ITEM_ID;
+        $item->name = 'Rangos';
+        $item->description = 'Listado de rangos de las sucursales.';
+        $item->save();
+
+        foreach ([
+            ['name' => 'PRODUCTO TERMINADO', 'description' => 'BODEGA DE PRODUCTO TERMINADO', 'code' => 'PT'],
+            ['name' => 'PROYECCIÓN', 'description' => 'BODEGA DE PROYECCIÓN', 'code' => 'PRY'],
+            ['name' => 'PREVENTA', 'description' => 'BODEGA DE PREVENTA', 'code' => 'PVT'],
+            ['name' => 'PREVENTA MEDELLÍN', 'description' => 'BODEGA DE PREVENTA MEDELLÍN', 'code' => 'PVM'],
+            ['name' => 'BMEC', 'description' => 'BODEGA MEGACENTRO', 'code' => 'BMEC'],
+            ['name' => 'BCAR', 'description' => 'BODEGA CAMIÓN', 'code' => 'BCAR'],
+        ] as $definition) {
+            $warehouse = new Warehouse;
+            $warehouse->name = $definition['name'];
+            $warehouse->description = $definition['description'];
+            $warehouse->settings = ['code' => $definition['code']];
+            $warehouse->save();
+        }
 
         foreach ($this->notificationEventDefinitions() as $definition) {
             $notification_event = new NotificationEvent;

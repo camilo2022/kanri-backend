@@ -14,7 +14,10 @@ use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CityController;
 use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\ColorController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\EnterpriseController;
 use App\Http\Controllers\CompensationFundController;
 use App\Http\Controllers\CountryController;
 use App\Http\Controllers\DepartmentController;
@@ -26,7 +29,10 @@ use App\Http\Controllers\GarmentTypeController;
 use App\Http\Controllers\GenderController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\HeadquarterController;
+use App\Http\Controllers\LevelController;
+use App\Http\Controllers\RangeController;
 use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\ZoneController;
 use App\Http\Controllers\HealthEntityController;
 use App\Http\Controllers\ManagementCollectionController;
 use App\Http\Controllers\ManagementProductionController;
@@ -53,6 +59,7 @@ use App\Http\Controllers\RuleController;
 use App\Http\Controllers\SizeController;
 use App\Http\Controllers\StopController;
 use App\Http\Controllers\StopTypeController;
+use App\Http\Controllers\SubzoneController;
 use App\Http\Controllers\SubcategoryController;
 use App\Http\Controllers\SubgroupController;
 use App\Http\Controllers\SubmoduleController;
@@ -79,7 +86,10 @@ use App\Models\BootType;
 use App\Models\Category;
 use App\Models\Collection;
 use App\Models\Color;
+use App\Models\Branch;
 use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Enterprise;
 use App\Models\CompensationFund;
 use App\Models\Country;
 use App\Models\DocumentType;
@@ -122,7 +132,11 @@ use App\Models\SupplyType;
 use App\Models\TechnicalSheet;
 use App\Models\Trademark;
 use App\Models\Typology;
+use App\Models\Subzone;
+use App\Models\Level;
+use App\Models\Range;
 use App\Models\Warehouse;
+use App\Models\Zone;
 use App\Models\User;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
@@ -481,8 +495,8 @@ Route::prefix('/people')->group(function () {
     Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Person::class)->middleware(['auth:sanctum']);
 });
 
-Route::prefix('/companies')->group(function () {
-    Route::controller(CompanyController::class)->group(function () {
+Route::prefix('/customers')->group(function () {
+    Route::controller(CustomerController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
@@ -490,7 +504,106 @@ Route::prefix('/companies')->group(function () {
         Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
         Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
     });
-    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Company::class)->middleware(['auth:sanctum']);
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Customer::class)->middleware(['auth:sanctum']);
+
+    Route::prefix('/companies')->group(function () {
+        Route::controller(CompanyController::class)->group(function () {
+            Route::get('/all/{customer_id?}', 'all')->middleware(['auth:sanctum']);
+            Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+            Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+        });
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Company::class)->middleware(['auth:sanctum']);
+
+        Route::prefix('/branches')->group(function () {
+            Route::controller(BranchController::class)->group(function () {
+                Route::get('/all/{company_id?}', 'all')->middleware(['auth:sanctum']);
+                Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+                Route::post('/store', 'store')->middleware(['auth:sanctum']);
+                Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+                Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+                Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+            });
+            Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Branch::class)->middleware(['auth:sanctum']);
+        });
+    });
+});
+
+Route::prefix('/enterprises')->group(function () {
+    Route::controller(EnterpriseController::class)->group(function () {
+        Route::get('/all', 'all')->middleware(['auth:sanctum']);
+        Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+        Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+        Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+    });
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Enterprise::class)->middleware(['auth:sanctum']);
+});
+
+Route::prefix('/zones')->group(function () {
+    Route::controller(ZoneController::class)->group(function () {
+        Route::get('/all', 'all')->middleware(['auth:sanctum']);
+        Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+        Route::post('/store', 'store')->middleware(['auth:sanctum']);
+        Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+        Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+        Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+        Route::prefix('/location')->group(function () {
+            Route::post('/assign/{id}', 'assign_location')->middleware(['auth:sanctum']);
+            Route::post('/remove/{id}', 'remove_location')->middleware(['auth:sanctum']);
+        });
+    });
+    Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Zone::class)->middleware(['auth:sanctum']);
+
+    Route::prefix('/subzones')->group(function () {
+        Route::controller(SubzoneController::class)->group(function () {
+            Route::get('/all/{zone_id?}', 'all')->middleware(['auth:sanctum']);
+            Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+            Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+            Route::prefix('/location')->group(function () {
+                Route::post('/assign/{id}', 'assign_location')->middleware(['auth:sanctum']);
+                Route::post('/remove/{id}', 'remove_location')->middleware(['auth:sanctum']);
+            });
+        });
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Subzone::class)->middleware(['auth:sanctum']);
+    });
+});
+
+Route::prefix('/rankings')->group(function () {
+    Route::prefix('/levels')->group(function () {
+        Route::controller(LevelController::class)->group(function () {
+            Route::get('/all', 'all')->middleware(['auth:sanctum']);
+            Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::put('/setting/{id}', 'setting')->middleware(['auth:sanctum']);
+            Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+            Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+            Route::prefix('/range')->group(function () {
+                Route::post('/assign/{id}', 'range_assign')->middleware(['auth:sanctum']);
+                Route::post('/remove/{id}', 'range_remove')->middleware(['auth:sanctum']);
+            });
+        });
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Level::class)->middleware(['auth:sanctum']);
+    });
+
+    Route::prefix('/ranges')->group(function () {
+        Route::controller(RangeController::class)->group(function () {
+            Route::get('/all', 'all')->middleware(['auth:sanctum']);
+            Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
+            Route::post('/store', 'store')->middleware(['auth:sanctum']);
+            Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+            Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum']);
+            Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum']);
+        });
+        Route::get('/audit/{id}', [AuditController::class, 'all'])->defaults('model', Range::class)->middleware(['auth:sanctum']);
+    });
 });
 
 Route::prefix('/warehouses')->group(function () {
@@ -960,6 +1073,14 @@ Route::prefix('/users')->group(function () {
         Route::prefix('/headquarter')->group(function () {
             Route::post('/assign/{id}', 'assign_headquarter')->middleware(['auth:sanctum']);
             Route::post('/remove/{id}', 'remove_headquarter')->middleware(['auth:sanctum']);
+        });
+        Route::prefix('/zoning')->group(function () {
+            Route::post('/assign/{id}', 'assign_zoning')->middleware(['auth:sanctum']);
+            Route::post('/remove/{id}', 'remove_zoning')->middleware(['auth:sanctum']);
+        });
+        Route::prefix('/trademark')->group(function () {
+            Route::post('/assign/{id}', 'assign_trademark')->middleware(['auth:sanctum']);
+            Route::post('/remove/{id}', 'remove_trademark')->middleware(['auth:sanctum']);
         });
     });
 });

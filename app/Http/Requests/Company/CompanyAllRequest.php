@@ -32,6 +32,7 @@ class CompanyAllRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'customer_id' => ['nullable', 'numeric', 'exists:customers,id'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -44,6 +45,7 @@ class CompanyAllRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'customer_id' => 'Cliente',
             'per_page' => 'Registros por pagina.',
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',
@@ -56,5 +58,9 @@ class CompanyAllRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge(['with_trashed' => $this->boolean('with_trashed')]);
+
+        if ($this->route('customer_id')) {
+            $this->merge(['customer_id' => $this->route('customer_id')]);
+        }
     }
 }

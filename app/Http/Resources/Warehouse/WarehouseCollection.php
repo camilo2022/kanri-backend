@@ -24,8 +24,7 @@ class WarehouseCollection extends ResourceCollection
                     'updated_at' => $this->formatDate($warehouse->updated_at),
                     'deleted_at' => $this->formatDate($warehouse->deleted_at),
                     'settings' => $warehouse->settings,
-                    'headquarters' => $warehouse->headquarters,
-                ];
+                    'headquarters' => $warehouse->headquarters,                ];
             }),
             'meta' => [
                 'pagination' => $this->paginationMeta(),

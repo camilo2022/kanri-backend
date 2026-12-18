@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Headquarter;
 
-use App\Models\Company;
+use App\Models\Enterprise;
 use App\Services\ContactValidationService;
 use App\Services\LocationService;
 use App\Services\PermissionService;
@@ -35,9 +35,9 @@ class HeadquarterStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'company_id' => ['required', 'integer', 'exists:companies,id,deleted_at,NULL'],
-            'code' => ['required', 'string', 'max:5', 'uppercase', Rule::unique('headquarters', 'code')->where('company_id', $this->input('company_id'))],
-            'name' => ['required', 'string', 'max:100', Rule::unique('headquarters', 'name')->where('company_id', $this->input('company_id'))],
+            'enterprise_id' => ['required', 'integer', 'exists:enterprises,id,deleted_at,NULL'],
+            'code' => ['required', 'string', 'max:5', 'uppercase', Rule::unique('headquarters', 'code')->where('enterprise_id', $this->input('enterprise_id'))],
+            'name' => ['required', 'string', 'max:100', Rule::unique('headquarters', 'name')->where('enterprise_id', $this->input('enterprise_id'))],
             'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
             'location_id' => ['required', 'integer'],
             'address' => ['required', 'string', 'max:255'],
@@ -68,10 +68,10 @@ class HeadquarterStoreRequest extends FormRequest
             }
 
             // La sede debe estar en el país de su empresa
-            if (! $validator->errors()->hasAny(['company_id', 'location_type', 'location_id'])) {
-                $company = Company::find($this->integer('company_id'));
+            if (! $validator->errors()->hasAny(['enterprise_id', 'location_type', 'location_id'])) {
+                $enterprise = Enterprise::find($this->integer('enterprise_id'));
 
-                if ($location->countryId((string) $this->input('location_type'), $this->integer('location_id')) !== (int) $company?->country_id) {
+                if ($location->countryId((string) $this->input('location_type'), $this->integer('location_id')) !== (int) $enterprise?->country_id) {
                     $validator->errors()->add('location_id', 'La ubicación debe estar en el país de la empresa.');
                 }
             }
@@ -81,7 +81,7 @@ class HeadquarterStoreRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'company_id' => 'Empresa',
+            'enterprise_id' => 'Empresa',
             'code' => 'Código',
             'name' => 'Nombre',
             'location_type' => 'Nivel de la ubicación',

@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Company;
+use App\Models\Enterprise;
 use App\Models\Country;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -15,7 +15,7 @@ return new class extends Migration
     {
         Schema::create('headquarters', function (Blueprint $table) {
             $table->id()->comment('Identificador');
-            $table->foreignIdFor(Company::class)->comment('Empresa')->constrained()->onUpdate('cascade')->onDelete('cascade');
+            $table->foreignIdFor(Enterprise::class)->comment('Empresa')->constrained()->onUpdate('cascade')->onDelete('cascade');
             $table->string('code', 5)->comment('Código de la sede (prefijo de consecutivos)');
             $table->string('name', 100)->comment('Nombre');
             $table->nullableMorphs('location');
@@ -26,8 +26,8 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de actualización');
             $table->softDeletes()->comment('Fecha de desactivación');
-            $table->unique(['company_id', 'code'], 'headquarters_company_code_unique');
-            $table->unique(['company_id', 'name'], 'headquarters_company_name_unique');
+            $table->unique(['enterprise_id', 'code'], 'headquarters_enterprise_code_unique');
+            $table->unique(['enterprise_id', 'name'], 'headquarters_enterprise_name_unique');
         });
     }
 

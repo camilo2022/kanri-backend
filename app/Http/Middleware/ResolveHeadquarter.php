@@ -35,7 +35,7 @@ class ResolveHeadquarter
             return $next($request);
         }
 
-        $headquarters = $user->headquarters()->with('company')->get();
+        $headquarters = $user->headquarters()->with('enterprise')->get();
 
         if ($value !== '') {
             $headquarter = ctype_digit($value) ? $headquarters->firstWhere('id', (int) $value) : null;

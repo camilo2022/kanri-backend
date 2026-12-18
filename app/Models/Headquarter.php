@@ -21,7 +21,7 @@ class Headquarter extends Model implements Auditable
     protected $table = 'headquarters';
 
     protected $fillable = [
-        'company_id',
+        'enterprise_id',
         'code',
         'name',
         'location_type',
@@ -33,7 +33,7 @@ class Headquarter extends Model implements Auditable
     ];
 
     protected $auditInclude = [
-        'company_id',
+        'enterprise_id',
         'code',
         'name',
         'location_type',
@@ -44,9 +44,9 @@ class Headquarter extends Model implements Auditable
         'phone',
     ];
 
-    public function company(): BelongsTo
+    public function enterprise(): BelongsTo
     {
-        return $this->belongsTo(Company::class)->withTrashed();
+        return $this->belongsTo(Enterprise::class)->withTrashed();
     }
 
     /**
@@ -88,7 +88,7 @@ class Headquarter extends Model implements Auditable
     {
         return [
             'id' => 'id',
-            'company_id' => 'company_id',
+            'enterprise_id' => 'enterprise_id',
             'code' => 'code',
             'name' => 'name',
             'address' => 'address',

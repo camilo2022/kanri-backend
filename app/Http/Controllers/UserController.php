@@ -7,6 +7,10 @@ use App\Http\Requests\User\UserAuthorizationAssignRequest;
 use App\Http\Requests\User\UserAuthorizationRemoveRequest;
 use App\Http\Requests\User\UserDeleteRequest;
 use App\Http\Requests\User\UserFindRequest;
+use App\Http\Requests\User\UserTrademarkAssignRequest;
+use App\Http\Requests\User\UserTrademarkRemoveRequest;
+use App\Http\Requests\User\UserZoningAssignRequest;
+use App\Http\Requests\User\UserZoningRemoveRequest;
 use App\Http\Requests\User\UserHeadquarterAssignRequest;
 use App\Http\Requests\User\UserHeadquarterRemoveRequest;
 use App\Http\Requests\User\UserRestoreRequest;
@@ -21,7 +25,9 @@ use App\Models\Operation;
 use App\Models\Permission;
 use App\Models\Process;
 use App\Models\Subprocess;
+use App\Models\Subzone;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\UserHeadquarterService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -242,7 +248,7 @@ class UserController extends Controller
     public function all(UserAllRequest $request)
     {
         try {
-            $users = User::with(['employee' => ['person' => ['photo'], 'position' => ['area']], 'roles', 'permissions'])
+            $users = User::with(['employee' => ['person' => ['photo'], 'position' => ['area']], 'roles', 'permissions', 'headquarters', 'zones', 'subzones', 'trademarks'])
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
                 })
@@ -354,7 +360,7 @@ class UserController extends Controller
     public function find(UserFindRequest $request, $id)
     {
         try {
-            $user = User::with(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations'])
+            $user = User::with(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks'])
                 ->findOrFail($id);
 
             return $this->successResponse(
@@ -1535,7 +1541,7 @@ class UserController extends Controller
 
             app(UserHeadquarterService::class)->assign($user, $request->integer('headquarter_id'));
 
-            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters']);
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks']);
 
             return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -1585,7 +1591,246 @@ class UserController extends Controller
 
             app(UserHeadquarterService::class)->remove($user, $request->integer('headquarter_id'));
 
-            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters']);
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks']);
+
+            return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/users/trademark/assign/{id}",
+     *     tags={"Users"},
+     *     summary="Asignar una marca a un usuario",
+     *     description="Se asigna de a una por petición. Si el usuario ya la tenía no pasa nada. El usuario puede tener varias.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"trademark_id"},
+     *             @OA\Property(property="trademark_id", type="integer", description="Identificador de la marca.", example=1)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Operación realizada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="user", ref="#/components/schemas/User")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function assign_trademark(UserTrademarkAssignRequest $request)
+    {
+        try {
+            $user = User::findOrFail($request->integer('id'));
+            if (! $user->trademarks()->whereKey($request->integer('trademark_id'))->exists()) {
+                $user->auditAttach('trademarks', [$request->integer('trademark_id')]);
+            }
+
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks']);
+
+            return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/users/trademark/remove/{id}",
+     *     tags={"Users"},
+     *     summary="Quitar una marca de un usuario",
+     *     description="Quita la marca al usuario. Solo se puede quitar una que el usuario tiene.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"trademark_id"},
+     *             @OA\Property(property="trademark_id", type="integer", description="Identificador de la marca.", example=1)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Operación realizada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="user", ref="#/components/schemas/User")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function remove_trademark(UserTrademarkRemoveRequest $request)
+    {
+        try {
+            $user = User::findOrFail($request->integer('id'));
+            $user->auditDetach('trademarks', [$request->integer('trademark_id')]);
+
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks']);
+
+            return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/users/zoning/assign/{id}",
+     *     tags={"Users"},
+     *     summary="Asignar una zona o una subzona a un usuario",
+     *     description="Se asigna de a una por petición. Al asignar una subzona se asigna también su zona. Al asignar una zona se asignan también todas sus subzonas. Si el usuario ya las tenía no pasa nada.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"model_type", "model_id"},
+     *             @OA\Property(property="model_type", type="string", enum={"App\\Models\\Zone", "App\\Models\\Subzone"}, example="App\\Models\\Subzone"),
+     *             @OA\Property(property="model_id", type="integer", description="Identificador de la zona o de la subzona.", example=28041)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Zona o subzona asignada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="user", ref="#/components/schemas/User")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function assign_zoning(UserZoningAssignRequest $request)
+    {
+        try {
+            $user = User::findOrFail($request->integer('id'));
+
+            if ($request->input('model_type') === Zone::class) {
+
+                $zone = Zone::with('subzones')->findOrFail($request->integer('model_id'));
+
+                $user->auditAttach('zones', collect([$zone->id])->diff($user->zones()->pluck('subitems.id'))->all());
+                $user->auditAttach('subzones', $zone->subzones->pluck('id')->diff($user->subzones()->pluck('subitems.id'))->all());
+
+            } else {
+
+                $subzone = Subzone::with('zone')->findOrFail($request->integer('model_id'));
+
+                $zone = $subzone->zone->first();
+
+                if ($zone) {
+                    $user->auditAttach('zones', collect([$zone->id])->diff($user->zones()->pluck('subitems.id'))->all());
+                }
+
+                $user->auditAttach('subzones', collect([$subzone->id])->diff($user->subzones()->pluck('subitems.id'))->all());
+
+            }
+
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks']);
+
+            return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/users/zoning/remove/{id}",
+     *     tags={"Users"},
+     *     summary="Quitar una zona o una subzona de un usuario",
+     *     description="Al quitar una zona se quitan también sus subzonas. Al quitar una subzona la zona se conserva.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"model_type", "model_id"},
+     *             @OA\Property(property="model_type", type="string", enum={"App\\Models\\Zone", "App\\Models\\Subzone"}, example="App\\Models\\Zone"),
+     *             @OA\Property(property="model_id", type="integer", description="Identificador de la zona o de la subzona que el usuario tiene.", example=28040)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Zona o subzona quitada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="user", ref="#/components/schemas/User")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos o elemento que el usuario no tiene.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function remove_zoning(UserZoningRemoveRequest $request)
+    {
+        try {
+            $user = User::findOrFail($request->integer('id'));
+
+            if ($request->input('model_type') === Zone::class) {
+
+                $zone = Zone::with('subzones')->findOrFail($request->integer('model_id'));
+
+                if ($zone->subzones->isNotEmpty()) {
+                    $user->auditDetach('subzones', $zone->subzones->pluck('id')->all());
+                }
+
+                $user->auditDetach('zones', $zone->id);
+
+            } else {
+
+                $user->auditDetach('subzones', $request->integer('model_id'));
+
+            }
+
+            $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations', 'headquarters', 'zones', 'subzones', 'trademarks']);
 
             return $this->successResponse(new UserResource($user), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {

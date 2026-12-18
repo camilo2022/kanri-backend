@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -21,46 +21,33 @@ class Company extends Model implements Auditable
     protected $table = 'companies';
 
     protected $fillable = [
+        'customer_id',
         'document_type_id',
         'document',
         'name',
-        'trade_name',
-        'country_id',
-        'legal_representative_id',
         'email',
-        'address',
-        'neighborhood',
         'phone_country_id',
         'phone',
     ];
 
     protected $auditInclude = [
+        'customer_id',
         'document_type_id',
         'document',
         'name',
-        'trade_name',
-        'country_id',
-        'legal_representative_id',
         'email',
-        'address',
-        'neighborhood',
         'phone_country_id',
         'phone',
     ];
 
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class)->withTrashed();
+    }
+
     public function document_type(): BelongsTo
     {
         return $this->belongsTo(DocumentType::class);
-    }
-
-    public function country(): BelongsTo
-    {
-        return $this->belongsTo(Country::class);
-    }
-
-    public function legal_representative(): BelongsTo
-    {
-        return $this->belongsTo(Person::class, 'legal_representative_id')->withTrashed();
     }
 
     public function phone_country(): BelongsTo
@@ -68,14 +55,17 @@ class Company extends Model implements Auditable
         return $this->belongsTo(Country::class, 'phone_country_id');
     }
 
-    public function logo(): MorphOne
+    /**
+     * Nivel de la razón social (Diamante, Oro…). El nivel es el `subitem` en model_has_subitems y tiene uno solo.
+     */
+    public function level(): MorphToMany
     {
-        return $this->morphOne(File::class, 'model');
+        return $this->morphToMany(Level::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
     }
 
-    public function headquarters(): HasMany
+    public function branches(): HasMany
     {
-        return $this->hasMany(Headquarter::class);
+        return $this->hasMany(Branch::class);
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder
@@ -90,7 +80,6 @@ class Company extends Model implements Auditable
         return $query->where(function (Builder $q) use ($term) {
             $q->orWhere('document', 'LIKE', '%'.$term.'%')
                 ->orWhere('name', 'LIKE', '%'.$term.'%')
-                ->orWhere('trade_name', 'LIKE', '%'.$term.'%')
                 ->orWhere('email', 'LIKE', '%'.$term.'%')
                 ->orWhere('phone', 'LIKE', '%'.$term.'%');
         });
@@ -102,8 +91,7 @@ class Company extends Model implements Auditable
             'id' => 'id',
             'document' => 'document',
             'name' => 'name',
-            'trade_name' => 'trade_name',
-            'address' => 'address',
+            'email' => 'email',
             'phone' => 'phone',
             'created_at' => 'created_at',
             'updated_at' => 'updated_at',

@@ -38,7 +38,7 @@ class CompanyFindRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la empresa',
+            'id' => 'Identificador de la razón social',
         ];
     }
 

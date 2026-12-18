@@ -40,7 +40,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="created_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
- *     @OA\Property(property="company", ref="#/components/schemas/CompanyDetail")
+ *     @OA\Property(property="enterprise", ref="#/components/schemas/EnterpriseDetail")
  * )
  *
  * @OA\Schema(
@@ -67,8 +67,8 @@ use App\Traits\ApiResponser;
  * @OA\Schema(
  *     schema="HeadquarterRequest",
  *     type="object",
- *     required={"company_id", "code", "name", "location_type", "location_id", "address", "phone_country_id", "phone"},
- *     @OA\Property(property="company_id", type="integer", description="Empresa activa.", example=1),
+ *     required={"enterprise_id", "code", "name", "location_type", "location_id", "address", "phone_country_id", "phone"},
+ *     @OA\Property(property="enterprise_id", type="integer", description="Empresa activa.", example=1),
  *     @OA\Property(property="code", type="string", maxLength=5, description="En mayúsculas. Único dentro de la empresa.", example="N"),
  *     @OA\Property(property="name", type="string", maxLength=100, description="Único dentro de la empresa.", example="NACIONAL"),
  *     @OA\Property(property="location_type", type="string", enum={"country", "department", "city"}, description="Debe ser el último nivel disponible."),
@@ -89,9 +89,9 @@ class HeadquarterController extends Controller
      *     tags={"Headquarters"},
      *     summary="Listar las sedes",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="company_id", in="query", required=false, description="Solo las sedes de esta empresa.", @OA\Schema(type="integer", example=1)),
+     *     @OA\Parameter(name="enterprise_id", in="query", required=false, description="Solo las sedes de esta empresa.", @OA\Schema(type="integer", example=1)),
      *     @OA\Parameter(name="search", in="query", required=false, description="Busca en código, nombre, dirección y teléfono.", @OA\Schema(type="string", example="NACIONAL")),
-     *     @OA\Parameter(name="column", in="query", required=false, description="Columna para ordenar. Solo se aplica junto con `dir`.", @OA\Schema(type="string", enum={"id", "company_id", "code", "name", "address", "phone", "created_at", "updated_at", "deleted_at"})),
+     *     @OA\Parameter(name="column", in="query", required=false, description="Columna para ordenar. Solo se aplica junto con `dir`.", @OA\Schema(type="string", enum={"id", "enterprise_id", "code", "name", "address", "phone", "created_at", "updated_at", "deleted_at"})),
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
@@ -106,9 +106,9 @@ class HeadquarterController extends Controller
     public function all(HeadquarterAllRequest $request)
     {
         try {
-            $headquarters = Headquarter::with(['company', 'phone_country'])
-                ->when($request->filled('company_id'), function ($query) use ($request) {
-                    return $query->where('company_id', $request->integer('company_id'));
+            $headquarters = Headquarter::with(['enterprise', 'phone_country'])
+                ->when($request->filled('enterprise_id'), function ($query) use ($request) {
+                    return $query->where('enterprise_id', $request->integer('enterprise_id'));
                 })
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
@@ -155,7 +155,7 @@ class HeadquarterController extends Controller
     public function find(HeadquarterFindRequest $request, $id)
     {
         try {
-            $headquarter = Headquarter::with(['company', 'phone_country', 'warehouses'])->withTrashed()->findOrFail($id);
+            $headquarter = Headquarter::with(['enterprise', 'phone_country', 'warehouses'])->withTrashed()->findOrFail($id);
             $headquarter->loadMorph('location', [City::class => ['department' => ['country']], Department::class => ['country']]);
 
             return $this->successResponse(
@@ -192,7 +192,7 @@ class HeadquarterController extends Controller
     {
         try {
             $headquarter = new Headquarter;
-            $headquarter->company_id = $request->integer('company_id');
+            $headquarter->enterprise_id = $request->integer('enterprise_id');
             $headquarter->code = $request->input('code');
             $headquarter->name = $request->input('name');
             $headquarter->location_type = $request->input('location_type');
@@ -240,7 +240,7 @@ class HeadquarterController extends Controller
         try {
             $headquarter = Headquarter::findOrFail($id);
 
-            foreach (['company_id', 'location_id', 'phone_country_id'] as $field) {
+            foreach (['enterprise_id', 'location_id', 'phone_country_id'] as $field) {
                 if ($request->has($field)) {
                     $headquarter->{$field} = $request->integer($field);
                 }
@@ -374,7 +374,7 @@ class HeadquarterController extends Controller
                 $headquarter->auditAttach('warehouses', [$request->integer('warehouse_id')]);
             }
 
-            $headquarter->load(['company', 'phone_country', 'warehouses']);
+            $headquarter->load(['enterprise', 'phone_country', 'warehouses']);
 
             return $this->successResponse(new HeadquarterResource($headquarter), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -416,7 +416,7 @@ class HeadquarterController extends Controller
 
             $headquarter->auditDetach('warehouses', [$request->integer('warehouse_id')]);
 
-            $headquarter->load(['company', 'phone_country', 'warehouses']);
+            $headquarter->load(['enterprise', 'phone_country', 'warehouses']);
 
             return $this->successResponse(new HeadquarterResource($headquarter), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {

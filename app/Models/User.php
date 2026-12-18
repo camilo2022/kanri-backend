@@ -77,6 +77,24 @@ class User extends Authenticatable implements Auditable
      * Procesos, subprocesos y operaciones del usuario. En model_has_subitems el elemento del flujo va en subitem_id
      * (su llave foránea es a subitems) y el usuario en model_type/model_id.
      */
+    /**
+     * Zonas, subzonas y marcas en las que vende el usuario (model_has_subitems). Puede tener varias de cada una.
+     */
+    public function zones(): MorphToMany
+    {
+        return $this->morphToMany(Zone::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    public function subzones(): MorphToMany
+    {
+        return $this->morphToMany(Subzone::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    public function trademarks(): MorphToMany
+    {
+        return $this->morphToMany(Trademark::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
     public function processes(): MorphToMany
     {
         return $this->morphToMany(Process::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');

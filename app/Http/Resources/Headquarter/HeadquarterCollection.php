@@ -26,7 +26,7 @@ class HeadquarterCollection extends ResourceCollection
                     'created_at' => $this->formatDate($item->created_at),
                     'updated_at' => $this->formatDate($item->updated_at),
                     'deleted_at' => $this->formatDate($item->deleted_at),
-                    'company' => $item->company,
+                    'enterprise' => $item->enterprise,
                 ];
             }),
             'meta' => [

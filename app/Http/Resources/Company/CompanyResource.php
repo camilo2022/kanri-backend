@@ -12,21 +12,17 @@ class CompanyResource extends JsonResource
         return [
             'company' => [
                 'id' => $this->id,
-                'document' => $this->document,
                 'name' => $this->name,
-                'trade_name' => $this->trade_name,
+                'document' => $this->document,
                 'email' => $this->email,
-                'address' => $this->address,
-                'neighborhood' => $this->neighborhood,
-                'phone_country' => $this->phone_country,
                 'phone' => $this->phone,
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
+                'customer' => $this->customer,
                 'document_type' => $this->document_type,
-                'country' => $this->country,
-                'legal_representative' => $this->legal_representative,
-                'logo' => $this->logo,
+                'phone_country' => $this->phone_country,
+                'branches' => $this->whenLoaded('branches'),
             ],
         ];
     }

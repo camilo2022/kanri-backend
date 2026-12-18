@@ -85,7 +85,7 @@ class ModulesAndSubmodulesSeeder extends Seeder
             [
                 'module' => ['name' => 'Comercial', 'icon' => 'FaStore'],
                 'submodules' => [
-                    ['name' => 'Empresas', 'url' => '/companies', 'icon' => 'FaBuilding', 'permission' => 'companies.all'],
+                    ['name' => 'Empresas', 'url' => '/enterprises', 'icon' => 'FaBuilding', 'permission' => 'enterprises.all'],
                     ['name' => 'Sedes', 'url' => '/headquarters', 'icon' => 'FaMapMarkerAlt', 'permission' => 'headquarters.all'],
                 ],
             ],

@@ -11,36 +11,30 @@ use App\Http\Requests\Company\CompanyUpdateRequest;
 use App\Http\Resources\Company\CompanyCollection;
 use App\Http\Resources\Company\CompanyResource;
 use App\Models\Company;
-use App\Services\FileService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
 /**
  * @OA\Tag(
  *     name="Companies",
- *     description="Endpoints para gestionar las empresas del módulo comercial"
+ *     description="Endpoints para gestionar las razones sociales de los clientes"
  * )
  *
  * @OA\Schema(
  *     schema="CompanyDetail",
  *     type="object",
- *     description="Empresa como la entrega `CompanyResource` (find, store, update, delete, restore).",
+ *     description="Razón social como la entrega `CompanyResource` (find, store, update, delete, restore).",
  *     @OA\Property(property="id", type="integer", example=1),
- *     @OA\Property(property="document", type="string", description="NIT.", example="900123456"),
- *     @OA\Property(property="name", type="string", description="Nombre de la compañía (razón social).", example="ORGANIZACION BLESS S.A.S."),
- *     @OA\Property(property="trade_name", type="string", nullable=true, description="Nombre comercial.", example="BLESS"),
- *     @OA\Property(property="email", type="string", nullable=true, example="contacto@bless.test"),
- *     @OA\Property(property="address", type="string", example="CALLE 10 # 5-20"),
- *     @OA\Property(property="neighborhood", type="string", nullable=true, example="CENTRO"),
+ *     @OA\Property(property="customer", type="object", description="Cliente al que pertenece."),
+ *     @OA\Property(property="document_type", type="object", description="Tipo de documento."),
+ *     @OA\Property(property="document", type="string", description="NIT. Único.", example="900123456"),
+ *     @OA\Property(property="name", type="string", description="Razón social.", example="EJEMPLO S.A.S."),
+ *     @OA\Property(property="email", type="string", description="Correo.", example="contacto@ejemplo.test"),
  *     @OA\Property(property="phone_country", type="object", description="País del teléfono."),
- *     @OA\Property(property="phone", type="string", example="3104567812"),
+ *     @OA\Property(property="phone", type="string", description="Teléfono.", example="3104567812"),
  *     @OA\Property(property="created_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-12-17 10:00:00"),
- *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
- *     @OA\Property(property="document_type", ref="#/components/schemas/Subitem"),
- *     @OA\Property(property="country", type="object", description="País donde está la empresa."),
- *     @OA\Property(property="legal_representative", ref="#/components/schemas/Person"),
- *     @OA\Property(property="logo", nullable=true, allOf={@OA\Schema(ref="#/components/schemas/File")})
+ *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null)
  * )
  *
  * @OA\Schema(
@@ -67,22 +61,14 @@ use App\Traits\ApiResponser;
  * @OA\Schema(
  *     schema="CompanyRequest",
  *     type="object",
- *     required={"document_type_id", "document", "name", "country_id", "legal_representative_id", "address", "phone_country_id", "phone"},
- *     description="Se envía como `multipart/form-data` para poder adjuntar el logo.",
+ *     required={"customer_id", "document_type_id", "document", "name", "phone_country_id", "phone"},
+ *     @OA\Property(property="customer_id", type="integer", description="Cliente activo al que pertenece.", example=1),
  *     @OA\Property(property="document_type_id", type="integer", description="Tipo de documento activo.", example=422),
  *     @OA\Property(property="document", type="string", description="Único. Debe cumplir alguna regla del tipo de documento.", example="900123456"),
- *     @OA\Property(property="name", type="string", maxLength=150, example="ORGANIZACION BLESS S.A.S."),
- *     @OA\Property(property="trade_name", type="string", maxLength=150, example="BLESS"),
- *     @OA\Property(property="country_id", type="integer", description="País donde está la empresa.", example=48),
- *     @OA\Property(property="legal_representative_id", type="integer", description="Persona activa que es el representante legal.", example=57),
- *     @OA\Property(property="email", type="string", format="email"),
- *     @OA\Property(property="address", type="string", maxLength=255),
- *     @OA\Property(property="neighborhood", type="string", description="En mayúsculas.", maxLength=100),
+ *     @OA\Property(property="name", type="string", maxLength=150, description="Razón social.", example="EJEMPLO S.A.S."),
+ *     @OA\Property(property="email", type="string", format="email", nullable=true),
  *     @OA\Property(property="phone_country_id", type="integer"),
- *     @OA\Property(property="phone", type="string", description="Debe cumplir alguna regla del país del teléfono."),
- *     @OA\Property(property="logo", type="string", format="binary", description="Opcional. Imagen de máximo 10 MB."),
- *     @OA\Property(property="logo_type_id", type="integer", description="Tipo de archivo del logo (no se valida)."),
- *     @OA\Property(property="logo_subtype_id", type="integer", description="Subtipo de archivo del logo (no se valida).")
+ *     @OA\Property(property="phone", type="string", description="Debe cumplir alguna regla del país del teléfono.")
  * )
  */
 class CompanyController extends Controller
@@ -91,17 +77,18 @@ class CompanyController extends Controller
 
     /**
      * @OA\Get(
-     *     path="/companies/all",
+     *     path="/customers/companies/all/{customer_id}",
      *     tags={"Companies"},
-     *     summary="Listar las empresas",
+     *     summary="Listar las razones sociales",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="search", in="query", required=false, description="Busca en documento, nombre, nombre comercial, correo y teléfono.", @OA\Schema(type="string", example="BLESS")),
-     *     @OA\Parameter(name="column", in="query", required=false, description="Columna para ordenar. Solo se aplica junto con `dir`.", @OA\Schema(type="string", enum={"id", "document", "name", "trade_name", "address", "phone", "created_at", "updated_at", "deleted_at"})),
+     *     @OA\Parameter(name="customer_id", in="path", required=false, description="Solo las razones sociales de este cliente. Sin él, todas.", @OA\Schema(type="integer", example=1)),
+     *     @OA\Parameter(name="search", in="query", required=false, description="Busca en documento, nombre, correo y teléfono.", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="column", in="query", required=false, description="Columna para ordenar. Solo se aplica junto con `dir`.", @OA\Schema(type="string")),
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
      *     @OA\Parameter(ref="#/components/parameters/WithTrashed"),
-     *     @OA\Response(response=200, description="Lista de empresas cargada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyListResponse")),
+     *     @OA\Response(response=200, description="Lista cargada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyListResponse")),
      *     @OA\Response(response=422, description="Parámetros de consulta inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
@@ -111,7 +98,8 @@ class CompanyController extends Controller
     public function all(CompanyAllRequest $request)
     {
         try {
-            $companies = Company::with(['document_type', 'country', 'legal_representative', 'phone_country', 'logo'])
+            $companies = Company::with(['customer', 'document_type', 'phone_country'])
+                ->when($request->filled('customer_id'), fn ($query) => $query->where('customer_id', $request->integer('customer_id')))
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
                 })
@@ -142,13 +130,13 @@ class CompanyController extends Controller
 
     /**
      * @OA\Get(
-     *     path="/companies/find/{id}",
+     *     path="/customers/companies/find/{id}",
      *     tags={"Companies"},
-     *     summary="Consultar una empresa",
+     *     summary="Consultar una razón social",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
-     *     @OA\Response(response=200, description="Empresa consultada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
-     *     @OA\Response(response=422, description="La empresa no existe.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Response(response=200, description="Razón social consultada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
+     *     @OA\Response(response=422, description="Razón social no existe.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -157,9 +145,7 @@ class CompanyController extends Controller
     public function find(CompanyFindRequest $request, $id)
     {
         try {
-            $company = Company::with(['document_type' => ['person_type'], 'country', 'legal_representative', 'phone_country', 'logo'])
-                ->withTrashed()
-                ->findOrFail($id);
+            $company = Company::with(['customer', 'document_type', 'phone_country', 'branches'])->withTrashed()->findOrFail($id);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -179,12 +165,12 @@ class CompanyController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/companies/store",
+     *     path="/customers/companies/store",
      *     tags={"Companies"},
-     *     summary="Crear una empresa",
+     *     summary="Crear una razón social",
      *     security={{"sanctum":{}}},
-     *     @OA\RequestBody(required=true, @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/CompanyRequest"))),
-     *     @OA\Response(response=201, description="Empresa creada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(ref="#/components/schemas/CompanyRequest")),
+     *     @OA\Response(response=201, description="Razón social creada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
      *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
@@ -195,29 +181,16 @@ class CompanyController extends Controller
     {
         try {
             $company = new Company;
-            $company->document_type_id = $request->integer('document_type_id');
             $company->document = $request->input('document');
             $company->name = $request->input('name');
-            $company->trade_name = $request->input('trade_name');
-            $company->country_id = $request->integer('country_id');
-            $company->legal_representative_id = $request->integer('legal_representative_id');
             $company->email = $request->input('email');
-            $company->address = $request->input('address');
-            $company->neighborhood = $request->input('neighborhood');
-            $company->phone_country_id = $request->integer('phone_country_id');
             $company->phone = $request->input('phone');
+            $company->customer_id = $request->integer('customer_id');
+            $company->document_type_id = $request->integer('document_type_id');
+            $company->phone_country_id = $request->integer('phone_country_id');
             $company->save();
 
-            if ($request->hasFile('logo')) {
-                app(FileService::class)->save(
-                    $company,
-                    $request->file('logo'),
-                    $request->integer('logo_type_id'),
-                    $request->integer('logo_subtype_id'),
-                    'public',
-                    'company'
-                );
-            }
+            $company->load(['customer', 'document_type', 'phone_country', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -237,14 +210,14 @@ class CompanyController extends Controller
 
     /**
      * @OA\Put(
-     *     path="/companies/update/{id}",
+     *     path="/customers/companies/update/{id}",
      *     tags={"Companies"},
-     *     summary="Editar una empresa",
+     *     summary="Editar una razón social",
      *     description="Solo se envía lo que cambia: un campo que no llega queda como estaba. Si nada cambia responde 422 «No hiciste ningún cambio para actualizar.».",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
-     *     @OA\RequestBody(required=true, @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/CompanyRequest"))),
-     *     @OA\Response(response=200, description="Empresa actualizada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(ref="#/components/schemas/CompanyRequest")),
+     *     @OA\Response(response=200, description="Razón social actualizada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
      *     @OA\Response(response=422, description="Datos inválidos o sin cambios.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
@@ -256,13 +229,13 @@ class CompanyController extends Controller
         try {
             $company = Company::findOrFail($id);
 
-            foreach (['document_type_id', 'country_id', 'legal_representative_id', 'phone_country_id'] as $field) {
+            foreach (['customer_id', 'document_type_id', 'phone_country_id'] as $field) {
                 if ($request->has($field)) {
                     $company->{$field} = $request->integer($field);
                 }
             }
 
-            foreach (['document', 'name', 'trade_name', 'email', 'address', 'neighborhood', 'phone'] as $field) {
+            foreach (['document', 'name', 'email', 'phone'] as $field) {
                 if ($request->has($field)) {
                     $company->{$field} = $request->input($field);
                 }
@@ -270,16 +243,7 @@ class CompanyController extends Controller
 
             $company->save();
 
-            if ($request->hasFile('logo')) {
-                app(FileService::class)->save(
-                    $company,
-                    $request->file('logo'),
-                    $request->integer('logo_type_id'),
-                    $request->integer('logo_subtype_id'),
-                    'public',
-                    'company'
-                );
-            }
+            $company->load(['customer', 'document_type', 'phone_country', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -299,14 +263,14 @@ class CompanyController extends Controller
 
     /**
      * @OA\Delete(
-     *     path="/companies/delete/{id}",
+     *     path="/customers/companies/delete/{id}",
      *     tags={"Companies"},
-     *     summary="Desactivar una empresa",
-     *     description="No se puede desactivar mientras tenga sedes activas.",
+     *     summary="Desactivar una razón social",
+     *     description="No se puede desactivar una razón social que tenga sucursales activas.",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
-     *     @OA\Response(response=200, description="Empresa desactivada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
-     *     @OA\Response(response=422, description="La empresa no existe, ya está desactivada o tiene sedes activas.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Response(response=200, description="Razón social desactivada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
+     *     @OA\Response(response=422, description="La razón social no existe, ya está desactivada o tiene sucursales activas.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -336,13 +300,14 @@ class CompanyController extends Controller
 
     /**
      * @OA\Patch(
-     *     path="/companies/restore/{id}",
+     *     path="/customers/companies/restore/{id}",
      *     tags={"Companies"},
-     *     summary="Restaurar una empresa",
+     *     summary="Restaurar una razón social",
+     *     description="El cliente de la razón social debe estar activo.",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
-     *     @OA\Response(response=200, description="Empresa restaurada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
-     *     @OA\Response(response=422, description="La empresa no existe o no está desactivada.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Response(response=200, description="Razón social restaurada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
+     *     @OA\Response(response=422, description="La razón social no existe, no está desactivada o su cliente está desactivado.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")

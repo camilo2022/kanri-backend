@@ -40,7 +40,7 @@ class HeadquarterRestoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            if (! $validator->errors()->has('id') && Headquarter::withTrashed()->with('company')->find($this->route('id'))?->company?->trashed()) {
+            if (! $validator->errors()->has('id') && Headquarter::withTrashed()->with('enterprise')->find($this->route('id'))?->enterprise?->trashed()) {
                 $validator->errors()->add('id', 'La empresa de la sede está desactivada: restáurala primero.');
             }
         });

@@ -24,6 +24,10 @@ class UserCollection extends ResourceCollection
                     'employee' => $user->employee,
                     'roles' => $user->roles,
                     'permissions' => $user->permissions,
+                    'headquarters' => $user->headquarters,
+                    'zones' => $user->zones,
+                    'subzones' => $user->subzones,
+                    'trademarks' => $user->trademarks,
                 ];
             }),
             'meta' => [

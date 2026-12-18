@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Company;
+use App\Models\Enterprise;
 use App\Models\Country;
 use App\Models\Headquarter;
 use App\Models\User;
@@ -22,7 +22,7 @@ class UserHeadquarterTest extends TestCase
 
     private Country $country;
 
-    private Company $company;
+    private Enterprise $enterprise;
 
     protected function setUp(): void
     {
@@ -37,7 +37,7 @@ class UserHeadquarterTest extends TestCase
         ]));
 
         $this->country = $this->country();
-        $this->company = $this->make('Company', [
+        $this->enterprise = $this->make('Enterprise', [
             'document_type_id' => $this->documentType('ZTEST NIT'),
             'document' => '900123456',
             'name' => 'ZTEST ORGANIZACION',
@@ -52,7 +52,7 @@ class UserHeadquarterTest extends TestCase
     private function headquarter(string $code, string $name): Headquarter
     {
         return $this->make('Headquarter', [
-            'company_id' => $this->company->id,
+            'enterprise_id' => $this->enterprise->id,
             'code' => $code,
             'name' => $name,
             'location_type' => Country::class,

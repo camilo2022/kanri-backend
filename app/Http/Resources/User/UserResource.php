@@ -24,6 +24,9 @@ class UserResource extends JsonResource
                 'subprocesses' => $this->subprocesses,
                 'operations' => $this->operations,
                 'headquarters' => $this->whenLoaded('headquarters'),
+                'zones' => $this->whenLoaded('zones'),
+                'subzones' => $this->whenLoaded('subzones'),
+                'trademarks' => $this->whenLoaded('trademarks'),
             ],
         ];
     }

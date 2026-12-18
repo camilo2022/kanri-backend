@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Headquarter;
 
-use App\Models\Company;
+use App\Models\Enterprise;
 use App\Models\Headquarter;
 use App\Services\ContactValidationService;
 use App\Services\LocationService;
@@ -38,9 +38,9 @@ class HeadquarterUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:headquarters,id'],
-            'company_id' => ['sometimes', 'required', 'integer', 'exists:companies,id,deleted_at,NULL'],
-            'code' => ['sometimes', 'required', 'string', 'max:5', 'uppercase', Rule::unique('headquarters', 'code')->where('company_id', $this->input('company_id', Headquarter::find($this->route('id'))?->company_id))->ignore($this->route('id'))],
-            'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('headquarters', 'name')->where('company_id', $this->input('company_id', Headquarter::find($this->route('id'))?->company_id))->ignore($this->route('id'))],
+            'enterprise_id' => ['sometimes', 'required', 'integer', 'exists:enterprises,id,deleted_at,NULL'],
+            'code' => ['sometimes', 'required', 'string', 'max:5', 'uppercase', Rule::unique('headquarters', 'code')->where('enterprise_id', $this->input('enterprise_id', Headquarter::find($this->route('id'))?->enterprise_id))->ignore($this->route('id'))],
+            'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('headquarters', 'name')->where('enterprise_id', $this->input('enterprise_id', Headquarter::find($this->route('id'))?->enterprise_id))->ignore($this->route('id'))],
             'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
             'location_id' => ['filled', 'required_with:location_type', 'integer'],
             'address' => ['sometimes', 'required', 'string', 'max:255'],
@@ -54,7 +54,7 @@ class HeadquarterUpdateRequest extends FormRequest
     {
         return [
             'id' => 'Identificador de la sede',
-            'company_id' => 'Empresa',
+            'enterprise_id' => 'Empresa',
             'code' => 'Código',
             'name' => 'Nombre',
             'location_type' => 'Nivel de la ubicación',
@@ -69,7 +69,7 @@ class HeadquarterUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $fields = ['company_id', 'code', 'name', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone'];
+            $fields = ['enterprise_id', 'code', 'name', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone'];
 
             if (! $this->hasAny($fields)) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
@@ -103,12 +103,12 @@ class HeadquarterUpdateRequest extends FormRequest
             }
 
             // La sede debe estar en el país de su empresa; lo que no llega se toma de lo guardado
-            if ($this->hasAny(['company_id', 'location_type', 'location_id']) && ! $validator->errors()->hasAny(['company_id', 'location_type', 'location_id'])) {
-                $company = Company::find($this->has('company_id') ? $this->integer('company_id') : $record?->company_id);
+            if ($this->hasAny(['enterprise_id', 'location_type', 'location_id']) && ! $validator->errors()->hasAny(['enterprise_id', 'location_type', 'location_id'])) {
+                $enterprise = Enterprise::find($this->has('enterprise_id') ? $this->integer('enterprise_id') : $record?->enterprise_id);
                 $type = $this->has('location_type') ? (string) $this->input('location_type') : (string) $record?->location_type;
                 $id = $this->has('location_id') ? $this->integer('location_id') : (int) $record?->location_id;
 
-                if ($location->countryId($type, $id) !== (int) $company?->country_id) {
+                if ($location->countryId($type, $id) !== (int) $enterprise?->country_id) {
                     $validator->errors()->add('location_id', 'La ubicación debe estar en el país de la empresa.');
                 }
             }

@@ -38,7 +38,7 @@ class HeadquarterAllRequest extends FormRequest
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Headquarter::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean'],
-            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+            'enterprise_id' => ['nullable', 'integer', 'exists:enterprises,id'],
         ];
     }
 
@@ -51,7 +51,7 @@ class HeadquarterAllRequest extends FormRequest
             'column' => 'Columna a ordenar.',
             'dir' => 'Sentido del orden.',
             'with_trashed' => 'Registros inactivos',
-            'company_id' => 'Empresa',
+            'enterprise_id' => 'Empresa',
         ];
     }
 

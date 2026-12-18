@@ -4,10 +4,7 @@ namespace App\Http\Requests\Company;
 
 use App\Models\Company;
 use App\Models\DocumentType;
-use App\Models\File;
-use App\Models\Headquarter;
 use App\Services\ContactValidationService;
-use App\Services\LocationService;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -39,53 +36,36 @@ class CompanyUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:companies,id'],
+            'customer_id' => ['sometimes', 'required', 'integer', 'exists:customers,id,deleted_at,NULL'],
             'document_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
             'document' => ['sometimes', 'required', 'string', 'max:30', 'unique:companies,document,'.$this->route('id').',id'],
             'name' => ['sometimes', 'required', 'string', 'max:150'],
-            'trade_name' => ['sometimes', 'nullable', 'string', 'max:150'],
-            'country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
-            'legal_representative_id' => ['sometimes', 'required', 'integer', 'exists:people,id,deleted_at,NULL'],
             'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
-            'address' => ['sometimes', 'required', 'string', 'max:255'],
-            'neighborhood' => ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'],
             'phone_country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],
-            'logo' => ['sometimes', 'mimes:jpg,jpeg,png,webp,avif', 'max:10240', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'logo.max' => 'Se permite máximo :max KB.',
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la empresa',
+            'id' => 'Identificador de la razón social',
+            'customer_id' => 'Cliente',
             'document_type_id' => 'Tipo de documento',
             'document' => 'Número de documento',
-            'name' => 'Nombre de la compañía',
-            'trade_name' => 'Nombre comercial',
-            'country_id' => 'País',
-            'legal_representative_id' => 'Representante legal',
+            'name' => 'Razón social',
             'email' => 'Correo',
-            'address' => 'Dirección',
-            'neighborhood' => 'Barrio',
             'phone_country_id' => 'País del teléfono',
             'phone' => 'Número de teléfono',
-            'logo' => 'Logo',
         ];
     }
 
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $fields = ['document_type_id', 'document', 'name', 'trade_name', 'country_id', 'legal_representative_id', 'email', 'address', 'neighborhood', 'phone_country_id', 'phone'];
+            $fields = ['customer_id', 'document_type_id', 'document', 'name', 'email', 'phone_country_id', 'phone'];
 
-            if (! $this->hasAny($fields) && ! $this->hasFile('logo')) {
+            if (! $this->hasAny($fields)) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
 
                 return;
@@ -93,7 +73,6 @@ class CompanyUpdateRequest extends FormRequest
 
             $record = Company::find($this->route('id'));
             $contact = app(ContactValidationService::class);
-            $location = app(LocationService::class);
 
             // Documento según las reglas de su tipo; lo que no llega se toma de lo guardado
             if ($this->hasAny(['document_type_id', 'document']) && ! $validator->errors()->hasAny(['document_type_id', 'document'])) {
@@ -119,23 +98,11 @@ class CompanyUpdateRequest extends FormRequest
                 }
             }
 
-            // Al cambiar el país, ninguna sede activa puede quedar fuera de él
-            if ($this->has('country_id') && ! $validator->errors()->has('country_id') && $this->integer('country_id') !== (int) $record?->country_id) {
-                $outside = Headquarter::where('company_id', $record?->id)->get()
-                    ->filter(fn ($headquarter) => $location->countryId((string) $headquarter->location_type, (int) $headquarter->location_id) !== $this->integer('country_id'));
-
-                if ($outside->isNotEmpty()) {
-                    $validator->errors()->add('country_id', 'Hay sedes fuera del nuevo país: '.$outside->pluck('name')->implode(', ').'.');
-                }
-            }
-
-            if ($validator->errors()->isNotEmpty() || $this->hasFile('logo')) {
+            if ($validator->errors()->isNotEmpty()) {
                 return;
             }
 
-            $sent = $this->only($fields);
-
-            if (app(PartialUpdateService::class)->unchanged($record, $sent)) {
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only($fields))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });
@@ -145,5 +112,4 @@ class CompanyUpdateRequest extends FormRequest
     {
         $this->merge(['id' => $this->route('id')]);
     }
-
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Company;
 
+use App\Models\Company;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,10 +37,19 @@ class CompanyRestoreRequest extends FormRequest
         ];
     }
 
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $validator->errors()->has('id') && Company::withTrashed()->with('customer')->find($this->route('id'))?->customer?->trashed()) {
+                $validator->errors()->add('id', 'El cliente de la razón social está desactivado: restáuralo primero.');
+            }
+        });
+    }
+
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador de la empresa',
+            'id' => 'Identificador de la razón social',
         ];
     }
 
