@@ -124,7 +124,8 @@ class ModuleNavigationTest extends TestCase
 
         $this->putJson("/api/navegation/modules/update/{$folder->id}", ['has_submodules' => false, 'url' => '/zt_cambio', 'permission_id' => $permission->id])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['has_submodules']);
+            ->assertJsonValidationErrors(['has_submodules'])
+            ->assertJsonCount(1, 'errors.has_submodules');
 
         $submodule->delete();
 

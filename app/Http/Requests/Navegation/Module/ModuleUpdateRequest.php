@@ -96,9 +96,7 @@ class ModuleUpdateRequest extends FormRequest
 
             if ($has_submodules_trashed && ! $has_submodules) {
                 $validator->errors()->add('has_submodules', 'Una página directa no puede tener submódulos, ni siquiera eliminados.');
-            }
-
-            if ($has_submodules_trashed && $has_submodules !== $record->has_submodules) {
+            } elseif ($has_submodules_trashed && $has_submodules !== $record->has_submodules) {
                 $validator->errors()->add('has_submodules', 'No se puede cambiar porque el módulo tiene o tuvo submódulos.');
             }
 

@@ -12208,7 +12208,7 @@
                     "Management › Production"
                 ],
                 "summary": "Crear o actualizar una orden de producción",
-                "description": "Guarda una orden completa: datos generales (corte, estado, lugar de producción, proveedor, prioridad), color, detalles (tela, curva por destino con cantidades por talla, procesos con fecha de programación…) y, si `reasigned_curve` es true, descuenta de las órdenes de origen las unidades reasignadas (por talla, recorriendo los destinos elegidos en orden NACIONAL → MEDELLIN → STARA). Si es nueva, le asigna consecutivo y UUID. El frontend envía una petición por cada orden modificada. ⚠️ Con tela y color, la validación del color hoy puede fallar con 500 (ver pendientes).",
+                "description": "Crea o edita una orden de producción (lote). **Sin `id` crea**: exige los datos generales (ficha, corte, estado, lugar de producción, prioridad, color), la tela y la curva, y le asigna consecutivo y UUID. **Con `id` edita solo lo que se envía**: lo que no llega queda como está, `production_order_details` es opcional y cada regla que cruza datos (estado para programar, color y tela, lugar y proveedor, orden de las fechas entre procesos) usa lo enviado o, si no llega, lo guardado. Sin ningún campo responde 422 «No enviaste ningún campo para actualizar.» y con todo igual a lo guardado «No hiciste ningún cambio para actualizar.» (llave `fields`). La ficha técnica de un lote no se cambia. Los detalles ya guardados se actualizan con su `id`: la curva de un destino que ya existe se envía con el id de su detalle y solo las tallas que cambiaron, y una tela o un producto sin `id` para algo que ya existe da 422. Una fecha de proceso sola se compara con las fechas guardadas de los procesos previo y siguiente. Con detalles (tela, curva por destino con cantidades por talla, procesos con fecha de programación…) y, si `reasigned_curve` es true, descuenta de las órdenes de origen las unidades reasignadas (por talla, recorriendo los destinos elegidos en orden NACIONAL → MEDELLIN → STARA). Devuelve el lote completo y ya actualizado. El frontend envía una petición por cada orden modificada, solo con lo que cambió. ⚠️ Con tela y color, la validación del color hoy puede fallar con 500 (ver pendientes).",
                 "operationId": "dd11975bb864a9476aec117a7e203a14",
                 "requestBody": {
                     "required": true,
@@ -12294,7 +12294,17 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Orden de producción guardada correctamente (también al crearla: responde 200, no 201).",
+                        "description": "Orden de producción editada: devuelve el lote completo y ya actualizado.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ManagementProductionOrderResponse"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "Orden de producción creada (sin `id`).",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12304,7 +12314,7 @@
                         }
                     },
                     "422": {
-                        "description": "Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos repetidas o fuera de orden, fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
+                        "description": "Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos fuera de orden (anterior al proceso previo o posterior al siguiente, con las enviadas o las guardadas), cambiar la ficha de un lote, tela o producto sin id para algo que ya existe, sin campos o sin cambios (llave `fields`), fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -12326,7 +12336,7 @@
                                             "Es obligatorio."
                                         ],
                                         "production_order_details.24.settings.date": [
-                                            "La fecha de programación de este proceso ya está asignada a otro proceso."
+                                            "La fecha de programación del proceso CORTE no puede ser anterior a la fecha de programación del proceso DISEÑO."
                                         ]
                                     }
                                 }
@@ -31413,7 +31423,7 @@
                     "Users"
                 ],
                 "summary": "Asignar un permiso a un usuario específio",
-                "operationId": "87edba0d365be22a834515c7bb0d4bb4",
+                "operationId": "5d393654eb75b68855fed468e98b7063",
                 "parameters": [
                     {
                         "name": "id",
@@ -31557,7 +31567,7 @@
                     "Users"
                 ],
                 "summary": "Remover un permiso a un usuario específico",
-                "operationId": "a131b735afc9e727ee8a3d48787f9133",
+                "operationId": "6889c3682b36dd3f01d99394975a6a2d",
                 "parameters": [
                     {
                         "name": "id",
@@ -34692,13 +34702,15 @@
                                             "example": 1842
                                         },
                                         "event": {
-                                            "description": "Tipo de cambio, o `units` para un bloque de +1 y −1.",
+                                            "description": "Tipo de cambio (`deactivated` y `activated` son el borrado lógico y su restauración), o `units` para un bloque de +1 y −1.",
                                             "type": "string",
                                             "enum": [
                                                 "created",
                                                 "updated",
                                                 "deleted",
                                                 "restored",
+                                                "deactivated",
+                                                "activated",
                                                 "attach",
                                                 "detach",
                                                 "sync",
@@ -39177,22 +39189,16 @@
                 "type": "object"
             },
             "ManagementProductionOrderSaveRequest": {
-                "required": [
-                    "technical_sheet_id",
-                    "cut",
-                    "status",
-                    "production_place",
-                    "priority",
-                    "production_order_details"
-                ],
+                "description": "Sin `id` crea y exige technical_sheet_id, cut, status, production_place, priority, color_id y production_order_details con una tela y al menos un producto. Con `id` edita: se envía el id y solo lo que cambió.",
                 "properties": {
                     "id": {
-                        "description": "Orden a editar. Si no se envía, se crea una nueva con consecutivo y UUID.",
+                        "description": "Orden a editar: con id solo se envía lo que cambió y el resto queda igual. Si no se envía, se crea una nueva con consecutivo y UUID.",
                         "type": "integer",
                         "example": null,
                         "nullable": true
                     },
                     "technical_sheet_id": {
+                        "description": "Obligatorio al crear. Al editar no se cambia: si se envía debe ser la ficha guardada («No se puede cambiar la ficha de un lote.»).",
                         "type": "integer",
                         "example": 905
                     },
@@ -39220,7 +39226,7 @@
                         "example": "SATELITE"
                     },
                     "supplier_id": {
-                        "description": "Obligatorio si `production_place` es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.",
+                        "description": "Obligatorio si el lugar de producción (el enviado o, al editar, el guardado) es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.",
                         "type": "integer",
                         "example": 340,
                         "nullable": true
@@ -39237,7 +39243,7 @@
                         "example": 4
                     },
                     "color_id": {
-                        "description": "Color de la orden; debe estar asociado a la tela. No está en las reglas (ver pendientes).",
+                        "description": "Color de la orden: obligatorio al crear. Debe estar asociado a la tela (la enviada o, al editar, la guardada); cambiar solo el color o solo la tela se valida contra lo guardado.",
                         "type": "integer",
                         "example": 377,
                         "nullable": true
@@ -39318,7 +39324,7 @@
                         }
                     },
                     "production_order_details": {
-                        "description": "Debe incluir al menos una tela (Supply) y al menos un producto (curva de un destino). Basta con un destino; cada destino enviado exige cantidades mayores que 0.",
+                        "description": "Al crear debe incluir al menos una tela (Supply) y al menos un producto (curva de un destino); cada destino nuevo exige cantidades mayores que 0. Al editar es opcional y lleva solo lo que cambió: la tela con el id de su detalle, la curva de cada destino con el id de su detalle y solo las tallas modificadas, y las fechas de proceso cambiadas o quitadas. Lo que no se envía queda igual.",
                         "type": "array",
                         "items": {
                             "required": [
@@ -39360,7 +39366,7 @@
                                     "nullable": true
                                 },
                                 "settings": {
-                                    "description": "En detalles Process: `date` (Y-m-d). Dos procesos no pueden tener la misma fecha y debe respetarse el orden entre procesos anteriores y posteriores.",
+                                    "description": "En detalles Process: `date` (Y-m-d). Varios procesos pueden tener la misma fecha; no puede ser anterior a la del proceso previo ni posterior a la del siguiente (se compara con la enviada o, si no viene, con la guardada). Con `date` vacío se quita la fecha.",
                                     "type": "object",
                                     "example": {
                                         "date": "2026-11-03"
@@ -39391,8 +39397,7 @@
                                 }
                             },
                             "type": "object"
-                        },
-                        "minItems": 1
+                        }
                     }
                 },
                 "type": "object"
@@ -39402,7 +39407,7 @@
                     "data": {
                         "properties": {
                             "production_order": {
-                                "description": "Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. No incluye `priority` (ver pendientes).",
+                                "description": "Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. Incluye `priority` e `in_traceability`.",
                                 "properties": {
                                     "id": {
                                         "type": "integer",
