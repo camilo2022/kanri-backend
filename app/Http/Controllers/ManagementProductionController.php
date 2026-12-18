@@ -395,30 +395,43 @@ class ManagementProductionController extends Controller
     {
         try {
             $production_order = ProductionOrder::firstOrNew(['id' => $request->input('id')]);
+            $creating = ! $production_order->exists;
 
-            if (! $production_order->exists) {
+            if ($creating) {
                 $production_order->uuid = Str::uuid();
             }
 
-            $production_order->technical_sheet_id = $request->integer('technical_sheet_id');
-            $production_order->cut = $request->input('cut');
-            $production_order->status = $request->input('status');
-            $production_order->production_place = $request->input('production_place');
-            $production_order->priority = $request->input('priority');
+            // Crear asigna todo; editar asigna solo lo que llega y el resto queda como estaba
+            if ($creating || $request->has('technical_sheet_id')) {
+                $production_order->technical_sheet_id = $request->integer('technical_sheet_id');
+            }
 
-            if ($request->has('settings') || ! $production_order->exists) {
+            foreach (['cut', 'status', 'production_place', 'priority'] as $field) {
+                if ($creating || $request->has($field)) {
+                    $production_order->{$field} = $request->input($field);
+                }
+            }
+
+            if ($request->has('settings') || $creating) {
                 $production_order->settings = $request->input('settings') ?: (object) [];
             }
 
-            $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
-                ? $request->integer('supplier_id')
-                : null;
+            // El proveedor solo existe en SATELITE: en BLESS queda vacío
+            if ($creating || $request->has('production_place') || $request->has('supplier_id')) {
+                $production_order->supplier_id = $production_order->production_place === ProductionOrder::SATELITE
+                    ? ($request->has('supplier_id') ? $request->integer('supplier_id') : $production_order->supplier_id)
+                    : null;
+            }
 
             $production_order->exists
                 ? $production_order->save()
                 : app(ConsecutiveService::class)->save($production_order, 'generate_production_order_consecutive');
 
-            $production_order->color()->sync([$request->integer('color_id')]);
+            if ($creating) {
+                $production_order->color()->sync([$request->integer('color_id')]);
+            } elseif ($request->has('color_id') && $production_order->color()->pluck('subitems.id')->all() !== [$request->integer('color_id')]) {
+                $production_order->auditSync('color', [$request->integer('color_id')]);
+            }
 
             $this->save_details($request->input('production_order_details', []), $production_order->id);
 
@@ -426,7 +439,8 @@ class ManagementProductionController extends Controller
                 app(ProductionOrderCurveService::class)->reassign($request->input('reassigned_origins', []), $production_order->id);
             }
 
-            $production_order->load(['production_order_details' => ['model', 'production_order_detail_quantities']]);
+            // El lote completo y ya actualizado, para que la pantalla lo reemplace
+            $production_order->load(['technical_sheet', 'production_order_details' => ['model', 'production_order_detail_quantities'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']);
 
             return $this->successResponse(
                 new ProductionOrderResource($production_order),
@@ -463,26 +477,29 @@ class ManagementProductionController extends Controller
                 if ($production_order_detail_item['model_type'] === Product::class) {
                     $quantities = $production_order_detail_item['sizes'];
 
-                    if (array_sum(array_column($quantities, 'quantity')) === 0) {
+                    if (array_sum(array_column($quantities, 'quantity')) === 0 && empty($production_order_detail_item['id'])) {
                         continue;
                     }
                 }
 
-                if ($production_order_detail_item['id']) {
+                if ($production_order_detail_item['id'] ?? null) {
                     $production_order_detail = ProductionOrderDetail::findOrFail($production_order_detail_item['id']);
 
-                    $production_order_detail->update([
-                        'model_id' => $production_order_detail_item['model_id'],
-                        'model_type' => $production_order_detail_item['model_type'],
-                        'destination' => $production_order_detail_item['destination'],
-                        'settings' => $production_order_detail_item['settings'] ?? [],
-                    ]);
+                    // Lo que no llega no se toca (la tela y la curva no pierden su destino ni sus datos)
+                    $production_order_detail->update(array_merge(
+                        [
+                            'model_id' => $production_order_detail_item['model_id'],
+                            'model_type' => $production_order_detail_item['model_type'],
+                        ],
+                        array_key_exists('destination', $production_order_detail_item) ? ['destination' => $production_order_detail_item['destination']] : [],
+                        array_key_exists('settings', $production_order_detail_item) ? ['settings' => $production_order_detail_item['settings'] ?? []] : [],
+                    ));
                 } else {
                     $production_order_detail = ProductionOrderDetail::create([
                         'production_order_id' => $production_order_id,
                         'model_id' => $production_order_detail_item['model_id'],
                         'model_type' => $production_order_detail_item['model_type'],
-                        'destination' => $production_order_detail_item['destination'],
+                        'destination' => $production_order_detail_item['destination'] ?? null,
                         'settings' => $production_order_detail_item['settings'] ?? [],
                     ]);
                 }

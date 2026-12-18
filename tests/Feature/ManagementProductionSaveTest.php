@@ -1,0 +1,433 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Color;
+use App\Models\Process;
+use App\Models\Product;
+use App\Models\ProductionOrder;
+use App\Models\ProductionOrderDetail;
+use App\Models\Size;
+use App\Models\Supply;
+use App\Models\SupplyType;
+use App\Models\TechnicalSheet;
+use App\Models\TechnicalSheetDetail;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Tests\Support\MakesPeople;
+use Tests\Support\MakesUsers;
+use Tests\TestCase;
+
+/**
+ * POST /management/production/save: sin id crea el lote (todo obligatorio); con id edita solo lo que llega, el resto queda igual y
+ * las reglas que cruzan datos usan lo que el lote tendría (lo enviado o, si no llega, lo guardado).
+ */
+class ManagementProductionSaveTest extends TestCase
+{
+    use DatabaseTransactions, MakesPeople, MakesUsers;
+
+    private const FUTURE = '2037-06-20';
+
+    private User $user;
+
+    private User $other_user;
+
+    private TechnicalSheet $sheet;
+
+    private Product $product;
+
+    private ProductionOrder $order;
+
+    private Supply $fabric;
+
+    private Supply $second_fabric;
+
+    private Process $first_process;
+
+    private Process $second_process;
+
+    /** @var array<int, Color> */
+    private array $colors = [];
+
+    /** @var array<int, Size> */
+    private array $sizes = [];
+
+    private ProductionOrderDetail $fabric_detail;
+
+    private ProductionOrderDetail $curve;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['audit.console' => true]);
+
+        $this->user = $this->makeUser(['management.production.save']);
+        $this->other_user = $this->makeUser(['management.production.save']);
+
+        foreach ([1, 2, 3] as $n) {
+            $this->colors[$n] = $this->make('Color', ['name' => 'ZTEST COLOR '.$n, 'description' => 'ZTEST', 'settings' => ['code' => 'ZT'.$n]]);
+            $this->sizes[$n] = $this->make('Size', ['name' => 'ZTEST TALLA '.$n, 'description' => 'ZTEST', 'settings' => ['finished_product' => true]]);
+        }
+
+        $type = $this->make('SupplyType', ['name' => 'ZTEST TELA TIPO', 'description' => 'ZTEST', 'settings' => ['has_supplies' => true, 'in_technical_sheet' => false, 'in_production_order' => true, 'paragraph' => 'fabric', 'form' => []]]);
+        $this->fabric = $this->fabric('ZTEST TELA UNO', $type, [1, 2]);
+        $this->second_fabric = $this->fabric('ZTEST TELA DOS', $type, [3]);
+
+        $this->product = $this->make('Product', [
+            'code' => 'ZTMP'.random_int(100, 999),
+            'trademark_id' => $this->catalog('Trademark', 'ZTEST MARCA GP'),
+            'subcategory_id' => $this->catalog('Subcategory', 'ZTEST SUBCATEGORIA GP'),
+        ]);
+        $this->sheet = $this->sheet($this->product);
+
+        $this->first_process = $this->process('ZTEST PRIMER PROCESO');
+        $this->second_process = $this->process('ZTEST SEGUNDO PROCESO');
+        $this->second_process->before_processes()->sync([$this->first_process->id]);
+
+        foreach ([$this->first_process, $this->second_process] as $process) {
+            $this->make('TechnicalSheetDetail', ['technical_sheet_id' => $this->sheet->id, 'model_type' => Process::class, 'model_id' => $process->id, 'status' => TechnicalSheetDetail::APPROVED]);
+        }
+
+        $this->order = $this->order($this->sheet, 'A', ProductionOrder::APPROVED);
+        $this->fabric_detail = $this->make('ProductionOrderDetail', ['production_order_id' => $this->order->id, 'model_type' => Supply::class, 'model_id' => $this->fabric->id]);
+        $this->curve = $this->make('ProductionOrderDetail', ['production_order_id' => $this->order->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL']);
+        $this->make('ProductionOrderDetailQuantities', ['production_order_detail_id' => $this->curve->id, 'size_id' => $this->sizes[1]->id, 'quantity' => 12]);
+        $this->make('ProductionOrderDetailQuantities', ['production_order_detail_id' => $this->curve->id, 'size_id' => $this->sizes[2]->id, 'quantity' => 8]);
+    }
+
+    private function fabric(string $name, SupplyType $type, array $colors): Supply
+    {
+        $supply = $this->make('Supply', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['values' => []]]);
+        $supply->supply_type()->sync([$type->id]);
+        $supply->related(Color::class)->sync(array_map(fn ($n) => $this->colors[$n]->id, $colors));
+
+        return $supply;
+    }
+
+    private function sheet(Product $product): TechnicalSheet
+    {
+        return $this->make('TechnicalSheet', [
+            'product_id' => $product->id,
+            'collection_id' => $this->catalog('Collection', 'ZTEST COLECCION GP '.Str::random(4)),
+            'garment_type_id' => $this->catalog('GarmentType', 'ZTEST TIPO PRENDA GP '.Str::random(4)),
+            'wash_tone_id' => $this->catalog('WashTone', 'ZTEST TONO GP '.Str::random(4)),
+            'boot_type_id' => $this->catalog('BootType', 'ZTEST BOTA GP '.Str::random(4)),
+        ]);
+    }
+
+    private function process(string $name): Process
+    {
+        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST', 'settings' => [
+            'subprocesses' => false, 'subprocess_flow' => 'sequence', 'in_technical_sheet' => true, 'in_production_order' => true, 'color' => null,
+            'any_workstation' => false, 'reprocesses' => false, 'holding' => false,
+        ]]);
+    }
+
+    private function order(TechnicalSheet $sheet, string $cut, string $status): ProductionOrder
+    {
+        $order = $this->make('ProductionOrder', [
+            'uuid' => (string) Str::uuid(),
+            'technical_sheet_id' => $sheet->id,
+            'consecutive' => 'ZT'.random_int(1000000, 9999999),
+            'production_place' => 'BLESS',
+            'efficiency' => 85,
+            'cut' => $cut,
+            'width' => 1.6,
+            'pocket_fabric' => false,
+            'observation' => 'ZTEST',
+            'priority' => 3,
+            'settings' => [],
+            'status' => $status,
+        ]);
+        $order->color()->sync([$this->colors[1]->id]);
+
+        return $order;
+    }
+
+    private function save(array $data, ?User $user = null)
+    {
+        return $this->actingAs($user ?? $this->user, 'sanctum')->postJson('/api/management/production/save', $data);
+    }
+
+    /** @return array<int, string> */
+    private function errorKeys($response): array
+    {
+        return array_keys((array) $response->json('errors'));
+    }
+
+    private function processDetail(Process $process, string $date): array
+    {
+        return ['id' => null, 'model_type' => Process::class, 'model_id' => $process->id, 'destination' => null, 'settings' => ['date' => $date]];
+    }
+
+    private function storeDate(ProductionOrder $order, Process $process, string $date): ProductionOrderDetail
+    {
+        return $this->make('ProductionOrderDetail', ['production_order_id' => $order->id, 'model_type' => Process::class, 'model_id' => $process->id, 'destination' => null, 'settings' => ['date' => $date]]);
+    }
+
+    private function curveQuantities(): array
+    {
+        return $this->curve->production_order_detail_quantities()->orderBy('size_id')->pluck('quantity', 'size_id')->map(fn ($quantity) => (int) $quantity)->all();
+    }
+
+    private function started(ProductionOrder $order): void
+    {
+        $this->make('Movement', ['model_type' => Process::class, 'model_id' => $this->first_process->id, 'production_order_detail_id' => $this->curve->id]);
+    }
+
+    public function test_each_field_edited_alone_leaves_everything_else_as_it_was(): void
+    {
+        $before = ProductionOrder::find($this->order->id)->only(['technical_sheet_id', 'cut', 'status', 'production_place', 'supplier_id', 'priority']);
+
+        $this->save(['id' => $this->order->id, 'priority' => 5])->assertStatus(200);
+        $order = ProductionOrder::find($this->order->id);
+
+        $this->assertSame(5, (int) $order->priority);
+        $this->assertEquals(Arr::except($before, 'priority'), Arr::except($order->only(array_keys($before)), 'priority'));
+        $this->assertSame($this->colors[1]->id, $order->color()->first()->id, 'el color no se tocó');
+        $this->assertSame($this->fabric->id, (int) $order->fabric->model_id, 'la tela no se tocó');
+        $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 8], $this->curveQuantities(), 'la curva no se tocó');
+
+        $this->save(['id' => $this->order->id, 'cut' => 'C'])->assertStatus(200);
+        $this->assertSame('C', ProductionOrder::find($this->order->id)->cut);
+
+        $this->save(['id' => $this->order->id, 'status' => ProductionOrder::PENDING])->assertStatus(200);
+        $this->assertSame(ProductionOrder::PENDING, ProductionOrder::find($this->order->id)->status);
+        $this->assertSame(5, (int) ProductionOrder::find($this->order->id)->priority);
+
+        $this->save(['id' => $this->order->id, 'settings' => ['priority_checks' => ['sale' => true]]])->assertStatus(200);
+        $this->assertTrue((bool) data_get(ProductionOrder::find($this->order->id)->settings, 'priority_checks.sale'));
+    }
+
+    public function test_only_one_size_changed_is_a_change_and_the_other_sizes_stay(): void
+    {
+        $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => 15]]],
+        ]])->assertStatus(200);
+
+        $this->assertSame([$this->sizes[1]->id => 15, $this->sizes[2]->id => 8], $this->curveQuantities());
+    }
+
+    public function test_only_one_date_changed_is_a_change(): void
+    {
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
+
+        $this->assertSame(self::FUTURE, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', Process::class)->first()->settings->date);
+    }
+
+    public function test_only_the_color_changed_is_a_change_and_it_is_checked_against_the_stored_fabric(): void
+    {
+        $this->save(['id' => $this->order->id, 'color_id' => $this->colors[3]->id])
+            ->assertStatus(422);
+        $this->assertSame($this->colors[1]->id, $this->order->color()->first()->id, 'el color 3 no es de la tela guardada');
+
+        $this->save(['id' => $this->order->id, 'color_id' => $this->colors[2]->id])->assertStatus(200);
+        $this->assertSame($this->colors[2]->id, $this->order->color()->first()->id);
+    }
+
+    public function test_only_the_fabric_changed_is_checked_against_the_stored_color(): void
+    {
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => $this->fabric_detail->id, 'model_type' => Supply::class, 'model_id' => $this->second_fabric->id],
+        ]]);
+
+        $response->assertStatus(422);
+        $this->assertContains('color_id', $this->errorKeys($response), 'la tela 2 no tiene el color guardado');
+        $this->assertSame($this->fabric->id, (int) $this->order->fresh()->fabric->model_id);
+
+        $this->save(['id' => $this->order->id, 'color_id' => $this->colors[3]->id, 'production_order_details' => [
+            ['id' => $this->fabric_detail->id, 'model_type' => Supply::class, 'model_id' => $this->second_fabric->id],
+        ]])->assertStatus(200);
+        $this->assertSame($this->second_fabric->id, (int) $this->order->fresh()->fabric->model_id);
+    }
+
+    public function test_two_editions_by_different_people_on_different_fields_keep_both(): void
+    {
+        $this->save(['id' => $this->order->id, 'priority' => 4], $this->user)->assertStatus(200);
+
+        $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[2]->id, 'quantity' => 30]]],
+        ]], $this->other_user)->assertStatus(200);
+
+        $this->assertSame(4, (int) ProductionOrder::find($this->order->id)->priority, 'la prioridad de la primera edición sigue');
+        $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 30], $this->curveQuantities(), 'la curva de la segunda se guardó');
+    }
+
+    public function test_a_pending_order_cannot_be_scheduled_when_the_status_is_not_sent(): void
+    {
+        $pending = $this->order($this->sheet, 'B', ProductionOrder::PENDING);
+        $this->make('ProductionOrderDetail', ['production_order_id' => $pending->id, 'model_type' => Supply::class, 'model_id' => $this->fabric->id]);
+
+        $response = $this->save(['id' => $pending->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]]);
+
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.'.$this->first_process->id.'.settings.date', $this->errorKeys($response));
+
+        $this->save(['id' => $pending->id, 'status' => ProductionOrder::APPROVED, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
+    }
+
+    public function test_a_cancelled_order_is_not_reactivated_nor_scheduled_and_priority_still_edits(): void
+    {
+        $cancelled = $this->order($this->sheet, 'B', ProductionOrder::CANCELLED);
+
+        $this->assertContains('status', $this->errorKeys($this->save(['id' => $cancelled->id, 'status' => ProductionOrder::APPROVED])));
+        $this->assertContains('production_order_details.'.$this->first_process->id.'.settings.date', $this->errorKeys($this->save(['id' => $cancelled->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])));
+
+        $this->save(['id' => $cancelled->id, 'priority' => 1])->assertStatus(200);
+    }
+
+    public function test_changing_to_satellite_without_a_supplier_is_rejected(): void
+    {
+        $response = $this->save(['id' => $this->order->id, 'production_place' => 'SATELITE']);
+
+        $response->assertStatus(422);
+        $this->assertContains('supplier_id', $this->errorKeys($response));
+        $this->assertSame('BLESS', $this->order->fresh()->production_place);
+    }
+
+    public function test_the_supplier_is_kept_for_satellite_and_cleared_when_going_back_to_bless(): void
+    {
+        $supplier = $this->make('Supplier', ['name' => 'ZTEST PROVEEDOR', 'description' => 'ZTEST', 'settings' => ['supplier_type' => null]]);
+        $this->save(['id' => $this->order->id, 'production_place' => 'SATELITE', 'supplier_id' => $supplier->id])->assertStatus(200);
+        $this->assertSame($supplier->id, (int) $this->order->fresh()->supplier_id);
+
+        $this->save(['id' => $this->order->id, 'priority' => 1])->assertStatus(200);
+        $this->assertSame($supplier->id, (int) $this->order->fresh()->supplier_id, 'editar otro campo no borra el proveedor');
+
+        $this->save(['id' => $this->order->id, 'production_place' => 'BLESS'])->assertStatus(200);
+        $this->assertNull($this->order->fresh()->supplier_id);
+    }
+
+    public function test_a_date_sent_alone_is_checked_against_the_stored_dates_of_the_neighbour_processes(): void
+    {
+        $this->storeDate($this->order, $this->first_process, self::FUTURE);
+
+        $before = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->second_process, '2037-06-19')]]);
+        $before->assertStatus(422);
+        $this->assertContains('production_order_details.'.$this->second_process->id.'.settings.date', $this->errorKeys($before), 'el segundo no puede ir antes del primero guardado');
+
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->second_process, '2037-06-21')]])->assertStatus(200);
+
+        $after = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, '2037-06-22')]]);
+        $after->assertStatus(422);
+        $this->assertNotEmpty($this->errorKeys($after), 'el primero no puede ir después del segundo guardado');
+    }
+
+    public function test_a_product_without_id_for_an_existing_destination_is_rejected(): void
+    {
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => null, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => 5]]],
+        ]]);
+
+        $response->assertStatus(422);
+        $this->assertContains('curve.NACIONAL', $this->errorKeys($response));
+        $this->assertSame(1, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', Product::class)->count());
+
+        $fabric = $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => null, 'model_type' => Supply::class, 'model_id' => $this->second_fabric->id],
+        ]]);
+        $this->assertContains('fabric_id', $this->errorKeys($fabric));
+    }
+
+    public function test_a_lot_cannot_change_its_technical_sheet(): void
+    {
+        $other_product = $this->make('Product', ['code' => 'ZTMQ'.random_int(100, 999), 'trademark_id' => $this->product->trademark_id, 'subcategory_id' => $this->product->subcategory_id]);
+        $other_sheet = $this->sheet($other_product);
+
+        $response = $this->save(['id' => $this->order->id, 'technical_sheet_id' => $other_sheet->id]);
+
+        $response->assertStatus(422);
+        $this->assertSame('No se puede cambiar la ficha de un lote.', $response->json('errors.technical_sheet_id.0'));
+        $this->assertSame($this->sheet->id, (int) $this->order->fresh()->technical_sheet_id);
+    }
+
+    public function test_sending_nothing_or_the_same_values_is_not_a_change(): void
+    {
+        $this->assertSame('No enviaste ningún campo para actualizar.', $this->save(['id' => $this->order->id])->assertStatus(422)->json('errors.fields.0'));
+
+        $same = $this->save(['id' => $this->order->id, 'priority' => 3, 'status' => ProductionOrder::APPROVED, 'color_id' => $this->colors[1]->id, 'production_order_details' => [
+            ['id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => 12], ['size_id' => $this->sizes[2]->id, 'quantity' => 8]]],
+        ]]);
+
+        $this->assertSame('No hiciste ningún cambio para actualizar.', $same->assertStatus(422)->json('errors.fields.0'));
+    }
+
+    public function test_a_started_lot_still_blocks_status_and_curve_but_accepts_the_rest(): void
+    {
+        $this->started($this->order);
+
+        $this->assertContains('status', $this->errorKeys($this->save(['id' => $this->order->id, 'status' => ProductionOrder::PENDING])));
+        $this->assertContains('cut', $this->errorKeys($this->save(['id' => $this->order->id, 'cut' => 'D'])));
+
+        $curve = $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => 99]]],
+        ]]);
+        $this->assertContains('curve.NACIONAL', $this->errorKeys($curve));
+        $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 8], $this->curveQuantities());
+
+        $this->save(['id' => $this->order->id, 'priority' => 1])->assertStatus(200);
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
+    }
+
+    public function test_creating_still_requires_everything(): void
+    {
+        $response = $this->save([]);
+
+        $response->assertStatus(422);
+
+        foreach (['technical_sheet_id', 'cut', 'status', 'production_place', 'priority', 'color_id', 'production_order_details'] as $field) {
+            $this->assertContains($field, $this->errorKeys($response), "al crear, {$field} es obligatorio");
+        }
+
+        $new_product = $this->make('Product', ['code' => 'ZTMN'.random_int(100, 999), 'trademark_id' => $this->product->trademark_id, 'subcategory_id' => $this->product->subcategory_id]);
+        $new_sheet = $this->sheet($new_product);
+        $without = $this->save(['technical_sheet_id' => $new_sheet->id, 'cut' => 'A', 'status' => ProductionOrder::PENDING, 'production_place' => 'BLESS', 'priority' => 3, 'color_id' => $this->colors[1]->id, 'production_order_details' => [
+            $this->processDetail($this->first_process, self::FUTURE),
+        ]]);
+
+        $this->assertContains('fabric_id', $this->errorKeys($without), 'un lote nuevo necesita tela');
+        $this->assertContains('curve', $this->errorKeys($without), 'y curva');
+    }
+
+    public function test_a_valid_lot_is_created_with_everything(): void
+    {
+        $new_product = $this->make('Product', ['code' => 'ZTMN'.random_int(100, 999), 'trademark_id' => $this->product->trademark_id, 'subcategory_id' => $this->product->subcategory_id]);
+        $new_sheet = $this->sheet($new_product);
+
+        $response = $this->save(['id' => null, 'technical_sheet_id' => $new_sheet->id, 'cut' => 'A', 'status' => ProductionOrder::PENDING, 'production_place' => 'BLESS', 'priority' => 3, 'color_id' => $this->colors[1]->id, 'production_order_details' => [
+            ['id' => null, 'model_type' => Supply::class, 'model_id' => $this->fabric->id],
+            ['id' => null, 'model_type' => Product::class, 'model_id' => $new_product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => 10]]],
+        ]]);
+
+        $response->assertStatus(201);
+        $order = ProductionOrder::find($response->json('data.production_order.id'));
+        $this->assertSame($this->colors[1]->id, $order->color()->first()->id);
+        $this->assertSame(10, (int) $order->production_order_details()->where('model_type', Product::class)->first()->production_order_detail_quantities()->first()->quantity);
+    }
+
+    public function test_the_audit_records_only_what_changed(): void
+    {
+        $this->save(['id' => $this->order->id, 'cut' => 'D', 'status' => ProductionOrder::APPROVED])->assertStatus(200);
+
+        $audit = $this->order->audits()->where('event', 'updated')->latest('id')->first();
+
+        $this->assertSame(['cut'], array_keys($audit->getModified()), 'el estado no cambió y no se audita');
+
+        $this->save(['id' => $this->order->id, 'color_id' => $this->colors[2]->id])->assertStatus(200);
+        $this->assertTrue($this->order->audits()->where('event', 'sync')->exists(), 'el cambio de color queda auditado');
+    }
+
+    public function test_the_response_is_the_whole_updated_lot(): void
+    {
+        $response = $this->save(['id' => $this->order->id, 'priority' => 4])->assertStatus(200);
+
+        $this->assertSame(4, (int) $response->json('data.production_order.priority'));
+        $this->assertSame($this->colors[1]->id, $response->json('data.production_order.color.0.id'));
+        $this->assertSame($this->fabric->id, (int) $response->json('data.production_order.fabric.model_id'));
+        $this->assertCount(2, $response->json('data.production_order.production_order_details'));
+        $this->assertFalse($response->json('data.production_order.in_traceability'));
+    }
+}
