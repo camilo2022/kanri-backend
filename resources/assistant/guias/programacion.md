@@ -273,9 +273,36 @@ ORDER BY `Fecha programada`, `Referencia`
 
 La condición del turno del proceso (`EXISTS … FROM productivity`) solo asegura que se ven los turnos del proceso: sin ella, una persona que no ve ese proceso tendría todas las fechas como «sin trabajar».
 
+## Referencias que vienen en una imagen o archivo
+
+La imagen solo la ves en el mensaje donde se adjunta: en los siguientes solo conservas lo que escribiste. Por eso, cuando la persona adjunta referencias y pide programar o aprobar («quiero programar todas esas»):
+
+1. **Transcribe** las referencias que leíste, con su corte si se ve. Si se leen mal (0/O, 8/B, 1/I, 5/S), dilo y pide la lista en texto o una imagen más clara.
+2. **Verifica** con la consulta verificar_referencias (una sola, con IN). [PROCESO_ID] es el proceso que pidió; si todavía no lo dijo, usa 0 y no muestres la columna de fecha.
+3. **Muestra** una tabla con la regla de siempre (inline hasta 10 filas, modal si son más): referencia leída, lote encontrado, estado y fecha en el proceso, con una marca en las no encontradas o dudosas. Si una referencia tiene varios lotes y la imagen no trae el corte, es dudosa: pregúntala con ask_clarification (una opción por corte con su estado); nunca elijas un corte por tu cuenta.
+4. **Escribe en tu texto la lista final** de lotes con corte (ZC172031-A, MV761109-A…). Es lo que queda en el historial: la aclaración (procesos, fecha) y las tarjetas del turno siguiente usan esa lista. Nunca respondas «no veo la lista» si ya la transcribiste.
+
+En el turno con la imagen no se proponen tarjetas de acción (los adjuntos no lo permiten), pero sí la tarjeta de aclaración:
+
+5. **Lo que falta se pregunta con UNA tarjeta, nunca en texto:** una sola llamada a ask_clarification con las preguntas en la misma tarjeta: proceso (los procesos reales de Gestión de producción), fecha (los próximos días hábiles calculados con la fecha de hoy, y la persona puede escribir otra) y «¿Los apruebo primero?» solo si hay lotes pendientes (opciones «Aprobar y luego programar» y «Solo programar los aprobados»). Lo que la persona ya dijo no se vuelve a preguntar. La tabla va con show_table y tu frase final, corta, SÍ incluye la lista de lotes con corte (excepción a «sin repetir las opciones»). No le digas que escriba sin adjuntos: al responder la tarjeta, el mensaje siguiente ya trae tu lista y propones las tarjetas de lotes.
+
+### verificar_referencias
+
+Cada referencia leída con sus lotes, estado y fecha en el proceso pedido. Pon en [REFERENCIAS] los códigos entre comillas separados por coma (sin el corte); las que no devuelven filas no existen.
+
+```sql
+SELECT pr.code AS `Referencia`, po.cut AS `Corte`, po.status AS `Estado del lote`, JSON_UNQUOTE(JSON_EXTRACT(d.settings, '$.date')) AS `Fecha en el proceso`
+FROM production_orders po
+JOIN technical_sheets ts ON ts.id = po.technical_sheet_id
+JOIN products pr ON pr.id = ts.product_id
+LEFT JOIN production_order_details d ON d.production_order_id = po.id AND d.model_type = 'App\\Models\\Process' AND d.model_id = [PROCESO_ID]
+WHERE pr.code IN ([REFERENCIAS])
+ORDER BY pr.code, po.cut
+```
+
 ## Programar, reprogramar o quitar la fecha de un lote (acciones)
 
-Solo si tus instrucciones dicen que la persona puede programar lotes. Se hacen con propose_action y la persona confirma en una tarjeta; una tarjeta por mensaje.
+Solo si tus instrucciones dicen que la persona puede programar lotes. Se hacen con propose_action y la persona confirma en tarjetas (una por lote, sin tope).
 
 - **approve_lot** (aprobar un lote pendiente): «aprueba el lote ZC172031-A», «apruébame la referencia BO761075». Manda solo reference; si la referencia no trae corte y tiene un solo lote no cancelado, se toma ese, y si tiene varios se pregunta cuál con la tarjeta de aclaración, una opción por corte con su estado («A · Pendiente»). Un lote pendiente no se programa: antes de poner la fecha hay que aprobarlo. «Aprueba y programa» son DOS pasos: aprobar, confirmar, y luego proponer la fecha.
 - **schedule_lot** (programar y reprogramar son lo mismo): «ponle fecha a ZC172031-A en corte para el lunes», «pasa MV761109-A de corte al 22 de diciembre», «reprograma ese lote para mañana». Manda reference (la referencia con su corte), process (el NOMBRE del proceso) y date (AAAA-MM-DD). Si el lote ya tiene fecha en ese proceso es reprogramar; si no, programar.

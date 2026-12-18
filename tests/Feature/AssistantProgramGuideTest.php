@@ -494,4 +494,50 @@ class AssistantProgramGuideTest extends TestCase
         $this->assertStringContainsString('esa lista por ahora se consulta en la pantalla de Gestión de producción', $guide);
         $this->assertStringContainsString('no armes una lista con la regla incompleta', $guide);
     }
+
+    public function test_references_read_from_an_image_are_transcribed_verified_and_kept_in_the_text(): void
+    {
+        $rule = (new KanriAssistant($this->makeUser(['management.production.save'])))->instructions();
+        $guide = file_get_contents(resource_path('assistant/guias/programacion.md'));
+
+        foreach ([$rule, $guide] as $text) {
+            $this->assertStringContainsString('verificar_referencias', $text);
+            $this->assertStringContainsString('lista final', $text);
+            $this->assertStringContainsString('lotes con corte', $text);
+            $this->assertStringContainsString('nunca elijas un corte por tu cuenta', $text);
+        }
+
+        $this->assertStringContainsString('pide la lista en texto o una imagen más clara', $rule);
+        $this->assertStringContainsString('nunca digas que no la ves', $rule);
+        $this->assertStringContainsString('inline hasta 10 filas, modal si son más', $guide);
+        $this->assertStringContainsString('NUNCA lo preguntes en texto', $rule);
+        $this->assertStringContainsString('UNA sola llamada a ask_clarification', $rule);
+        $this->assertStringContainsString('Lo que falta se pregunta con UNA tarjeta, nunca en texto', $guide);
+        $this->assertStringContainsString('No le digas que escriba sin adjuntos', $guide);
+        $this->assertStringContainsString('Nunca respondas «no veo la lista» si ya la transcribiste', $guide);
+        $this->assertStringContainsString('no se proponen tarjetas', $guide);
+        $this->assertStringNotContainsString('una tarjeta por mensaje', $guide);
+        $this->assertStringNotContainsString('una tarjeta por mensaje', $rule);
+    }
+
+    public function test_the_reference_check_query_returns_each_lot_with_status_and_date_and_leaves_out_missing_references(): void
+    {
+        $sheet = $this->sheet('VRA', $this->collection);
+        [$approved] = $this->lot($sheet, 'A');
+        [$pending] = $this->lot($sheet, 'B', ProductionOrder::PENDING);
+        [$cancelled] = $this->lot($sheet, 'C', ProductionOrder::CANCELLED);
+        $this->date($approved, $this->first, '2037-03-02');
+
+        $sql = str_replace(
+            ['[PROCESO_ID]', '[REFERENCIAS]'],
+            [(string) $this->first->id, "'ZTPGVRA', 'ZTPGNOEXISTE'"],
+            $this->named('verificar_referencias')
+        );
+        $rows = collect(Productivity::fromQuery(app(SqlGate::class)->prepare($this->planner, $sql)['sql'])->map(fn ($row) => $row->getAttributes()));
+
+        $this->assertSame(['A', 'B', 'C'], $rows->pluck('Corte')->all());
+        $this->assertSame([ProductionOrder::APPROVED, ProductionOrder::PENDING, ProductionOrder::CANCELLED], $rows->pluck('Estado del lote')->all());
+        $this->assertSame(['2037-03-02', null, null], $rows->pluck('Fecha en el proceso')->all());
+        $this->assertNotContains('ZTPGNOEXISTE', $rows->pluck('Referencia')->all(), 'una referencia que no existe no devuelve filas');
+    }
 }
