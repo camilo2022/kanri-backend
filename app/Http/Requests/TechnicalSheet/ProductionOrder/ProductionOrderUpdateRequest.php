@@ -11,6 +11,7 @@ use App\Models\ProductionOrderDetailQuantities;
 use App\Models\Size;
 use App\Models\Supplier;
 use App\Models\Supply;
+use App\Models\TechnicalSheet;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
@@ -184,6 +185,12 @@ class ProductionOrderUpdateRequest extends FormRequest
 
             if ($this->has('status') && $order->status === ProductionOrder::CANCELLED && $this->input('status') !== ProductionOrder::CANCELLED) {
                 $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
+            }
+
+            // Un lote no pasa a Aprobado si su ficha técnica está Pendiente
+            if ($this->has('status') && $this->input('status') === ProductionOrder::APPROVED && $order->status !== ProductionOrder::APPROVED
+                && TechnicalSheet::where('id', $order->technical_sheet_id)->where('status', TechnicalSheet::PENDING)->exists()) {
+                $validator->errors()->add('status', 'No se puede aprobar el lote: su ficha técnica está Pendiente. Debe estar En revisión o Aprobado.');
             }
 
             if ($curve_service->isStarted($order->id)) {

@@ -73,6 +73,7 @@ class AssistantLotActionTest extends TestCase
             'garment_type_id' => $this->catalog('GarmentType', 'ZTEST TIPO PRENDA AL'),
             'wash_tone_id' => $this->catalog('WashTone', 'ZTEST TONO AL'),
             'boot_type_id' => $this->catalog('BootType', 'ZTEST BOTA AL'),
+            'status' => TechnicalSheet::APPROVED,
         ]);
 
         foreach ([$this->first, $this->second] as $process) {
@@ -273,7 +274,8 @@ class AssistantLotActionTest extends TestCase
         $text = $this->failure(fn () => $this->schedule());
 
         $this->assertStringContainsString('primero hay que aprobarlo', $text);
-        $this->assertStringContainsString('pantalla de Gestión de producción', $text);
+        $this->assertStringContainsString('¿Lo apruebo y luego le pongo la fecha?', $text);
+        $this->assertStringContainsString('propón primero approve_lot', $text);
     }
 
     public function test_a_cancelled_lot_is_not_scheduled(): void
@@ -380,8 +382,142 @@ class AssistantLotActionTest extends TestCase
         $with = (new KanriAssistant($this->user))->instructions();
         $none = (new KanriAssistant($without))->instructions();
 
-        $this->assertStringContainsString('Lotes en Gestión de producción (propose_action con schedule_lot o unschedule_lot)', $with);
+        $this->assertStringContainsString('Lotes en Gestión de producción (propose_action con approve_lot, schedule_lot o unschedule_lot)', $with);
         $this->assertStringNotContainsString('schedule_lot o unschedule_lot', $none);
+    }
+
+    private function approve(array $extra = []): array
+    {
+        return $this->proposed('approve_lot', $extra + ['reference' => $this->reference]);
+    }
+
+    private function setStatus(string $status): void
+    {
+        ProductionOrder::whereKey($this->order->id)->update(['status' => $status]);
+        $this->order->refresh();
+    }
+
+    private function pending(): void
+    {
+        $this->setStatus(ProductionOrder::PENDING);
+    }
+
+    public function test_approving_a_pending_lot_builds_the_card_and_confirming_approves_it_with_the_assistant_origin(): void
+    {
+        $this->pending();
+
+        ['message' => $message, 'card' => $card] = $this->approve();
+
+        $this->assertSame('lot_approve', $card['kind']);
+        $this->assertSame('Aprobar lote', $card['title']);
+        $this->assertSame('Aprobar', $card['confirm_label']);
+        $this->assertSame($this->reference, $card['reference'], 'la tarjeta siempre muestra el corte');
+        $this->assertSame('Colección ZTEST COLECCION AL', $card['detail']);
+        $this->assertSame('Pendiente', $card['from']);
+        $this->assertSame('Aprobado', $card['to']);
+        $this->assertContains('Se notificará el cambio de estado a otras personas.', $card['summary']);
+        $this->assertSame("Listo: {$this->reference} quedó aprobado.", $card['done']);
+        $this->assertSame(ProductionOrder::PENDING, $this->order->fresh()->status, 'proponer no guarda nada');
+
+        $data = app(AssistantActionTicket::class)->peek($card['ticket'], $this->user)['data'];
+        $this->assertSame(['id' => $this->order->id, 'status' => 'Aprobado'], $data, 'el cuerpo es solo el id y el estado');
+
+        $before = ProductionOrder::find($this->order->id)->only(['technical_sheet_id', 'cut', 'production_place', 'supplier_id', 'priority']);
+
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+
+        $fresh = ProductionOrder::find($this->order->id);
+        $this->assertSame(ProductionOrder::APPROVED, $fresh->status);
+        $this->assertEquals($before, $fresh->only(array_keys($before)));
+        $this->assertSame('assistant', $fresh->audits()->latest('id')->first()->origin);
+        $this->assertSame($card['done'], $message->fresh()->meta['action']['result']);
+    }
+
+    public function test_there_is_nothing_to_approve_in_a_lot_that_is_already_approved_or_cancelled(): void
+    {
+        $this->assertStringContainsString('no hay nada que aprobar', $this->failure(fn () => $this->approve()));
+
+        $this->order->forceFill(['status' => ProductionOrder::CANCELLED])->save();
+        $this->assertStringContainsString('no se reactiva', $this->failure(fn () => $this->approve()));
+    }
+
+    public function test_a_lot_whose_technical_sheet_is_pending_is_not_approved(): void
+    {
+        $this->pending();
+        $this->sheet->forceFill(['status' => TechnicalSheet::PENDING])->save();
+
+        $this->assertStringContainsString('su ficha técnica está Pendiente', $this->failure(fn () => $this->approve()));
+    }
+
+    public function test_a_lot_already_started_does_not_change_its_status(): void
+    {
+        $this->pending();
+        $this->make('Movement', ['model_type' => Process::class, 'model_id' => $this->first->id, 'production_order_detail_id' => $this->curve->id]);
+
+        $this->assertStringContainsString('ya se empezó a trabajar', $this->failure(fn () => $this->approve()));
+    }
+
+    public function test_if_someone_changed_the_status_before_confirming_the_approval_is_rejected_but_a_priority_change_is_not(): void
+    {
+        $this->pending();
+        ['message' => $message, 'card' => $card] = $this->approve();
+
+        $this->order->forceFill(['priority' => 5])->save();
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->assertSame(ProductionOrder::APPROVED, $this->order->fresh()->status);
+
+        $this->pending();
+        ['message' => $second, 'card' => $second_card] = $this->approve();
+        $this->setStatus(ProductionOrder::CANCELLED);
+
+        $this->confirm($second, $second_card)->assertOk()->assertJsonPath('data.status', 'error');
+        $this->assertSame(ProductionOrder::CANCELLED, $this->order->fresh()->status, 'no se pisó lo de la otra persona');
+    }
+
+    public function test_the_approval_needs_the_permission_and_the_ticket_is_single_use(): void
+    {
+        $without = $this->makeUser(['assistant.chat', 'assistant.chat.write', 'management.production.find']);
+        $this->pending();
+
+        $this->assertArrayNotHasKey('approve_lot', $this->actions()->enabledFor($without));
+        $this->assertStringContainsString('no tiene permiso', $this->failure(fn () => $this->proposed('approve_lot', ['reference' => $this->reference], $without)));
+
+        ['message' => $message, 'card' => $card] = $this->approve();
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->setStatus(ProductionOrder::PENDING);
+        $this->confirm($message, $card)->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->assertSame(ProductionOrder::PENDING, $this->order->fresh()->status, 'el ticket no se ejecuta otra vez');
+    }
+
+    public function test_a_reference_without_a_cut_takes_its_only_open_lot_or_asks_which(): void
+    {
+        $code = substr($this->reference, 0, -2);
+        $this->pending();
+
+        $this->assertSame($this->reference, $this->approve(['reference' => $code])['card']['reference'], 'un solo lote: lo toma');
+
+        $cancelled = $this->lot('B', ProductionOrder::CANCELLED);
+        $this->assertSame($this->reference, $this->approve(['reference' => $code])['card']['reference'], 'los cancelados no cuentan');
+
+        $this->lot('C', ProductionOrder::PENDING);
+        $text = $this->failure(fn () => $this->approve(['reference' => $code]));
+        $this->assertStringContainsString('tiene varios lotes: A (Pendiente), C (Pendiente)', $text);
+        $this->assertStringContainsString('ask_clarification', $text);
+        $this->assertStringNotContainsString('B (', $text);
+
+        $this->order->forceFill(['status' => ProductionOrder::CANCELLED])->save();
+        ProductionOrder::where('cut', 'C')->where('technical_sheet_id', $this->sheet->id)->update(['status' => ProductionOrder::CANCELLED]);
+        $this->assertStringContainsString('Todos los lotes de '.$code.' están cancelados', $this->failure(fn () => $this->approve(['reference' => $code])));
+        $this->assertNotNull($cancelled);
+    }
+
+    public function test_the_instructions_tell_blessi_how_to_approve(): void
+    {
+        $text = (new KanriAssistant($this->user))->instructions();
+
+        $this->assertStringContainsString('propose_action con approve_lot, schedule_lot o unschedule_lot', $text);
+        $this->assertStringContainsString('¿Lo apruebo y luego le pongo la fecha?', $text);
+        $this->assertStringContainsString('son dos pasos, una tarjeta por mensaje', $text);
     }
 
     public function test_the_ticket_is_single_use(): void

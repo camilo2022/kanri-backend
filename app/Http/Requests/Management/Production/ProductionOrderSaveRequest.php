@@ -20,11 +20,6 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
-/**
- * Sin `id` crea el lote: todo se exige como siempre. Con `id` edita solo lo que llega: la cabecera y los detalles son opcionales
- * y toda regla que cruza datos (estado para programar, tela y color, lugar y proveedor, ficha de la curva, lote empezado, orden de
- * las fechas) usa lo que el lote tendría: lo enviado o, si no llega, lo guardado.
- */
 class ProductionOrderSaveRequest extends FormRequest
 {
     private const HEADER_FIELDS = ['technical_sheet_id', 'cut', 'status', 'production_place', 'supplier_id', 'priority', 'color_id', 'settings'];
@@ -364,6 +359,12 @@ class ProductionOrderSaveRequest extends FormRequest
 
             if ($order?->status === ProductionOrder::CANCELLED && $this->has('status') && $this->input('status') !== ProductionOrder::CANCELLED) {
                 $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
+            }
+
+            // Un lote no pasa a Aprobado si su ficha técnica está Pendiente
+            if ($this->has('status') && $this->input('status') === ProductionOrder::APPROVED && $order?->status !== ProductionOrder::APPROVED
+                && TechnicalSheet::where('id', $sheet_id)->where('status', TechnicalSheet::PENDING)->exists()) {
+                $validator->errors()->add('status', 'No se puede aprobar el lote: su ficha técnica está Pendiente. Debe estar En revisión o Aprobado.');
             }
 
             if ($order && $curve_service->isStarted($order->id)) {

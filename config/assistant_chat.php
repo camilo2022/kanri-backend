@@ -199,6 +199,19 @@ return [
                 'editable' => [],
                 'done' => '',
             ],
+            // Aprobar un lote (Pendiente → Aprobado): la misma ruta, con solo el id y el estado.
+            'approve_lot' => [
+                'enabled' => true,
+                'kind' => 'lot_approve',
+                'permission' => 'management.production.save',
+                'method' => 'POST',
+                'path' => '/management/production/save',
+                'title' => 'Aprobar lote',
+                'confirm_label' => 'Aprobar',
+                'fields' => ['reference', 'production_order_id'],
+                'editable' => [],
+                'done' => '',
+            ],
             'schedule_lots' => [
                 'enabled' => false,
                 'kind' => 'schedule',

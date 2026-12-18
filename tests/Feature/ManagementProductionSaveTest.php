@@ -115,6 +115,7 @@ class ManagementProductionSaveTest extends TestCase
             'garment_type_id' => $this->catalog('GarmentType', 'ZTEST TIPO PRENDA GP '.Str::random(4)),
             'wash_tone_id' => $this->catalog('WashTone', 'ZTEST TONO GP '.Str::random(4)),
             'boot_type_id' => $this->catalog('BootType', 'ZTEST BOTA GP '.Str::random(4)),
+            'status' => TechnicalSheet::APPROVED,
         ]);
     }
 
@@ -394,6 +395,30 @@ class ManagementProductionSaveTest extends TestCase
         $changed = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->second_process, '2037-06-25')]]);
         $changed->assertStatus(422);
         $this->assertStringContainsString('se produce en satélite', $this->errorOf($changed, 'production_order_details.'.$this->second_process->id.'.settings.date'));
+    }
+
+    public function test_a_lot_cannot_be_approved_while_its_technical_sheet_is_pending(): void
+    {
+        $this->sheet->forceFill(['status' => TechnicalSheet::PENDING])->save();
+        $this->order->forceFill(['status' => ProductionOrder::PENDING])->save();
+
+        $response = $this->save(['id' => $this->order->id, 'status' => ProductionOrder::APPROVED]);
+
+        $response->assertStatus(422);
+        $this->assertSame('No se puede aprobar el lote: su ficha técnica está Pendiente. Debe estar En revisión o Aprobado.', $this->errorOf($response, 'status'));
+        $this->assertSame(ProductionOrder::PENDING, $this->order->fresh()->status);
+
+        $this->sheet->forceFill(['status' => TechnicalSheet::APPROVED])->save();
+        $this->save(['id' => $this->order->id, 'status' => ProductionOrder::APPROVED])->assertStatus(200);
+        $this->assertSame(ProductionOrder::APPROVED, $this->order->fresh()->status);
+    }
+
+    public function test_a_lot_already_approved_is_not_rejected_by_the_pending_sheet_rule(): void
+    {
+        $this->sheet->forceFill(['status' => TechnicalSheet::PENDING])->save();
+
+        $this->save(['id' => $this->order->id, 'status' => ProductionOrder::APPROVED, 'priority' => 5])->assertStatus(200);
+        $this->save(['id' => $this->order->id, 'priority' => 4])->assertStatus(200);
     }
 
     public function test_a_lot_cannot_change_its_technical_sheet(): void

@@ -299,7 +299,6 @@ class ManagementProductionController extends Controller
                     ->get()
                 : collect();
 
-            // Lotes con movimientos o productividad: la pantalla no deja reasignarles curva (el Request también lo impide)
             $started_orders = app(ProductionOrderCurveService::class)->startedAmong($technical_sheets->flatMap(fn ($technical_sheet) => $technical_sheet->production_orders->pluck('id'))->all());
 
             foreach ($technical_sheets as $technical_sheet) {

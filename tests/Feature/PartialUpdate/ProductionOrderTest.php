@@ -74,6 +74,7 @@ class ProductionOrderTest extends TestCase
             'garment_type_id' => $this->catalog('GarmentType', 'ZTEST TIPO PRENDA'),
             'wash_tone_id' => $this->catalog('WashTone', 'ZTEST TONO'),
             'boot_type_id' => $this->catalog('BootType', 'ZTEST BOTA'),
+            'status' => TechnicalSheet::APPROVED,
         ]);
 
         $this->order = $this->order($this->sheet, 'A', 'ZT0000001');
@@ -141,6 +142,23 @@ class ProductionOrderTest extends TestCase
         $supplier = Supplier::first();
 
         return $supplier ?? $this->make('Supplier', []);
+    }
+
+    public function test_an_order_cannot_be_approved_while_its_technical_sheet_is_pending(): void
+    {
+        $this->actingAsUpdater('ProductionOrder');
+
+        $this->sheet->forceFill(['status' => TechnicalSheet::PENDING])->save();
+
+        $response = $this->edit(['status' => ProductionOrder::APPROVED]);
+
+        $response->assertStatus(422)->assertJsonValidationErrors(['status']);
+        $this->assertSame('No se puede aprobar el lote: su ficha técnica está Pendiente. Debe estar En revisión o Aprobado.', $response->json('errors.status.0'));
+        $this->assertSame(ProductionOrder::PENDING, $this->order->fresh()->status);
+
+        $this->sheet->forceFill(['status' => TechnicalSheet::REVIEW])->save();
+        $this->edit(['status' => ProductionOrder::APPROVED])->assertOk();
+        $this->assertSame(ProductionOrder::APPROVED, $this->order->fresh()->status);
     }
 
     public function test_each_scalar_changes_alone_and_the_details_stay(): void

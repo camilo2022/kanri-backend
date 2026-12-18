@@ -14,6 +14,7 @@ use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\Productivity;
 use App\Models\Size;
+use App\Models\TechnicalSheet;
 use App\Models\User;
 use App\Support\AuditOrigin;
 use Carbon\Carbon;
@@ -118,6 +119,7 @@ class AssistantActionService
             'deactivate' => $this->proposeDeleteShift($user, $run_id, $conversation_id, $action, $config, $data),
             'lot_schedule' => $this->proposeScheduleLot($user, $run_id, $conversation_id, $action, $config, $data),
             'lot_unschedule' => $this->proposeUnscheduleLot($user, $run_id, $conversation_id, $action, $config, $data),
+            'lot_approve' => $this->proposeApproveLot($user, $run_id, $conversation_id, $action, $config, $data),
             default => $this->proposeDecision($user, $run_id, $conversation_id, $action, $config, $data, $show_curve),
         };
     }
@@ -1136,7 +1138,11 @@ class AssistantActionService
         }
 
         if ($order->status === ProductionOrder::PENDING) {
-            throw $this->failure('invalid', "El lote {$reference} está pendiente: primero hay que aprobarlo, y eso por ahora se hace en la pantalla de Gestión de producción. Díselo a la persona y no propongas la acción.");
+            $offer = isset($this->enabledFor($user)['approve_lot'])
+                ? ' Ofrécele aprobarlo desde aquí con una pregunta corta («¿Lo apruebo y luego le pongo la fecha?»): si dice que sí, propón primero approve_lot y, cuando confirme esa tarjeta, propón la fecha.'
+                : ' Eso por ahora se hace en la pantalla de Gestión de producción.';
+
+            throw $this->failure('invalid', "El lote {$reference} está pendiente: primero hay que aprobarlo.{$offer} Díselo a la persona y no propongas la fecha todavía.");
         }
 
         if ($error = app(ProductivityDetailService::class)->branchError($order, $process)) {
@@ -1159,6 +1165,50 @@ class AssistantActionService
             'to' => $day,
             'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'Se notificará la programación a otras personas.'],
             'done' => "Listo: {$reference} quedó ".($again ? 'reprogramado' : 'programado')." en {$process->name} para el {$day}.",
+        ]);
+    }
+
+    /**
+     * Aprobar un lote (Pendiente → Aprobado): la misma ruta de la pantalla con solo el id y el estado. Kanri revisa antes lo que la ruta
+     * prohíbe para avisar temprano: un lote ya aprobado, cancelado (no se reactiva), con la ficha técnica Pendiente o ya empezado a
+     * trabajarse (su estado no cambia). Aprobarlo deja el lote listo para programarse y avisa del cambio a otras personas.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeApproveLot(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $order = $this->lotOf($data);
+        $reference = $this->lotReference($order);
+
+        if ($order->status === ProductionOrder::APPROVED) {
+            throw $this->failure('invalid', "{$reference} ya está aprobado: no hay nada que aprobar. Díselo a la persona.");
+        }
+
+        if ($order->status === ProductionOrder::CANCELLED) {
+            throw $this->failure('invalid', "{$reference} está cancelado y un lote cancelado no se reactiva. Díselo a la persona.");
+        }
+
+        if ($order->technical_sheet->status === TechnicalSheet::PENDING) {
+            throw $this->failure('invalid', "No se puede aprobar {$reference}: su ficha técnica está Pendiente y debe estar En revisión o Aprobado. Díselo a la persona.");
+        }
+
+        if (app(ProductionOrderCurveService::class)->isStarted($order->id)) {
+            throw $this->failure('invalid', "{$reference} ya se empezó a trabajar y su estado no se cambia. Díselo a la persona.");
+        }
+
+        $body = ['id' => $order->id, 'status' => ProductionOrder::APPROVED];
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        return $this->lotCard($user, $run_id, $conversation_id, $action, $config, $body, $order, null, $reference, null, [
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'from' => $order->status,
+            'to' => ProductionOrder::APPROVED,
+            'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'Aprobarlo lo deja listo para programarse.', 'Se notificará el cambio de estado a otras personas.'],
+            'done' => "Listo: {$reference} quedó aprobado.",
         ]);
     }
 
@@ -1202,9 +1252,9 @@ class AssistantActionService
      * @param  array<string, mixed>  $card
      * @return array<string, mixed>
      */
-    private function lotCard(User $user, string $run_id, string $conversation_id, string $action, array $config, array $body, ProductionOrder $order, Process $process, string $reference, ?string $current, array $card): array
+    private function lotCard(User $user, string $run_id, string $conversation_id, string $action, array $config, array $body, ProductionOrder $order, ?Process $process, string $reference, ?string $current, array $card): array
     {
-        $guard = ['production_order_id' => $order->id, 'process_id' => $process->id, 'date' => $current, 'status' => $order->status];
+        $guard = ['production_order_id' => $order->id, 'process_id' => $process?->id, 'date' => $current, 'status' => $order->status];
         $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $body, $config['path'], null, $guard);
         $collection = $order->technical_sheet->collection?->name;
 
@@ -1216,9 +1266,9 @@ class AssistantActionService
             'confirm_label' => $card['confirm_label'],
             'status' => self::PENDING,
             'expires_at' => $ticket['expires_at'],
-            'reference' => "{$reference} · {$process->name}",
+            'reference' => $process ? "{$reference} · {$process->name}" : $reference,
             'detail' => $collection ? "Colección {$collection}" : null,
-            'from' => $current ? $this->dayLabel(Carbon::createFromFormat('!Y-m-d', $current)) : 'sin fecha',
+            'from' => $card['from'] ?? ($current ? $this->dayLabel(Carbon::createFromFormat('!Y-m-d', $current)) : 'sin fecha'),
             'to' => $card['to'],
             'target' => null,
             'show_curve' => false,
@@ -1273,20 +1323,44 @@ class AssistantActionService
         }
 
         $reference = trim((string) ($data['reference'] ?? ''));
+        $code = $reference;
+        $cut = null;
 
-        if (! preg_match('/^(.+)-([A-Za-z])$/', $reference, $parts)) {
-            throw $this->failure('invalid', 'Falta el lote: pídele a la persona la referencia con su corte, por ejemplo ZC172031-A.');
+        // «ZC172031-A» es la referencia con su corte; sin la letra final es solo la referencia
+        if (preg_match('/^(.+)-([A-Za-z])$/', $reference, $parts)) {
+            $code = $parts[1];
+            $cut = Str::upper($parts[2]);
+        }
+
+        if ($code === '') {
+            throw $this->failure('invalid', 'Falta el lote: pídele a la persona la referencia, por ejemplo ZC172031-A.');
         }
 
         $orders = ProductionOrder::with($with)
-            ->where('cut', Str::upper($parts[2]))
+            ->when($cut, fn ($query) => $query->where('cut', $cut))
             ->whereHas('technical_sheet', fn ($sheet) => $sheet
-                ->whereHas('product', fn ($product) => $product->where('code', $parts[1]))
-                ->orWhereHas('products', fn ($product) => $product->where('code', $parts[1])))
+                ->whereHas('product', fn ($product) => $product->where('code', $code))
+                ->orWhereHas('products', fn ($product) => $product->where('code', $code)))
+            ->orderBy('cut')
             ->get();
 
         if ($orders->isEmpty()) {
             throw $this->failure('invalid', "No encontré el lote {$reference}. Díselo a la persona y confirma la referencia y el corte.");
+        }
+
+        if ($cut === null) {
+            // Sin corte: si la referencia tiene un solo lote no cancelado es ese; si tiene varios, Blessi pregunta cuál (con su estado)
+            $open = $orders->reject(fn (ProductionOrder $order) => $order->status === ProductionOrder::CANCELLED)->values();
+
+            if ($open->isEmpty()) {
+                throw $this->failure('invalid', "Todos los lotes de {$code} están cancelados. Díselo a la persona.");
+            }
+
+            if ($open->count() > 1) {
+                throw $this->failure('invalid', "La referencia {$code} tiene varios lotes: ".$open->map(fn (ProductionOrder $order) => "{$order->cut} ({$order->status})")->implode(', ').'. Pregúntale cuál con ask_clarification, una opción por lote que muestre el corte y su estado (por ejemplo «A · Pendiente»).');
+            }
+
+            return $open->first();
         }
 
         if ($orders->count() > 1) {
@@ -1367,6 +1441,10 @@ class AssistantActionService
 
         if (! $order || $order->status !== $guard['status']) {
             return false;
+        }
+
+        if (($guard['process_id'] ?? null) === null) {
+            return true;
         }
 
         return $this->lotDateOf($order->id, (int) $guard['process_id'])[1] === ($guard['date'] ?? null);
