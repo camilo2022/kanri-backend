@@ -92,6 +92,9 @@ return [
     'write' => [
         'permission' => 'assistant.chat.write',
         'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),
+        // Tarjetas de lotes en lista (sin tope de lotes): segundos que el servidor dedica a prepararlas en un turno; lo que no alcanza queda guardado
+        // en el mensaje y se procesa con «continúa» sin que Claude lo reenvíe.
+        'batch_seconds' => (int) env('ASSISTANT_CHAT_BATCH_SECONDS', 70),
         'actions' => [
             'approve_transfer' => [
                 'enabled' => true,

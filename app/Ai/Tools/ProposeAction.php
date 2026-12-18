@@ -23,7 +23,7 @@ class ProposeAction implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Prepara una acción de escritura para que la persona la confirme en una tarjeta en la pantalla. No guarda nada: la persona decide con los botones. Úsala SOLO cuando la persona pida de forma explícita aprobar, rechazar, cancelar o enviar un traslado, o crear, ajustar o desactivar un turno, o aprobar un lote, o programar, reprogramar o quitar la fecha de un lote en un proceso (Gestión de producción), y ya identificaste cuál con tus consultas o tienes todos los datos. Una sola acción por mensaje. Nunca inventes datos: si falta algo (por ejemplo el motivo de un rechazo o de una cancelación), pregúntaselo antes. Después de usarla termina tu turno con UNA frase corta.';
+        return 'Prepara una acción de escritura para que la persona la confirme en una tarjeta en la pantalla. No guarda nada: la persona decide con los botones. Úsala SOLO cuando la persona pida de forma explícita aprobar, rechazar, cancelar o enviar un traslado, o crear, ajustar o desactivar un turno, o aprobar un lote, o programar, reprogramar o quitar la fecha de un lote en un proceso (Gestión de producción), y ya identificaste cuál con tus consultas o tienes todos los datos. Una sola acción por mensaje, salvo los lotes: varios lotes van en una sola llamada con items. Nunca inventes datos: si falta algo (por ejemplo el motivo de un rechazo o de una cancelación), pregúntaselo antes. Después de usarla termina tu turno con UNA frase corta.';
     }
 
     public function schema(JsonSchema $schema): array
@@ -32,6 +32,13 @@ class ProposeAction implements Tool
             'action' => $schema->string()->enum(array_keys(app(AssistantActionService::class)->enabledFor($this->user)))->description('approve_lot aprueba un lote pendiente (Pendiente → Aprobado) para poder programarlo; schedule_lot pone o cambia la fecha de un lote en un proceso de Gestión de producción (programar y reprogramar son lo mismo); unschedule_lot quita esa fecha. approve_transfer aprueba un traslado pendiente; decline_transfer lo rechaza (lo hace quien lo recibe); cancel_transfer lo cancela (lo hace quien lo envió, mientras sigue pendiente); send_transfer envía unidades de un lote desde un proceso de la persona a otro proceso; create_shift crea un turno de un proceso suyo; update_shift ajusta la fecha, las horas o la meta de un turno; delete_shift desactiva un turno que todavía no inició y no tiene trabajos.')->required(),
             'reference' => $schema->string()->description('Solo en approve_lot, schedule_lot y unschedule_lot: el lote como lo dijo la persona, la referencia con su corte (por ejemplo «ZC172031-A»). No busques ids: Kanri lo encuentra. Si dijo la referencia sin el corte, mándala así: si tiene un solo lote no cancelado Kanri lo toma y, si tiene varios, te lo dice y preguntas cuál con ask_clarification.'),
             'production_order_id' => $schema->integer()->description('Solo en approve_lot, schedule_lot y unschedule_lot y solo si ya conoces el identificador interno del lote por tus consultas (nunca se lo muestres a la persona); si no, manda reference.'),
+            'items' => $schema->array()->items($schema->object([
+                'reference' => $schema->string()->description('La referencia con su corte, como la dijo la persona (por ejemplo «ZC172031-A»), o sin el corte si tiene un solo lote.'),
+                'production_order_id' => $schema->integer()->description('Solo si ya conoces el identificador interno del lote por tus consultas (nunca se lo muestres a la persona); si no, manda reference.'),
+                'process' => $schema->string()->description('El NOMBRE del proceso. No va en approve_lot.'),
+                'date' => $schema->string()->description('La fecha como AAAA-MM-DD. Solo en schedule_lot; nunca la supongas.'),
+            ]))->description('Solo en approve_lot, schedule_lot y unschedule_lot cuando la persona pide VARIOS lotes: manda aquí TODOS en una sola llamada (sin tope de lotes; si todos comparten el proceso o la fecha, repítelos en cada uno) y Kanri arma una tarjeta por lote. No hagas una llamada por lote. Si un mismo lote va en varios procesos, mándalos en el orden de la línea de procesos. Con items no mandes reference, process ni date sueltos.'),
+            'continue_pending' => $schema->boolean()->description('true SOLO cuando la persona dice «continúa» (o algo equivalente) y en tu respuesta anterior te avisaron de lotes que quedaron sin preparar: Kanri los procesa sin que los reenvíes. Manda la misma action de antes.'),
             'process' => $schema->string()->description('Solo en create_shift, update_shift y delete_shift: el NOMBRE del proceso del turno, tal como la persona lo dijo (por ejemplo «CORTE»); tiene que ser uno de los que tiene asignados. Si tiene varios y no lo dijo, pregúntaselo; nunca mandes ids.'),
             'date' => $schema->string()->description('Solo en turnos: la fecha del turno como AAAA-MM-DD, calculada con la fecha de hoy del contexto (nunca la adivines: si la persona no la dijo, pregúntala). En ajustar y desactivar identifica el turno que ya existe.'),
             'start_time' => $schema->string()->description('Solo en turnos, en HH:MM de 24 horas. En crear es la hora de inicio y NUNCA se supone: pregúntala. En ajustar y desactivar sirve para identificar el turno solo cuando ese día hay varios del mismo proceso.'),
@@ -61,6 +68,30 @@ class ProposeAction implements Tool
         ];
     }
 
+    /**
+     * Lo que Blessi debe decir después de una lista de tarjetas: una frase corta, sin repetir lo que la pantalla ya muestra (las tarjetas y la
+     * tabla de lotes que no se pudieron preparar).
+     *
+     * @param  array{prepared: int, failures: array<int, array<string, string>>, remaining: int}  $result
+     */
+    private function batchMessage(array $result): string
+    {
+        $failed = count($result['failures']);
+        $text = $result['prepared'] > 0
+            ? "Las {$result['prepared']} tarjetas ya están en la pantalla y no se ha guardado nada. Escribe UNA sola frase corta que le pida revisar y confirmar con los botones (hay uno para confirmar todas)."
+            : 'No se preparó ninguna tarjeta. Escribe UNA sola frase corta que lo diga.';
+
+        if ($failed > 0) {
+            $text .= " Los {$failed} lotes que no se pudieron preparar ya aparecen en una tabla con su motivo: NO los repitas ni los listes en el texto, solo di cuántos son.";
+        }
+
+        if ($result['remaining'] > 0) {
+            $text .= " Faltan {$result['remaining']} lotes por preparar (se acabó el tiempo): dile que escriba «continúa» y los preparas sin que los repita.";
+        }
+
+        return $text.' No repitas lo que dicen las tarjetas ni nombres ids.';
+    }
+
     public function handle(Request $request): Stringable|string
     {
         $action = (string) ($request['action'] ?? '');
@@ -86,6 +117,25 @@ class ProposeAction implements Tool
             'new_end_time' => $request['new_end_time'] ?? null,
         ], fn ($value) => $value !== null);
         $show_curve = $request->boolean('show_curve');
+        $items = is_array($request['items'] ?? null) ? $request['items'] : [];
+        $continue = $request->boolean('continue_pending');
+
+        if ($continue || $items !== []) {
+            return $this->execute($this->user, 'propose_action', ['accion' => $action, 'lotes' => count($items), 'continua' => $continue], function () use ($action, $items, $continue) {
+                $service = app(AssistantActionService::class);
+                $result = $continue
+                    ? $service->continuePending($this->user, $this->run_id, $this->conversation_id)
+                    : $service->proposeMany($this->user, $this->run_id, $this->conversation_id, $action, $items);
+
+                return [
+                    'ok' => true,
+                    'tarjetas_preparadas' => $result['prepared'],
+                    'lotes_que_no_se_pudieron_preparar' => count($result['failures']),
+                    'lotes_por_preparar' => $result['remaining'],
+                    'message' => $this->batchMessage($result),
+                ];
+            });
+        }
 
         return $this->execute($this->user, 'propose_action', ['accion' => $action], function () use ($action, $data, $show_curve) {
             $card = app(AssistantActionService::class)->propose($this->user, $this->run_id, $this->conversation_id, $action, $data, $show_curve);

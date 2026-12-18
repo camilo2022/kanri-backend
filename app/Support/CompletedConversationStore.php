@@ -17,10 +17,42 @@ class CompletedConversationStore extends DatabaseConversationStore
      * propuso y aquí se agrega como una línea al final de ese mismo mensaje: así Claude lo ve sin que la conversación tenga dos
      * mensajes de Blessi seguidos (la API espera que se alternen).
      */
+    /**
+     * La línea del historial de las tarjetas ya resueltas del mensaje: la de su única tarjeta o, si son varias, un resumen por estado con el
+     * motivo de las que fallaron.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function historyLine(array $meta): ?string
+    {
+        $cards = isset($meta['actions']) && is_array($meta['actions']) ? $meta['actions'] : (isset($meta['action']) && is_array($meta['action']) ? [$meta['action']] : []);
+        $cards = array_values(array_filter($cards, fn ($card) => ! empty($card['history_line'])));
+
+        if (count($cards) <= 1) {
+            return $cards[0]['history_line'] ?? null;
+        }
+
+        $labels = ['confirmed' => 'confirmadas', 'cancelled' => 'canceladas', 'expired' => 'vencidas', 'error' => 'con error'];
+        $parts = [];
+
+        foreach ($labels as $status => $label) {
+            $count = count(array_filter($cards, fn ($card) => ($card['status'] ?? null) === $status));
+
+            if ($count > 0) {
+                $parts[] = "{$count} {$label}";
+            }
+        }
+
+        $errors = array_slice(array_values(array_filter($cards, fn ($card) => ($card['status'] ?? null) === 'error')), 0, 5);
+        $detail = $errors === [] ? '' : ' Errores: '.implode('; ', array_map(fn ($card) => ($card['reference'] ?? 'lote').': '.($card['result'] ?? ''), $errors)).'.';
+
+        return 'Resultado de las tarjetas: '.implode(', ', $parts).'.'.$detail;
+    }
+
     protected function assistantTurnFrom(object $record): array
     {
         $messages = parent::assistantTurnFrom($record);
-        $line = $this->decoded($record->meta)['action']['history_line'] ?? null;
+        $line = $this->historyLine($this->decoded($record->meta));
 
         if (! $line) {
             return $messages;

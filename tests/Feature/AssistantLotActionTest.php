@@ -494,10 +494,14 @@ class AssistantLotActionTest extends TestCase
         $code = substr($this->reference, 0, -2);
         $this->pending();
 
-        $this->assertSame($this->reference, $this->approve(['reference' => $code])['card']['reference'], 'un solo lote: lo toma');
+        $first = $this->approve(['reference' => $code]);
+        $this->assertSame($this->reference, $first['card']['reference'], 'un solo lote: lo toma');
+        $this->actions()->cancel($this->user, $first['message']->id, $first['card']['ticket']);
 
         $cancelled = $this->lot('B', ProductionOrder::CANCELLED);
-        $this->assertSame($this->reference, $this->approve(['reference' => $code])['card']['reference'], 'los cancelados no cuentan');
+        $second = $this->approve(['reference' => $code]);
+        $this->assertSame($this->reference, $second['card']['reference'], 'los cancelados no cuentan');
+        $this->actions()->cancel($this->user, $second['message']->id, $second['card']['ticket']);
 
         $this->lot('C', ProductionOrder::PENDING);
         $text = $this->failure(fn () => $this->approve(['reference' => $code]));

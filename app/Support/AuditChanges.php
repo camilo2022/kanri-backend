@@ -23,6 +23,13 @@ class AuditChanges
 
     private const SECRET = 'Cambiada';
 
+    private const ASSIGNED = 'Asignada';
+
+    /** Etiquetas de columnas cuyo comentario en la base de datos nombra detalles internos (tabla.campo => texto). */
+    private const LABEL_OVERRIDES = [
+        'users.username' => 'Nombre de usuario (generado automáticamente)',
+    ];
+
     /** No le dicen nada a quien revisa el historial. */
     private const HIDDEN = ['uuid', 'item_id', 'guard_name', 'metadata', 'model_type', 'remember_token'];
 
@@ -271,7 +278,7 @@ class AuditChanges
             }
             if (in_array($field, self::SECRETS, true)) {
                 if ($field === 'password') {
-                    $changes['new'][self::label($table, $field)] = self::SECRET;
+                    $changes['new'][self::label($table, $field)] = $audit->event === 'created' ? self::ASSIGNED : self::SECRET;
                 }
 
                 continue;
@@ -311,6 +318,10 @@ class AuditChanges
 
     public static function label(?string $table, string $field): string
     {
+        if (isset(self::LABEL_OVERRIDES["{$table}.{$field}"])) {
+            return self::LABEL_OVERRIDES["{$table}.{$field}"];
+        }
+
         $comment = $table ? (self::columns($table)[$field]['comment'] ?? null) : null;
 
         return $comment ?: (self::FIELD_LABELS[$field] ?? self::UNNAMED);

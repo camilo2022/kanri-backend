@@ -44,6 +44,9 @@ class AssistantActionService
 
     public const EXPIRED = 'expired';
 
+    /** Llaves de las tarjetas de lotes pendientes mientras se prepara una lista (null fuera de ella). */
+    private ?array $known_pending = null;
+
     // -------- Común: lista cerrada, proceso asignado, simulación, ticket, confirmación y ejecución ----
 
     /**
@@ -79,14 +82,60 @@ class AssistantActionService
         return $this->enabled() !== [] && $this->canWrite($user) && ! $with_files;
     }
 
+    /**
+     * La primera tarjeta anotada en el turno, o null (los traslados y turnos tienen una sola; las de lotes pueden ser muchas).
+     *
+     * @return array<string, mixed>|null
+     */
     public function registered(string $run_id): ?array
     {
-        return Cache::get('ai_run_action:'.$run_id);
+        return $this->registeredCards($run_id)[0] ?? null;
+    }
+
+    /**
+     * Todas las tarjetas anotadas en el turno.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function registeredCards(string $run_id): array
+    {
+        $stored = Cache::get('ai_run_action:'.$run_id);
+
+        if (! is_array($stored) || $stored === []) {
+            return [];
+        }
+
+        return isset($stored['ticket']) ? [$stored] : array_values($stored);
     }
 
     public function discard(string $run_id): void
     {
         Cache::forget('ai_run_action:'.$run_id);
+        Cache::forget('ai_run_failures:'.$run_id);
+        Cache::forget('ai_run_pending:'.$run_id);
+        Cache::forget('ai_run_pending_source:'.$run_id);
+    }
+
+    /**
+     * Las tarjetas de un mensaje: la lista actual o, en los mensajes guardados antes de las listas, la tarjeta única.
+     *
+     * @param  array<string, mixed>|null  $meta
+     * @return array<int, array<string, mixed>>
+     */
+    public function cardsOf(?array $meta): array
+    {
+        $meta ??= [];
+
+        if (isset($meta['actions']) && is_array($meta['actions'])) {
+            return array_values($meta['actions']);
+        }
+
+        return isset($meta['action']) && is_array($meta['action']) ? [$meta['action']] : [];
+    }
+
+    private function isLotKind(?string $kind): bool
+    {
+        return in_array($kind, ['lot_schedule', 'lot_unschedule', 'lot_approve'], true);
     }
 
     /**
@@ -98,6 +147,20 @@ class AssistantActionService
      */
     public function propose(User $user, string $run_id, string $conversation_id, string $action, array $data, bool $show_curve = false): array
     {
+        $config = $this->configFor($user, $action);
+
+        $this->ensureRoom($run_id, $action, $config);
+
+        return $this->build($user, $run_id, $conversation_id, $action, $config, $data, $show_curve);
+    }
+
+    /**
+     * La configuración de la acción si está activa y la persona puede proponerla.
+     *
+     * @return array<string, mixed>
+     */
+    private function configFor(User $user, string $action): array
+    {
         $config = $this->enabled()[$action] ?? null;
 
         if (! $config) {
@@ -108,10 +171,38 @@ class AssistantActionService
             throw $this->failure('permission', 'La persona no tiene permiso para programar fechas de lotes en Gestión de producción. Díselo con palabras simples (que se lo pida a un administrador) y no propongas la acción.');
         }
 
-        if ($this->registered($run_id)) {
+        return $config;
+    }
+
+    /**
+     * Traslados y turnos: una tarjeta por mensaje. Las de lotes pueden ser varias, pero todas de la misma acción.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function ensureRoom(string $run_id, string $action, array $config): void
+    {
+        $cards = $this->registeredCards($run_id);
+
+        if ($cards === []) {
+            return;
+        }
+
+        if (! $this->isLotKind($config['kind']) || collect($cards)->contains(fn (array $card) => ! $this->isLotKind($card['kind'] ?? null))) {
             throw $this->failure('limit', 'Solo puedes proponer una acción por mensaje. Termina tu turno y dile a la persona que confirme la tarjeta.');
         }
 
+        if (collect($cards)->contains(fn (array $card) => ($card['action'] ?? null) !== $action)) {
+            throw $this->failure('limit', 'Las tarjetas de una misma respuesta son de la misma acción: propón la otra acción cuando la persona confirme estas.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function build(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data, bool $show_curve): array
+    {
         return match ($config['kind']) {
             'send' => $this->proposeSend($user, $run_id, $conversation_id, $action, $config, $data),
             'create' => $this->proposeCreateShift($user, $run_id, $conversation_id, $action, $config, $data),
@@ -146,7 +237,7 @@ class AssistantActionService
      */
     private function register(string $run_id, array $card): array
     {
-        Cache::put('ai_run_action:'.$run_id, $card, now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
+        Cache::put('ai_run_action:'.$run_id, [...$this->registeredCards($run_id), $card], now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
 
         return $card;
     }
@@ -176,16 +267,20 @@ class AssistantActionService
     }
 
     /**
-     * Al terminar el turno: guarda la tarjeta en el meta del mensaje final de Blessi.
+     * Al terminar el turno: guarda las tarjetas (y las filas que no se pudieron preparar y los items que faltan) en el meta del mensaje
+     * final de Blessi.
      *
-     * @return array{message_id: string, action: array<string, mixed>}|null
+     * @return array{message_id: string, action: array<string, mixed>|null, actions: array<int, array<string, mixed>>, failures: array<int, array<string, string>>, pending: int}|null
      */
     public function attach(string $run_id, string $conversation_id): ?array
     {
-        $card = $this->registered($run_id);
+        $cards = $this->registeredCards($run_id);
+        $failures = (array) Cache::get('ai_run_failures:'.$run_id, []);
+        $pending = Cache::get('ai_run_pending:'.$run_id);
+        $source = Cache::get('ai_run_pending_source:'.$run_id);
         $this->discard($run_id);
 
-        if (! $card) {
+        if ($cards === [] && $failures === [] && ! $pending) {
             return null;
         }
 
@@ -200,16 +295,44 @@ class AssistantActionService
         }
 
         $meta = $message->meta ?: [];
-        $meta['action'] = $card;
+
+        if ($cards !== []) {
+            // `action` es la primera tarjeta (la única en traslados y turnos): lo que ya leía la app y lo guardado antes de las listas
+            $meta['actions'] = $cards;
+            $meta['action'] = $cards[0];
+        }
+
+        if ($failures !== []) {
+            $meta['action_failures'] = $failures;
+        }
+
+        if ($pending) {
+            $meta['pending_items'] = $pending;
+        }
+
         $message->meta = $meta;
 
         if (trim((string) $message->content) === '') {
-            $message->content = 'Revisa la tarjeta y confirma si todo está bien.';
+            $message->content = $cards !== [] ? 'Revisa las tarjetas y confirma si todo está bien.' : 'No pude preparar las tarjetas.';
         }
 
         $message->save();
 
-        return ['message_id' => $message->id, 'action' => $card];
+        // Los items que se procesaron en este turno ya no están pendientes en el mensaje donde estaban
+        if ($source && $source !== $message->id && ($old = ConversationMessage::query()->find($source))) {
+            $old_meta = $old->meta ?: [];
+            unset($old_meta['pending_items']);
+            $old->meta = $old_meta;
+            $old->save();
+        }
+
+        return [
+            'message_id' => $message->id,
+            'action' => $cards[0] ?? null,
+            'actions' => $cards,
+            'failures' => $failures,
+            'pending' => $pending ? count($pending['items'] ?? []) : 0,
+        ];
     }
 
     /**
@@ -251,7 +374,7 @@ class AssistantActionService
         $ticket = $tickets->peek($code, $user);
 
         if (! $ticket) {
-            return $this->resolve($message, self::EXPIRED, 'La tarjeta venció sin confirmarse. Pídemelo de nuevo si todavía lo necesitas.');
+            return $this->resolve($message, $code, self::EXPIRED, 'La tarjeta venció sin confirmarse. Pídemelo de nuevo si todavía lo necesitas.');
         }
 
         $config = $this->enabled()[$ticket['action']] ?? null;
@@ -259,27 +382,27 @@ class AssistantActionService
         if (! $config || ! $this->canWrite($user)) {
             $tickets->claim($code, $user);
 
-            return $this->resolve($message, self::ERROR, 'Esta acción ya no está disponible desde el chat. Hazla en Kanri.');
+            return $this->resolve($message, $code, self::ERROR, 'Esta acción ya no está disponible desde el chat. Hazla en Kanri.');
         }
 
         if (isset($ticket['process_id']) && ! app(ProcessAccessService::class)->allows($user, [$ticket['process_id']])) {
             $tickets->claim($code, $user);
 
-            return $this->resolve($message, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');
+            return $this->resolve($message, $code, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');
         }
 
         // Gestión: si la fecha de ese proceso o el estado del lote cambiaron desde la propuesta, no se ejecuta (un cambio en otros campos no cuenta)
         if (isset($ticket['guard']) && ! $this->guardHolds($ticket['guard'])) {
             $tickets->claim($code, $user);
 
-            return $this->resolve($message, self::ERROR, 'La fecha de ese proceso o el estado del lote cambió después de proponerlo. Pídeme la programación de nuevo para que la revise otra vez.');
+            return $this->resolve($message, $code, self::ERROR, 'La fecha de ese proceso o el estado del lote cambió después de proponerlo. Pídeme la programación de nuevo para que la revise otra vez.');
         }
 
         $detail = isset($ticket['data']['movement_detail_id']) ? MovementDetail::with(['movement_detail_quantities'])->find($ticket['data']['movement_detail_id']) : null;
         $data = $this->executable($config, $ticket['data'], $input, $detail, $card['editable'] ?? $config['editable']);
 
         if (! $tickets->claim($code, $user)) {
-            return $this->resolve($message, self::EXPIRED, 'La tarjeta ya se usó o venció.');
+            return $this->resolve($message, $code, self::EXPIRED, 'La tarjeta ya se usó o venció.');
         }
 
         app()->instance(AuditOrigin::CHAT, true);
@@ -287,7 +410,7 @@ class AssistantActionService
         try {
             app(RouteGateway::class)->write($user, $config['method'], $ticket['path'] ?? $config['path'], $data);
         } catch (McpFailure $failure) {
-            return $this->resolve($message, self::ERROR, $this->failureText($failure));
+            return $this->resolve($message, $code, self::ERROR, $this->failureText($failure));
         } finally {
             app()->forgetInstance(AuditOrigin::CHAT);
         }
@@ -298,7 +421,7 @@ class AssistantActionService
             : (int) $detail?->movement_detail_quantities->sum('quantity');
         $extra = in_array($config['kind'], ['approve', 'decline', 'cancel', 'send'], true) ? ['units' => $units] : [];
 
-        return $this->resolve($message, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), $extra);
+        return $this->resolve($message, $code, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), $extra);
     }
 
     public function cancel(User $user, string $message_id, string $code): array
@@ -311,7 +434,7 @@ class AssistantActionService
 
         app(AssistantActionTicket::class)->claim($code, $user);
 
-        return $this->resolve($message, self::CANCELLED, 'Cancelaste la acción: no se hizo ningún cambio.');
+        return $this->resolve($message, $code, self::CANCELLED, 'Cancelaste la acción: no se hizo ningún cambio.');
     }
 
     /**
@@ -327,9 +450,9 @@ class AssistantActionService
             ->pluck('id');
 
         $message = ConversationMessage::query()->whereKey($message_id)->whereIn('conversation_id', $conversations)->first();
-        $card = $message ? (($message->meta ?: [])['action'] ?? null) : null;
+        $card = $message ? collect($this->cardsOf($message->meta ?: []))->first(fn (array $item) => ($item['ticket'] ?? null) === $code) : null;
 
-        if (! $card || ($card['ticket'] ?? null) !== $code) {
+        if (! $card) {
             throw new AssistantActionInvalid(['ticket' => 'La tarjeta no existe o no es tuya.']);
         }
 
@@ -342,10 +465,14 @@ class AssistantActionService
      *
      * @return array<string, mixed>
      */
-    private function resolve(ConversationMessage $message, string $status, string $result, array $extra = []): array
+    private function resolve(ConversationMessage $message, string $code, string $status, string $result, array $extra = []): array
     {
+        // Se relee el mensaje: otra tarjeta del mismo mensaje pudo resolverse mientras tanto
+        $message->refresh();
         $meta = $message->meta ?: [];
-        $card = $meta['action'] ?? [];
+        $cards = $this->cardsOf($meta);
+        $index = collect($cards)->search(fn (array $item) => ($item['ticket'] ?? null) === $code);
+        $card = $cards[$index] ?? [];
         $card['status'] = $status;
         $card['result'] = $result;
         $card = $extra + $card;
@@ -356,7 +483,12 @@ class AssistantActionService
             default => 'Resultado de la tarjeta: la persona la confirmó pero no se pudo ejecutar. '.$result,
         };
 
-        $meta['action'] = $card;
+        if ($index !== false) {
+            $cards[$index] = $card;
+        }
+
+        $meta['actions'] = $cards;
+        $meta['action'] = $cards[0] ?? $card;
         $message->meta = $meta;
         $message->save();
 
@@ -1252,13 +1384,155 @@ class AssistantActionService
      * @param  array<string, mixed>  $card
      * @return array<string, mixed>
      */
+    /**
+     * Varias tarjetas de lotes de una sola vez (aprobar, programar o quitar la fecha): una tarjeta por item. Los items que no se pueden
+     * proponer (lote cancelado, fecha pasada, tarjeta ya pendiente para ese lote y proceso…) no hacen tarjeta y quedan en una lista de
+     * fallas con su motivo. El servidor dedica hasta `batch_seconds` a prepararlas; los items que no alcanza quedan guardados para
+     * «continúa». No hay tope de lotes.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{prepared: int, failures: array<int, array{reference: string, process: string, reason: string}>, remaining: int}
+     */
+    public function proposeMany(User $user, string $run_id, string $conversation_id, string $action, array $items): array
+    {
+        $config = $this->configFor($user, $action);
+
+        if (! $this->isLotKind($config['kind'])) {
+            throw $this->failure('invalid', 'Las listas solo sirven para aprobar, programar o quitar la fecha de lotes. Los traslados y los turnos van de a uno por mensaje.');
+        }
+
+        $this->ensureRoom($run_id, $action, $config);
+
+        $items = array_values(array_filter($items, 'is_array'));
+
+        if ($items === []) {
+            throw $this->failure('invalid', 'No mandaste ningún lote. Pregúntale a la persona cuáles quiere.');
+        }
+
+        $started = microtime(true);
+        $budget = (int) config('assistant_chat.write.batch_seconds');
+        $prepared = 0;
+        $failures = [];
+        $remaining = [];
+        $this->known_pending = $this->pendingLotKeys($conversation_id, $run_id);
+
+        try {
+            foreach ($items as $index => $item) {
+                if (microtime(true) - $started >= $budget) {
+                    $remaining = array_slice($items, $index);
+
+                    break;
+                }
+
+                try {
+                    $this->build($user, $run_id, $conversation_id, $action, $config, $item, false);
+                    $prepared++;
+                } catch (McpFailure $failure) {
+                    $failures[] = [
+                        'reference' => (string) ($item['reference'] ?? 'lote '.($item['production_order_id'] ?? '?')),
+                        'process' => (string) ($item['process'] ?? ''),
+                        'reason' => $this->publicReason($failure),
+                    ];
+                }
+            }
+        } finally {
+            $this->known_pending = null;
+        }
+
+        $ttl = now()->addMinutes((int) config('assistant_chat.run_ttl_minutes'));
+
+        if ($failures !== []) {
+            Cache::put('ai_run_failures:'.$run_id, [...(array) Cache::get('ai_run_failures:'.$run_id, []), ...$failures], $ttl);
+        }
+
+        if ($remaining !== []) {
+            $kept = (array) Cache::get('ai_run_pending:'.$run_id, ['action' => $action, 'items' => []]);
+            Cache::put('ai_run_pending:'.$run_id, ['action' => $action, 'items' => [...($kept['items'] ?? []), ...$remaining]], $ttl);
+        }
+
+        return ['prepared' => $prepared, 'failures' => $failures, 'remaining' => count($remaining)];
+    }
+
+    /**
+     * «Continúa»: procesa los items que quedaron sin preparar en el último mensaje que los guardó, sin que Claude los reenvíe.
+     *
+     * @return array{prepared: int, failures: array<int, array{reference: string, process: string, reason: string}>, remaining: int}
+     */
+    public function continuePending(User $user, string $run_id, string $conversation_id): array
+    {
+        $message = Conversation::query()->findOrFail($conversation_id)->messages()
+            ->where('role', 'assistant')
+            ->where('status', 'completed')
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get()
+            ->first(fn (ConversationMessage $item) => ! empty(($item->meta ?: [])['pending_items']['items'] ?? null));
+
+        if (! $message) {
+            throw $this->failure('invalid', 'No hay lotes pendientes de preparar en esta conversación. Díselo a la persona.');
+        }
+
+        $pending = ($message->meta ?: [])['pending_items'];
+        Cache::put('ai_run_pending_source:'.$run_id, $message->id, now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
+
+        return $this->proposeMany($user, $run_id, $conversation_id, (string) $pending['action'], (array) $pending['items']);
+    }
+
+    /**
+     * El motivo de una falla, como lo lee la persona: sin las instrucciones que van dirigidas a Blessi.
+     */
+    private function publicReason(McpFailure $failure): string
+    {
+        if (($failure->payload['type'] ?? null) === 'validation') {
+            return $this->failureText($failure);
+        }
+
+        $message = (string) ($failure->payload['message'] ?? 'Kanri no pudo preparar esta tarjeta.');
+
+        return trim((string) preg_replace('/\s+(Díselo|Ofrécele|Pregúntale|Pregúntaselo|Pregúntalo|Pídele|Calcúlala|Termina|No propongas|Si dijo)\b.*$/us', '', $message));
+    }
+
+    /**
+     * Las llaves «lote:proceso» de las tarjetas que siguen pendientes (en este turno y en los últimos mensajes): para no crear otra tarjeta
+     * del mismo lote y proceso mientras la anterior espera.
+     *
+     * @return array<int, string>
+     */
+    private function pendingLotKeys(string $conversation_id, string $run_id): array
+    {
+        $keys = collect($this->registeredCards($run_id))->pluck('lot_key')->filter()->all();
+
+        $messages = Conversation::query()->find($conversation_id)?->messages()
+            ->where('role', 'assistant')
+            ->where('status', 'completed')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get() ?? collect();
+
+        foreach ($messages as $message) {
+            foreach ($this->cardsOf($message->meta ?: []) as $card) {
+                if (isset($card['lot_key']) && ($this->view($card)['status'] ?? null) === self::PENDING) {
+                    $keys[] = $card['lot_key'];
+                }
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
     private function lotCard(User $user, string $run_id, string $conversation_id, string $action, array $config, array $body, ProductionOrder $order, ?Process $process, string $reference, ?string $current, array $card): array
     {
+        $key = $order->id.':'.($process?->id ?? 0);
+
+        if (in_array($key, $this->known_pending ?? $this->pendingLotKeys($conversation_id, $run_id), true)) {
+            throw $this->failure('invalid', 'Ya hay una tarjeta pendiente para este lote y este proceso: confírmala o cancélala antes de pedir otra.');
+        }
+
         $guard = ['production_order_id' => $order->id, 'process_id' => $process?->id, 'date' => $current, 'status' => $order->status];
         $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $body, $config['path'], null, $guard);
         $collection = $order->technical_sheet->collection?->name;
 
-        return $this->register($run_id, [
+        $registered = $this->register($run_id, [
             'ticket' => $ticket['code'],
             'action' => $action,
             'kind' => $config['kind'],
@@ -1266,6 +1540,8 @@ class AssistantActionService
             'confirm_label' => $card['confirm_label'],
             'status' => self::PENDING,
             'expires_at' => $ticket['expires_at'],
+            'lot_key' => $key,
+            'lot' => ['reference' => $order->technical_sheet->product->code, 'cut' => $order->cut, 'process' => $process?->name],
             'reference' => $process ? "{$reference} · {$process->name}" : $reference,
             'detail' => $collection ? "Colección {$collection}" : null,
             'from' => $card['from'] ?? ($current ? $this->dayLabel(Carbon::createFromFormat('!Y-m-d', $current)) : 'sin fecha'),
@@ -1279,6 +1555,12 @@ class AssistantActionService
             'editable' => $config['editable'],
             'done' => $card['done'],
         ]);
+
+        if ($this->known_pending !== null) {
+            $this->known_pending[] = $key;
+        }
+
+        return $registered;
     }
 
     /**
