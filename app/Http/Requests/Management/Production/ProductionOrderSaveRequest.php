@@ -15,6 +15,7 @@ use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
 use App\Services\ProductionPlanService;
+use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -118,6 +119,17 @@ class ProductionOrderSaveRequest extends FormRequest
         }
 
         return $this->stored_order;
+    }
+
+    /**
+     * Por qué el lote no pasa por el proceso según su lugar de producción (lo enviado o lo guardado), o null. Un lote nuevo todavía no
+     * existe: se evalúa con sus datos.
+     */
+    private function branchError(?string $place, int $sheet_id, ?string $cut, Process $process): ?string
+    {
+        $probe = (new ProductionOrder)->forceFill(['production_place' => $place, 'technical_sheet_id' => $sheet_id, 'cut' => $cut]);
+
+        return app(ProductivityDetailService::class)->branchError($probe, $process);
     }
 
     private function getNextCut(string $cut): ?string
@@ -562,6 +574,14 @@ class ProductionOrderSaveRequest extends FormRequest
                     }
 
                     // Solo se revisa la fecha nueva o cambiada: las que ya estaban no impiden guardar otros datos
+
+                    // El lote solo pasa por los procesos de su lugar de producción (la rama de satélite o la de la empresa)
+                    if ($current_date !== $saved_date
+                        && ($error = $this->branchError($place, $sheet_id, $this->has('cut') ? (string) $this->input('cut') : $order?->cut, $process))) {
+                        $validator->errors()->add("production_order_details.$process->id.settings.date", $error);
+
+                        continue;
+                    }
 
                     if ($current_date !== $saved_date
                         && ($error = ProductionOrder::planningError($sheet_id, $process))) {

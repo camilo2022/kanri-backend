@@ -234,6 +234,20 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
         return '';
     }
 
+    /**
+     * Programar, reprogramar y quitar la fecha de un lote en un proceso (Gestión de producción): solo con el permiso de esas acciones.
+     */
+    private function lotInstructions(): string
+    {
+        $actions = app(AssistantActionService::class);
+
+        if (! $actions->available($this->user, $this->cache_turn) || ! isset($actions->enabledFor($this->user)['schedule_lot'])) {
+            return '';
+        }
+
+        return "\n\nLotes en Gestión de producción (propose_action con schedule_lot o unschedule_lot): ponerle o cambiarle la fecha a un lote en un proceso (programar y reprogramar son lo mismo) o quitársela. Manda reference (la referencia con su corte tal como la dijo, por ejemplo ZC172031-A), process (el NOMBRE del proceso) y, al programar, date en AAAA-MM-DD. No busques identificadores ni armes otros campos: Kanri resuelve el lote y arma lo que se guarda. Las fechas relativas («el lunes», «mañana», «la otra semana») las calculas con la fecha de hoy del contexto, en hora de Colombia; si son ambiguas («el lunes» sin saber cuál, «a fin de mes») pregunta con ask_clarification y NUNCA propongas una fecha supuesta. Es UNA tarjeta por mensaje: si piden varios lotes, propón el primero, di en tu frase cuántos faltan y sigue con el siguiente cuando la persona confirme. Si Kanri responde que el lote está pendiente, dile que primero hay que aprobarlo y que eso por ahora se hace en la pantalla de Gestión de producción; si está cancelado, que no se programa; si ya se trabajó en el proceso, que su fecha no se puede cambiar; si la fecha ya pasó, que programe para hoy o después; si ya tiene esa fecha, que no hay nada que cambiar; y lo demás explícalo con las palabras del mensaje, sin códigos. Confirmar la tarjeta avisa de la programación a otras personas.";
+    }
+
     private function variableInstructions(): string
     {
         $person = $this->user->employee?->person;
@@ -245,7 +259,7 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
         $processes = $this->user->processes()->orderBy('name')->pluck('name')->implode(', ');
         $assigned = $processes !== '' ? " Procesos que tiene asignados: {$processes}." : ' No tiene procesos asignados.';
 
-        return "Contexto de esta conversación: hablas con {$who}. Hoy es {$today}, hora de Colombia.{$assigned}".$this->programmingInstructions().$this->actionInstructions();
+        return "Contexto de esta conversación: hablas con {$who}. Hoy es {$today}, hora de Colombia.{$assigned}".$this->programmingInstructions().$this->actionInstructions().$this->lotInstructions();
     }
 
     /**
@@ -259,7 +273,11 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
         $shift = $permissions->contains('productivity.store');
 
         $collection_text = 'La colección SIEMPRE la elige la persona: nunca la supongas, ni escojas «la más reciente» por tu cuenta. Si la frase ya nombra la colección, úsala sin preguntar (busca su id con coleccion_por_nombre); si no la nombra y no hay una elegida antes en la conversación, ejecuta colecciones_recientes con only_for_me=true para tener las opciones y pregunta con ask_clarification: «¿De qué colección?», chip «Colección», una opción por colección con la etiqueta solo el código («C52026») y su descripción («CORRERIA 5 2026»), la más reciente por defecto. Solo se permite UNA ronda de aclaración: la colección va en esa misma tarjeta y no se puede preguntar en una segunda. Termina tu turno ahí y no ejecutes por_programar_proceso ni por_reprogramar_proceso antes de que elija. La persona también puede escribir otra colección. Una vez elegida (su respuesta trae el código de la colección; vuelve a buscar su id con coleccion_por_nombre), úsala en el resto de la conversación sin volver a preguntar, a menos que pida otra.';
-        $management_text = 'Gestión de producción: se trabaja por colección. '.$collection_text.' Con la colección, muestra por programar y por reprogramar del proceso con la guía de programación (por_programar_proceso y por_reprogramar_proceso, juntas; el título de cada tabla dice la colección). Poner la fecha desde el chat todavía no está disponible: dile que se hace en la pantalla de Gestión de producción, sin decir «no puedo» a secas.';
+        $can_save = $permissions->contains('management.production.save');
+        $dates_text = $can_save
+            ? 'Para ponerle fecha a un lote (o quitársela) usa propose_action con schedule_lot o unschedule_lot, una tarjeta por mensaje; ofrécelo al final de las listas.'
+            : 'Cambiar fechas desde el chat requiere un permiso que esta persona no tiene: dile con palabras simples que se lo pida a un administrador o que lo haga en la pantalla de Gestión de producción, sin decir «no puedo» a secas.';
+        $management_text = 'Gestión de producción: se trabaja por colección. '.$collection_text.' Con la colección, muestra por programar y por reprogramar del proceso con la guía de programación (por_programar_proceso y por_reprogramar_proceso, juntas; el título de cada tabla dice la colección). '.$dates_text;
         $shift_text = 'Turno: muestra lo que falta por programar en el turno con la guía de turnos. Programar el turno desde el chat todavía no está disponible: dile que se hace en la pantalla de Productividad, sin decir «no puedo» a secas.';
 
         if ($management && $shift) {

@@ -47,9 +47,9 @@ class SubmoduleUpdateRequest extends FormRequest
     {
         return [
             'regex' => 'Formato inválido.',
-            'name.regex' => 'Usa solo letras y espacios; no se permiten números ni símbolos.',
-            'url.regex' => 'Usa letras minúsculas, guion bajo y barras, sin guion medio ni números, por ejemplo /tipos_bota.',
-            'icon.regex' => 'Debe ser el nombre de un ícono, por ejemplo FaHome.',
+            'name.regex' => 'Solo letras y espacios, sin números.',
+            'url.regex' => 'Solo minúsculas y _; ej. /tipos_bota.',
+            'icon.regex' => 'Nombre de ícono válido, ej. FaHome.',
             'url.unique' => 'Esta dirección ya está en uso por un módulo o submódulo.',
             'permission_id.unique' => 'Este permiso ya está asignado a un módulo o submódulo.',
         ];

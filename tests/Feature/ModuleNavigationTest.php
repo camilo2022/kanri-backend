@@ -85,9 +85,9 @@ class ModuleNavigationTest extends TestCase
         $this->postJson('/api/navegation/modules/store', ['name' => 'Ztest 1', 'icon' => 'ztest', 'has_submodules' => false, 'url' => '/prueba-claude', 'permission_id' => $this->permission('formato')->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors([
-                'name' => 'Usa solo letras y espacios; no se permiten números ni símbolos.',
-                'url' => 'Usa letras minúsculas, guion bajo y barras, sin guion medio ni números, por ejemplo /tipos_bota.',
-                'icon' => 'Debe ser el nombre de un ícono, por ejemplo FaHome.',
+                'name' => 'Solo letras y espacios, sin números.',
+                'url' => 'Solo minúsculas y _; ej. /tipos_bota.',
+                'icon' => 'Nombre de ícono válido, ej. FaHome.',
             ]);
     }
 

@@ -173,6 +173,32 @@ return [
                 'editable' => [],
                 'done' => 'Listo: el turno de {process} del {date} quedó desactivado.',
             ],
+            // Gestión de producción: Blessi manda el lote (referencia con su corte), el proceso por nombre y la fecha; Kanri resuelve el lote y
+            // arma el cuerpo de POST /management/production/save con solo el detalle de ese proceso. Programar y reprogramar son la misma acción.
+            'schedule_lot' => [
+                'enabled' => true,
+                'kind' => 'lot_schedule',
+                'permission' => 'management.production.save',
+                'method' => 'POST',
+                'path' => '/management/production/save',
+                'title' => 'Programar lote',
+                'confirm_label' => 'Programar',
+                'fields' => ['reference', 'production_order_id', 'process', 'date'],
+                'editable' => [],
+                'done' => '',
+            ],
+            'unschedule_lot' => [
+                'enabled' => true,
+                'kind' => 'lot_unschedule',
+                'permission' => 'management.production.save',
+                'method' => 'POST',
+                'path' => '/management/production/save',
+                'title' => 'Quitar fecha',
+                'confirm_label' => 'Quitar fecha',
+                'fields' => ['reference', 'production_order_id', 'process'],
+                'editable' => [],
+                'done' => '',
+            ],
             'schedule_lots' => [
                 'enabled' => false,
                 'kind' => 'schedule',

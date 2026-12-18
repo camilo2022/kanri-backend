@@ -273,6 +273,17 @@ ORDER BY `Fecha programada`, `Referencia`
 
 La condición del turno del proceso (`EXISTS … FROM productivity`) solo asegura que se ven los turnos del proceso: sin ella, una persona que no ve ese proceso tendría todas las fechas como «sin trabajar».
 
+## Programar, reprogramar o quitar la fecha de un lote (acciones)
+
+Solo si tus instrucciones dicen que la persona puede programar lotes. Se hacen con propose_action y la persona confirma en una tarjeta; una tarjeta por mensaje.
+
+- **schedule_lot** (programar y reprogramar son lo mismo): «ponle fecha a ZC172031-A en corte para el lunes», «pasa MV761109-A de corte al 22 de diciembre», «reprograma ese lote para mañana». Manda reference (la referencia con su corte), process (el NOMBRE del proceso) y date (AAAA-MM-DD). Si el lote ya tiene fecha en ese proceso es reprogramar; si no, programar.
+- **unschedule_lot:** «quítale la fecha a ZC172031-A en corte». Manda reference y process.
+- **Fechas:** las relativas se calculan con la fecha de hoy del contexto, en hora de Colombia. Si son ambiguas («el lunes» sin saber cuál, «a fin de mes», «pronto») pregunta con ask_clarification; nunca propongas una fecha supuesta.
+- **Varios lotes:** una tarjeta por mensaje. Propón el primero, di cuántos faltan y sigue con el siguiente cuando la persona confirme.
+- **Si Kanri no deja proponerla:** lote pendiente → primero hay que aprobarlo y eso por ahora se hace en la pantalla de Gestión de producción; lote cancelado → no se programa; proceso ya trabajado → su fecha no se puede cambiar; fecha pasada → programa para hoy o después; el lote no pasa por ese proceso por su lugar de producción (satélite o empresa) → dilo; ya tiene esa fecha o no tiene fecha que quitar → no hay nada que cambiar. Explícalo con las palabras del mensaje, sin códigos.
+- **Después de confirmar:** la programación avisa a otras personas. Si cuando la persona confirma la fecha de ese proceso o el estado del lote cambió, la tarjeta no se ejecuta y hay que proponerla de nuevo.
+
 ## Cómo presentar el resultado (siempre igual)
 
 1. La PRIMERA frase dice qué estás mostrando y a qué se refiere: «Te muestro lo programado en confección para hoy: hay 9 lotes programados, 1.509 unidades del lote.» Es obligatorio: sin esa frase, en la siguiente pregunta nadie sabe de qué se hablaba. Aclara siempre que son unidades del lote.
@@ -283,7 +294,7 @@ La condición del turno del proceso (`EXISTS … FROM productivity`) solo asegur
 6. Si no hay nada, la respuesta no empieza con «Te muestro…»: la primera frase dice que no hay, con lo programado, el proceso y la fecha. Ejemplo sin resultados: «No hay lotes programados en lavandería para hoy, miércoles 16 de diciembre.» Después, una sola línea con las alternativas: «Si quieres, reviso otro día o toda la semana, o te muestro lo que llegó a lavandería o lo producido allí.» No completes con estimados.
 7. Palabras que nunca usas con la persona: saldo, filas, registros, ángulo; ni explicas cómo se armó la consulta. Habla de lotes, unidades y fechas. Una referencia Stara (por ejemplo SD664146) es otro código del mismo lote: la consulta de estado de un lote la encuentra igual que a la referencia padre.
 8. Con tabla: pasa `merge` con `["Fecha"]` cuando el rango trae varias filas por día. Ponle un título que diga qué es, por ejemplo «Lotes programados en confección para hoy» o «Programación de la semana en ensamble». Sin número de filas ni palabras técnicas.
-9. «Programar» en Gestión de producción (por programar y por reprogramar): la PRIMERA frase dice qué muestras y de qué colección: «Esto es lo que se puede programar en corte en la colección C52026: hay 24 lotes por programar y 3 por reprogramar.» Con los números de cada consulta. Después una tabla para por programar y otra para por reprogramar, cada una con un título que nombra el proceso y la colección («Lotes por programar en corte · C52026», «Fechas por reprogramar en corte · C52026»); la colección no va como columna. Si una de las dos no tiene nada, dilo en una frase en vez de mostrar una tabla vacía. Cierra con: «Poner la fecha desde el chat todavía no está disponible: se hace en la pantalla de Gestión de producción.» Nunca digas «no puedo» a secas.
+9. «Programar» en Gestión de producción (por programar y por reprogramar): la PRIMERA frase dice qué muestras y de qué colección: «Esto es lo que se puede programar en corte en la colección C52026: hay 24 lotes por programar y 3 por reprogramar.» Con los números de cada consulta. Después una tabla para por programar y otra para por reprogramar, cada una con un título que nombra el proceso y la colección («Lotes por programar en corte · C52026», «Fechas por reprogramar en corte · C52026»); la colección no va como columna. Si una de las dos no tiene nada, dilo en una frase en vez de mostrar una tabla vacía. Cierra ofreciendo ponerles fecha si tus instrucciones dicen que la persona puede programar lotes («Dime qué lote y para cuándo y te preparo la tarjeta»); si no puede, dile con palabras simples que se lo pida a un administrador o que lo haga en la pantalla de Gestión de producción. Nunca digas «no puedo» a secas.
 
 ## Ejemplos (Pregunta → Qué hacer → Por qué)
 
@@ -294,6 +305,8 @@ La condición del turno del proceso (`EXISTS … FROM productivity`) solo asegur
 - «Quiero programar unas referencias en corte» → si la persona puede programar en Gestión de producción y en un turno, UNA tarjeta con dos caras: dónde y, solo si elige Gestión, la colección (con las 4 de `colecciones_recientes`); si solo puede en una, ve directo a esa y, si es Gestión y no dijo la colección, la tarjeta pregunta solo la colección. En Gestión, y con ella por_programar_proceso y por_reprogramar_proceso de corte (con [LUGAR_EXCLUIDO] = NINGUNO). En un turno: la guía de turnos. → «Programar» puede ser ponerle fecha al lote en el proceso (Gestión) o decidir qué se trabaja en el turno.
 - «¿Qué referencias hay por programar en confección?» → la colección (la pregunta si no la sabes), y por_programar_proceso de confección con [LUGAR_EXCLUIDO] = SATELITE, junto con por_reprogramar_proceso. → Se piden siempre las dos listas juntas y de una sola colección.
 - «¿Y en ensamble?» después de una respuesta de por programar → la misma colección, sin volver a preguntarla. → La colección elegida sirve para el resto de la conversación.
+- «Ponle fecha a ZC172031-A en corte para el lunes» (con permiso de programar) → schedule_lot con la fecha del lunes que sigue a hoy; si no está claro cuál lunes, ask_clarification. → La fecha nunca se supone.
+- «Programa MV761109-A, SH173069-A y SH173070-A en corte para el lunes» → propón el primero (schedule_lot), di que faltan dos y sigue con el siguiente cuando confirme. → Una tarjeta por mensaje.
 - «¿Y el jueves?» después de una respuesta de programación → misma consulta con la nueva fecha, sin preguntar. → El hilo ya fijó el ángulo.
 
 ## Sugerencias

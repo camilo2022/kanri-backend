@@ -10,6 +10,7 @@ use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\Process;
 use App\Models\Product;
+use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\Productivity;
 use App\Models\Size;
@@ -54,6 +55,16 @@ class AssistantActionService
         return array_filter((array) config('assistant_chat.write.actions'), fn (array $action) => $action['enabled'] ?? false);
     }
 
+    /**
+     * Las acciones activas que esta persona puede proponer: las que piden un permiso propio (como programar lotes) solo salen si lo tiene.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function enabledFor(User $user): array
+    {
+        return array_filter($this->enabled(), fn (array $action) => ! isset($action['permission']) || $user->getDirectPermissions()->contains('name', $action['permission']));
+    }
+
     public function canWrite(User $user): bool
     {
         return $user->getDirectPermissions()->contains('name', config('assistant_chat.write.permission'));
@@ -92,6 +103,10 @@ class AssistantActionService
             throw $this->failure('invalid', 'Esa acción no está disponible desde el chat. Dile a la persona que la haga en Kanri.');
         }
 
+        if (isset($config['permission']) && ! $user->getDirectPermissions()->contains('name', $config['permission'])) {
+            throw $this->failure('permission', 'La persona no tiene permiso para programar fechas de lotes en Gestión de producción. Díselo con palabras simples (que se lo pida a un administrador) y no propongas la acción.');
+        }
+
         if ($this->registered($run_id)) {
             throw $this->failure('limit', 'Solo puedes proponer una acción por mensaje. Termina tu turno y dile a la persona que confirme la tarjeta.');
         }
@@ -101,6 +116,8 @@ class AssistantActionService
             'create' => $this->proposeCreateShift($user, $run_id, $conversation_id, $action, $config, $data),
             'update' => $this->proposeUpdateShift($user, $run_id, $conversation_id, $action, $config, $data),
             'deactivate' => $this->proposeDeleteShift($user, $run_id, $conversation_id, $action, $config, $data),
+            'lot_schedule' => $this->proposeScheduleLot($user, $run_id, $conversation_id, $action, $config, $data),
+            'lot_unschedule' => $this->proposeUnscheduleLot($user, $run_id, $conversation_id, $action, $config, $data),
             default => $this->proposeDecision($user, $run_id, $conversation_id, $action, $config, $data, $show_curve),
         };
     }
@@ -247,6 +264,13 @@ class AssistantActionService
             $tickets->claim($code, $user);
 
             return $this->resolve($message, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');
+        }
+
+        // Gestión: si la fecha de ese proceso o el estado del lote cambiaron desde la propuesta, no se ejecuta (un cambio en otros campos no cuenta)
+        if (isset($ticket['guard']) && ! $this->guardHolds($ticket['guard'])) {
+            $tickets->claim($code, $user);
+
+            return $this->resolve($message, self::ERROR, 'La fecha de ese proceso o el estado del lote cambió después de proponerlo. Pídeme la programación de nuevo para que la revise otra vez.');
         }
 
         $detail = isset($ticket['data']['movement_detail_id']) ? MovementDetail::with(['movement_detail_quantities'])->find($ticket['data']['movement_detail_id']) : null;
@@ -1084,6 +1108,268 @@ class AssistantActionService
         }
 
         return $shifts->first();
+    }
+
+    // -------- Gestión de producción: programar, reprogramar y quitar la fecha de un lote en un proceso ----
+
+    /**
+     * Programar o reprogramar: Blessi dice el lote (su referencia con el corte, o su id), el proceso por nombre y la fecha. Kanri resuelve el
+     * lote, revisa lo que la pantalla bloquea (cancelado, pendiente, lugar de producción) y arma el cuerpo de la ruta con SOLO el detalle de
+     * ese proceso: la cabecera, la tela, el color y la curva no viajan. El FormRequest real revisa lo demás (proceso ya trabajado, fecha
+     * pasada, orden entre procesos, proceso sin aprobar en la ficha).
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeScheduleLot(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->managementProcess((string) ($data['process'] ?? ''));
+        $order = $this->lotOf($data);
+        $date = $this->lotDate($data['date'] ?? null);
+        $reference = $this->lotReference($order);
+        [$detail, $current] = $this->lotDateOf($order->id, $process->id);
+
+        if ($order->status === ProductionOrder::CANCELLED) {
+            throw $this->failure('invalid', "El lote {$reference} está cancelado y un lote cancelado no se programa. Díselo a la persona.");
+        }
+
+        if ($order->status === ProductionOrder::PENDING) {
+            throw $this->failure('invalid', "El lote {$reference} está pendiente: primero hay que aprobarlo, y eso por ahora se hace en la pantalla de Gestión de producción. Díselo a la persona y no propongas la acción.");
+        }
+
+        if ($error = app(ProductivityDetailService::class)->branchError($order, $process)) {
+            throw $this->failure('invalid', $error.' Díselo a la persona.');
+        }
+
+        if ($current === $date->toDateString()) {
+            throw $this->failure('invalid', "{$reference} ya tiene esa fecha ({$this->dayLabel($date)}) en {$process->name}. Díselo a la persona: no hay nada que programar.");
+        }
+
+        $body = $this->lotBody($order, $process, $detail, $date->toDateString());
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        $day = $this->dayLabel($date);
+        $again = $current !== null;
+
+        return $this->lotCard($user, $run_id, $conversation_id, $action, $config, $body, $order, $process, $reference, $current, [
+            'title' => $again ? 'Reprogramar lote' : 'Programar lote',
+            'confirm_label' => $again ? 'Reprogramar' : 'Programar',
+            'to' => $day,
+            'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'Se notificará la programación a otras personas.'],
+            'done' => "Listo: {$reference} quedó ".($again ? 'reprogramado' : 'programado')." en {$process->name} para el {$day}.",
+        ]);
+    }
+
+    /**
+     * Quitar la fecha de un lote en un proceso: la misma ruta con la fecha vacía. Si no tiene fecha ahí, no hay nada que quitar.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeUnscheduleLot(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->managementProcess((string) ($data['process'] ?? ''));
+        $order = $this->lotOf($data);
+        $reference = $this->lotReference($order);
+        [$detail, $current] = $this->lotDateOf($order->id, $process->id);
+
+        if ($current === null) {
+            throw $this->failure('invalid', "{$reference} no tiene fecha en {$process->name}: no hay nada que quitar. Díselo a la persona.");
+        }
+
+        $body = $this->lotBody($order, $process, $detail, null);
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        return $this->lotCard($user, $run_id, $conversation_id, $action, $config, $body, $order, $process, $reference, $current, [
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'to' => 'sin fecha',
+            'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'La fecha se quita; se puede volver a programar.'],
+            'done' => "Listo: a {$reference} se le quitó la fecha de {$process->name}.",
+        ]);
+    }
+
+    /**
+     * La tarjeta de un lote: referencia y proceso arriba, la colección, la fecha de antes → la de después y las líneas que arma Kanri. El
+     * ticket guarda la fecha actual del proceso y el estado del lote: si alguno cambia antes de confirmar, no se ejecuta.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $body
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private function lotCard(User $user, string $run_id, string $conversation_id, string $action, array $config, array $body, ProductionOrder $order, Process $process, string $reference, ?string $current, array $card): array
+    {
+        $guard = ['production_order_id' => $order->id, 'process_id' => $process->id, 'date' => $current, 'status' => $order->status];
+        $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $body, $config['path'], null, $guard);
+        $collection = $order->technical_sheet->collection?->name;
+
+        return $this->register($run_id, [
+            'ticket' => $ticket['code'],
+            'action' => $action,
+            'kind' => $config['kind'],
+            'title' => $card['title'],
+            'confirm_label' => $card['confirm_label'],
+            'status' => self::PENDING,
+            'expires_at' => $ticket['expires_at'],
+            'reference' => "{$reference} · {$process->name}",
+            'detail' => $collection ? "Colección {$collection}" : null,
+            'from' => $current ? $this->dayLabel(Carbon::createFromFormat('!Y-m-d', $current)) : 'sin fecha',
+            'to' => $card['to'],
+            'target' => null,
+            'show_curve' => false,
+            'sizes' => [],
+            'summary' => $card['summary'],
+            'observation' => null,
+            'observation_required' => false,
+            'editable' => $config['editable'],
+            'done' => $card['done'],
+        ]);
+    }
+
+    /**
+     * El proceso que dijo la persona entre los que se programan en Gestión de producción (sin importar mayúsculas ni tildes). No exige que
+     * la persona lo tenga asignado: la programación es de la programadora.
+     */
+    private function managementProcess(string $name): Process
+    {
+        $processes = Process::query()->where('settings->in_production_order', true)->orderBy('name')->get();
+
+        if (trim($name) === '') {
+            throw $this->failure('invalid', 'Falta el proceso. Los que se programan en Gestión de producción: '.$processes->pluck('name')->implode(', ').'. Pregúntale cuál con ask_clarification.');
+        }
+
+        $normalize = fn (string $text) => Str::upper(Str::ascii(trim($text)));
+        $process = $processes->first(fn (Process $item) => $normalize($item->name) === $normalize($name));
+
+        if (! $process) {
+            throw $this->failure('invalid', "«{$name}» no es un proceso que se programe en Gestión de producción. Los que se programan: ".$processes->pluck('name')->implode(', ').'. Díselo a la persona.');
+        }
+
+        return $process;
+    }
+
+    /**
+     * El lote que dijo la persona: por su referencia con el corte («ZC172031-A», también con una referencia Stara) o por su id.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function lotOf(array $data): ProductionOrder
+    {
+        $with = ['technical_sheet' => ['product', 'collection']];
+
+        if (filled($data['production_order_id'] ?? null)) {
+            $order = ProductionOrder::with($with)->find((int) $data['production_order_id']);
+
+            if (! $order) {
+                throw $this->failure('invalid', 'No encontré ese lote. Díselo a la persona y pídele la referencia con su corte, por ejemplo ZC172031-A.');
+            }
+
+            return $order;
+        }
+
+        $reference = trim((string) ($data['reference'] ?? ''));
+
+        if (! preg_match('/^(.+)-([A-Za-z])$/', $reference, $parts)) {
+            throw $this->failure('invalid', 'Falta el lote: pídele a la persona la referencia con su corte, por ejemplo ZC172031-A.');
+        }
+
+        $orders = ProductionOrder::with($with)
+            ->where('cut', Str::upper($parts[2]))
+            ->whereHas('technical_sheet', fn ($sheet) => $sheet
+                ->whereHas('product', fn ($product) => $product->where('code', $parts[1]))
+                ->orWhereHas('products', fn ($product) => $product->where('code', $parts[1])))
+            ->get();
+
+        if ($orders->isEmpty()) {
+            throw $this->failure('invalid', "No encontré el lote {$reference}. Díselo a la persona y confirma la referencia y el corte.");
+        }
+
+        if ($orders->count() > 1) {
+            throw $this->failure('invalid', "Hay más de un lote que coincide con {$reference}. Pídele a la persona que confirme la referencia.");
+        }
+
+        return $orders->first();
+    }
+
+    private function lotReference(ProductionOrder $order): string
+    {
+        return $order->technical_sheet->product->code.'-'.$order->cut;
+    }
+
+    /**
+     * La fecha que dijo la persona como AAAA-MM-DD. Nunca se supone: si es ambigua, Blessi la pregunta.
+     */
+    private function lotDate(mixed $value): Carbon
+    {
+        try {
+            $date = is_string($value) ? Carbon::createFromFormat('!Y-m-d', trim($value)) : null;
+        } catch (\Throwable) {
+            $date = null;
+        }
+
+        if (! $date || $date->format('Y-m-d') !== trim((string) $value)) {
+            throw $this->failure('invalid', 'Falta la fecha o no es válida. Calcúlala con la fecha de hoy del contexto y mándala como AAAA-MM-DD; si la persona no la dijo o es ambigua, pregúntasela y nunca propongas una fecha supuesta.');
+        }
+
+        return $date;
+    }
+
+    /**
+     * El detalle del proceso en el lote y su fecha de hoy (AAAA-MM-DD, o null si no tiene).
+     *
+     * @return array{0: ?ProductionOrderDetail, 1: ?string}
+     */
+    private function lotDateOf(int $production_order_id, int $process_id): array
+    {
+        $detail = ProductionOrderDetail::query()
+            ->where('production_order_id', $production_order_id)
+            ->where('model_type', Process::class)
+            ->where('model_id', $process_id)
+            ->whereNull('destination')
+            ->first();
+        $date = $detail?->settings->date ?? null;
+
+        return [$detail, filled($date) ? substr((string) $date, 0, 10) : null];
+    }
+
+    /**
+     * El cuerpo de la ruta: el id del lote y solo el detalle del proceso con su fecha (null para quitarla).
+     *
+     * @return array<string, mixed>
+     */
+    private function lotBody(ProductionOrder $order, Process $process, ?ProductionOrderDetail $detail, ?string $date): array
+    {
+        return [
+            'id' => $order->id,
+            'production_order_details' => [[
+                'id' => $detail?->id,
+                'model_type' => Process::class,
+                'model_id' => $process->id,
+                'destination' => null,
+                'settings' => ['date' => $date],
+            ]],
+        ];
+    }
+
+    /**
+     * ¿Siguen igual la fecha de ese proceso y el estado del lote? Es lo único que invalida una tarjeta de lote.
+     *
+     * @param  array<string, mixed>  $guard
+     */
+    private function guardHolds(array $guard): bool
+    {
+        $order = ProductionOrder::find($guard['production_order_id']);
+
+        if (! $order || $order->status !== $guard['status']) {
+            return false;
+        }
+
+        return $this->lotDateOf($order->id, (int) $guard['process_id'])[1] === ($guard['date'] ?? null);
     }
 
     /**

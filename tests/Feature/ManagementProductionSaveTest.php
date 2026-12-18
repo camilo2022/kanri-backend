@@ -118,12 +118,30 @@ class ManagementProductionSaveTest extends TestCase
         ]);
     }
 
-    private function process(string $name): Process
+    private function process(string $name, array $settings = []): Process
     {
-        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST', 'settings' => [
+        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + [
             'subprocesses' => false, 'subprocess_flow' => 'sequence', 'in_technical_sheet' => true, 'in_production_order' => true, 'color' => null,
             'any_workstation' => false, 'reprocesses' => false, 'holding' => false,
         ]]);
+    }
+
+    /**
+     * El satélite abre una rama desde el primer proceso: los lotes de satélite no pasan por el segundo y los de la empresa no pasan por el satélite.
+     */
+    private function satelliteBranch(): Process
+    {
+        $satellite = $this->process('ZTEST SATELITE GP', ['paragraph' => 'production_place']);
+        $satellite->before_processes()->sync([$this->first_process->id]);
+        $this->make('TechnicalSheetDetail', ['technical_sheet_id' => $this->sheet->id, 'model_type' => Process::class, 'model_id' => $satellite->id, 'status' => TechnicalSheetDetail::APPROVED]);
+
+        return $satellite;
+    }
+
+    private function inSatellite(ProductionOrder $order): void
+    {
+        $supplier = $this->make('Supplier', ['name' => 'ZTEST PROVEEDOR GP', 'description' => 'ZTEST', 'settings' => ['supplier_type' => null]]);
+        $order->forceFill(['production_place' => 'SATELITE', 'supplier_id' => $supplier->id])->save();
     }
 
     private function order(TechnicalSheet $sheet, string $cut, string $status): ProductionOrder
@@ -150,6 +168,11 @@ class ManagementProductionSaveTest extends TestCase
     private function save(array $data, ?User $user = null)
     {
         return $this->actingAs($user ?? $this->user, 'sanctum')->postJson('/api/management/production/save', $data);
+    }
+
+    private function errorOf($response, string $key): ?string
+    {
+        return ((array) $response->json('errors'))[$key][0] ?? null;
     }
 
     /** @return array<int, string> */
@@ -330,6 +353,47 @@ class ManagementProductionSaveTest extends TestCase
             ['id' => null, 'model_type' => Supply::class, 'model_id' => $this->second_fabric->id],
         ]]);
         $this->assertContains('fabric_id', $this->errorKeys($fabric));
+    }
+
+    public function test_a_satellite_lot_cannot_get_a_date_in_a_process_it_does_not_go_through(): void
+    {
+        $satellite = $this->satelliteBranch();
+        $this->inSatellite($this->order);
+
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->second_process, self::FUTURE)]]);
+
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.'.$this->second_process->id.'.settings.date', $this->errorKeys($response));
+        $this->assertStringContainsString('se produce en satélite: no pasa por '.$this->second_process->name, $this->errorOf($response, 'production_order_details.'.$this->second_process->id.'.settings.date'));
+        $this->assertNull(ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', Process::class)->where('model_id', $this->second_process->id)->first());
+
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($satellite, '2037-06-21')]])->assertStatus(200);
+    }
+
+    public function test_a_company_lot_cannot_get_a_date_in_the_satellite_process(): void
+    {
+        $satellite = $this->satelliteBranch();
+
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($satellite, self::FUTURE)]]);
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('se produce en la empresa: no pasa por '.$satellite->name, $this->errorOf($response, 'production_order_details.'.$satellite->id.'.settings.date'));
+    }
+
+    public function test_a_date_already_saved_is_not_rejected_by_the_place_rule(): void
+    {
+        $this->satelliteBranch();
+        $this->storeDate($this->order, $this->second_process, self::FUTURE);
+        $this->inSatellite($this->order);
+
+        $this->save(['id' => $this->order->id, 'priority' => 5])->assertStatus(200);
+        $this->save(['id' => $this->order->id, 'priority' => 4, 'production_order_details' => [$this->processDetail($this->second_process, self::FUTURE)]])->assertStatus(200);
+        $this->assertSame(self::FUTURE, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_id', $this->second_process->id)->first()->settings->date, 'la fecha guardada sigue');
+
+        $changed = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->second_process, '2037-06-25')]]);
+        $changed->assertStatus(422);
+        $this->assertStringContainsString('se produce en satélite', $this->errorOf($changed, 'production_order_details.'.$this->second_process->id.'.settings.date'));
     }
 
     public function test_a_lot_cannot_change_its_technical_sheet(): void

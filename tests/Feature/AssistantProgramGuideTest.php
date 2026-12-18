@@ -465,9 +465,15 @@ class AssistantProgramGuideTest extends TestCase
             $this->assertStringContainsString('el título de cada tabla dice la colección', $text);
         }
 
-        foreach ([$both, $management, $shift] as $text) {
-            $this->assertStringContainsString('todavía no está disponible', $text, 'dice que se hace en pantalla, sin «no puedo» a secas');
+        foreach ([$both, $shift] as $text) {
+            $this->assertStringContainsString('todavía no está disponible', $text, 'programar el turno desde el chat aún no existe: dice que se hace en pantalla, sin «no puedo» a secas');
         }
+
+        // Con el permiso de programar lotes ya no dice que no se pueden poner fechas; sin él lo explica con palabras simples
+        $this->assertStringContainsString('propose_action con schedule_lot o unschedule_lot', $management);
+        $this->assertStringNotContainsString('Poner la fecha desde el chat todavía no está disponible', $management);
+        $this->assertStringContainsString('requiere un permiso que esta persona no tiene', $both);
+        $this->assertStringNotContainsString('propose_action con schedule_lot o unschedule_lot', $both);
     }
 
     public function test_the_guide_asks_for_the_collection_and_does_not_build_lists_for_processes_it_does_not_cover(): void
