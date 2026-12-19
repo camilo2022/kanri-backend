@@ -1269,14 +1269,6 @@ class AssistantActionService
             throw $this->failure('invalid', "El lote {$reference} está cancelado y un lote cancelado no se programa. Díselo a la persona.");
         }
 
-        if ($order->status === ProductionOrder::PENDING) {
-            $offer = isset($this->enabledFor($user)['approve_lot'])
-                ? ' Ofrécele aprobarlo desde aquí con una pregunta corta («¿Lo apruebo y luego le pongo la fecha?»): si dice que sí, propón primero approve_lot y, cuando confirme esa tarjeta, propón la fecha.'
-                : ' Eso por ahora se hace en la pantalla de Gestión de producción.';
-
-            throw $this->failure('invalid', "El lote {$reference} está pendiente: primero hay que aprobarlo.{$offer} Díselo a la persona y no propongas la fecha todavía.");
-        }
-
         if ($error = app(ProductivityDetailService::class)->branchError($order, $process)) {
             throw $this->failure('invalid', $error.' Díselo a la persona.');
         }

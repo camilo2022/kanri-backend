@@ -46,6 +46,8 @@ class AuditChanges
         'fabric_id' => 'Tela',
         'file_type' => 'Tipo de archivo',
         'group' => 'Grupo',
+        'location_id' => 'Ubicación',
+        'location_type' => 'Nivel de la ubicación',
         'model_id' => 'Registro asociado',
         'permissions' => 'Permisos',
         'person_type' => 'Tipo de persona',
@@ -287,7 +289,11 @@ class AuditChanges
             $label = self::label($table, $field);
             foreach (['old' => $old, 'new' => $new] as $side => $values) {
                 if (array_key_exists($field, $values)) {
-                    $changes[$side][$label] = self::value($table, $field, $values[$field], $resolved, $type);
+                    if ($audit->event === 'created' && ($values[$field] === null || $values[$field] === '')) {
+                        continue;
+                    }
+
+                    $changes[$side][$label] = self::value($table, $field, $values[$field], $resolved, $field === 'location_id' ? ($values['location_type'] ?? $type) : $type);
                 }
             }
         }
@@ -343,13 +349,17 @@ class AuditChanges
         if (is_array($value)) {
             return self::relationNames($value);
         }
-        if ($field === 'model_id') {
+        if ($field === 'model_id' || $field === 'location_id') {
             return self::morph($value, $type);
         }
         if (str_ends_with($field, '_id') && is_numeric($value)) {
             $name = $resolved[$field][(int) $value] ?? null;
 
-            return $name ? "{$name} (#{$value})" : "#{$value}";
+            if ($name) {
+                return "{$name} (#{$value})";
+            }
+
+            return AuditResolver::isResolvable($field) ? "#{$value} (registro que ya no existe)" : "#{$value}";
         }
         if ($table && (self::columns($table)[$field]['type'] ?? null) === 'tinyint') {
             return $value ? 'Sí' : 'No';

@@ -14,6 +14,7 @@ use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Services\BankAccountService;
 use App\Services\ContactValidationService;
+use App\Services\LegalPersonService;
 use App\Services\LocationService;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
@@ -114,16 +115,19 @@ class SupplierUpdateRequest extends FormRequest
             $stored = $this->storedPerson();
             $presence = $stored ? ['sometimes', 'required'] : ['required'];
             $person_id = $stored?->id;
+            $legal = $this->isLegalPerson();
 
             $rules['person'] = ['array'];
             $rules['person.document_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'];
             $rules['person.document'] = [...$presence, 'string', 'max:30', 'unique:people,document,'.$person_id];
             $rules['person.email'] = ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$person_id];
-            $rules['person.names'] = [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
-            $rules['person.last_names'] = [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
-            $rules['person.gender_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];
-            $rules['person.birth_date'] = [...$presence, 'date', 'date_format:Y-m-d', 'before:now'];
-            $rules['person.blood_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.names'] = $legal
+                ? [...$presence, 'string', 'max:'.LegalPersonService::NAME_MAX, 'regex:'.LegalPersonService::NAME_REGEX]
+                : [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
+            $rules['person.last_names'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
+            $rules['person.gender_id'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.birth_date'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'date', 'date_format:Y-m-d', 'after_or_equal:-90 years', 'before_or_equal:-18 years'];
+            $rules['person.blood_type_id'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
             $rules['person.location_type'] = [$stored ? 'filled' : 'required', 'required_with:person.location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))];
             $rules['person.location_id'] = [$stored ? 'filled' : 'required', 'required_with:person.location_type', 'integer'];
@@ -146,6 +150,25 @@ class SupplierUpdateRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    private function isLegalPerson(): bool
+    {
+        $document_type_id = $this->has('person.document_type_id') ? $this->integer('person.document_type_id') : (int) $this->storedPerson()?->document_type_id;
+
+        return app(LegalPersonService::class)->isLegal($document_type_id);
+    }
+
+    public function messages(): array
+    {
+        return [
+            'person.phone_country_id.required' => ContactValidationService::PHONE_COUNTRY_REQUIRED,
+            'person.phone.required' => ContactValidationService::PHONE_REQUIRED,
+            'person.birth_date.before_or_equal' => 'La persona debe ser mayor de edad.',
+            'person.birth_date.after_or_equal' => 'La fecha de nacimiento no puede ser de hace más de 90 años.',
+            'person.last_names.regex' => 'Usa solo letras y espacios; no se permiten números ni símbolos.',
+            'person.names.regex' => $this->isLegalPerson() ? 'Usa solo letras, números, espacios y . , & - ( ) /.' : 'Usa solo letras y espacios; no se permiten números ni símbolos.',
+        ];
     }
 
     public function attributes(): array
@@ -236,6 +259,8 @@ class SupplierUpdateRequest extends FormRequest
         $errors = $validator->errors();
         $value = fn (string $key) => array_key_exists($key, $sent) ? $sent[$key] : $stored?->{$key};
 
+        $contact->mergePhoneRequired($errors, 'person.phone_country_id', 'person.phone');
+
         if (Arr::hasAny($sent, ['document_type_id', 'document']) && ! $errors->hasAny(['person.document_type_id', 'person.document'])
             && ($error = $contact->documentError((int) $value('document_type_id'), (string) $value('document')))) {
             $errors->add('person.document', $error);
@@ -289,6 +314,10 @@ class SupplierUpdateRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge(['id' => $this->route('id')]);
+
+        if (is_array($this->input('person'))) {
+            $this->merge(['person' => app(LegalPersonService::class)->uppercased($this->input('person')) + $this->input('person')]);
+        }
     }
 
     protected function passedValidation()

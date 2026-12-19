@@ -17,6 +17,7 @@ use App\Models\Person;
 use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Services\FileService;
+use App\Services\LegalPersonService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Arr;
@@ -359,6 +360,10 @@ class SupplierController extends Controller
                 $person->phone_country_id = $person_data['phone_country_id'];
                 $person->phone = $person_data['phone'];
 
+                if (app(LegalPersonService::class)->isLegal($person->document_type_id)) {
+                    app(LegalPersonService::class)->apply($person, true);
+                }
+
                 $supplier->person()->save($person);
             }
 
@@ -476,9 +481,22 @@ class SupplierController extends Controller
                 $person = $supplier->person()->first();
 
                 if ($person) {
-                    $person->update($person_data);
+                    $was_legal = app(LegalPersonService::class)->isLegal($person->document_type_id);
+                    $person->fill($person_data);
+
+                    if (app(LegalPersonService::class)->isLegal($person->document_type_id)) {
+                        app(LegalPersonService::class)->apply($person, ! $was_legal);
+                    }
+
+                    $person->save();
                 } else {
-                    $supplier->person()->create($person_data + ['email' => null, 'neighborhood' => null]);
+                    $new_person = new Person($person_data + ['email' => null, 'neighborhood' => null]);
+
+                    if (app(LegalPersonService::class)->isLegal($new_person->document_type_id)) {
+                        app(LegalPersonService::class)->apply($new_person, true);
+                    }
+
+                    $supplier->person()->save($new_person);
                 }
             }
 

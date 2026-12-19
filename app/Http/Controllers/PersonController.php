@@ -14,6 +14,8 @@ use App\Models\City;
 use App\Models\Department;
 use App\Models\Person;
 use App\Services\FileService;
+use App\Services\LegalPersonService;
+use OwenIt\Auditing\Events\AuditCustom;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
@@ -307,6 +309,12 @@ class PersonController extends Controller
             $person->neighborhood = $request->input('neighborhood');
             $person->phone_country_id = $request->integer('phone_country_id');
             $person->phone = $request->input('phone');
+
+            if (app(LegalPersonService::class)->isLegal($person->document_type_id)) {
+                app(LegalPersonService::class)->apply($person, true);
+            }
+
+            $person->photo_changed = $request->hasFile('photo');
             $person->save();
 
             if ($request->hasFile('photo')) {
@@ -369,7 +377,7 @@ class PersonController extends Controller
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"id": "Identificador de la persona", "document": "Número de documento", "names": "Nombres", "last_names": "Apellidos", "gender_id": "Genero", "birth_date": "Fecha de nacimiento", "blood_type_id": "Tipo de sangre", "address": "Dirección", "phone": "Número de teléfono", "photo": "Foto"},
-     *                 "errors": {"names": {"Formato inválido:\n- Solo letras."}, "photo": {"Extensión inválida. Permitidas jpg, jpeg, png."}}
+     *                 "errors": {"names": {"Usa solo letras y espacios; no se permiten números ni símbolos."}, "photo": {"Extensión inválida. Permitidas jpg, jpeg, png."}}
      *             }
      *         )
      *     ),
@@ -382,6 +390,8 @@ class PersonController extends Controller
     {
         try {
             $person = Person::findOrFail($id);
+            $legal = app(LegalPersonService::class);
+            $was_legal = $legal->isLegal($person->document_type_id);
 
             if ($request->has('document_type_id')) {
                 $person->document_type_id = $request->input('document_type_id');
@@ -438,6 +448,13 @@ class PersonController extends Controller
             if ($request->has('phone')) {
                 $person->phone = $request->input('phone');
             }
+
+            if ($legal->isLegal($person->document_type_id)) {
+                $legal->apply($person, ! $was_legal);
+            }
+
+            $person->photo_changed = $request->hasFile('photo');
+            $has_changes = $person->isDirty();
             $person->save();
 
             if ($request->hasFile('photo')) {
@@ -449,6 +466,14 @@ class PersonController extends Controller
                     'public',
                     'person'
                 );
+
+                if (! $has_changes) {
+                    $person->auditEvent = 'updated';
+                    $person->isCustomEvent = true;
+                    $person->auditCustomOld = [];
+                    $person->auditCustomNew = ['photo' => 'Cambiada'];
+                    event(new AuditCustom($person));
+                }
             }
 
             return $this->successResponse(

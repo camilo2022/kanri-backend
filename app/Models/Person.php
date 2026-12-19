@@ -80,6 +80,18 @@ class Person extends Model implements Auditable
         return $this->morphOne(File::class, 'model');
     }
 
+    /** La foto se guarda aparte (archivos): al subir una, la auditoría de la persona lo anota como «Foto: Asignada» (creación) o «Foto: Cambiada». */
+    public bool $photo_changed = false;
+
+    public function transformAudit(array $data): array
+    {
+        if ($this->photo_changed && in_array($data['event'] ?? null, ['created', 'updated'], true)) {
+            $data['new_values']['photo'] = $data['event'] === 'created' ? 'Asignada' : 'Cambiada';
+        }
+
+        return $data;
+    }
+
     public function phone_country(): BelongsTo
     {
         return $this->belongsTo(Country::class, 'phone_country_id');

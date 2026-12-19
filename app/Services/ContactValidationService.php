@@ -11,6 +11,24 @@ use App\Models\DocumentType;
  */
 class ContactValidationService
 {
+    public const PHONE_COUNTRY_REQUIRED = 'Falta el indicativo.';
+
+    public const PHONE_REQUIRED = 'Falta el número.';
+
+    public const PHONE_BOTH_REQUIRED = 'Falta el indicativo y el número.';
+
+    /**
+     * Si faltan indicativo y número, deja un solo mensaje (en la clave del número) en lugar de uno por cada campo.
+     */
+    public function mergePhoneRequired($errors, string $country_key, string $phone_key): void
+    {
+        if ($errors->first($country_key) === self::PHONE_COUNTRY_REQUIRED && $errors->first($phone_key) === self::PHONE_REQUIRED) {
+            $errors->forget($country_key);
+            $errors->forget($phone_key);
+            $errors->add($phone_key, self::PHONE_BOTH_REQUIRED);
+        }
+    }
+
     /**
      * Mensaje de error del documento según las reglas activas de su tipo, o null si cumple alguna. Un tipo sin reglas
      * no se puede usar.

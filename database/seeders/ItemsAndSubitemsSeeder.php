@@ -137,10 +137,12 @@ class ItemsAndSubitemsSeeder extends Seeder
         $item->description = 'Listado de tipos de sangre.';
         $item->save();
 
-        $blood_type = new BloodType;
-        $blood_type->name = 'NO APLICA';
-        $blood_type->description = 'NO APLICA';
-        $blood_type->save();
+        foreach (['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'NO APLICA'] as $name) {
+            $blood_type = new BloodType;
+            $blood_type->name = $name;
+            $blood_type->description = $name;
+            $blood_type->save();
+        }
 
         // Administradoras de Riesgos
         $item = new Item;

@@ -267,15 +267,14 @@ class AssistantLotActionTest extends TestCase
         $this->assertSame($curve, $this->curve->production_order_detail_quantities()->pluck('quantity', 'size_id')->all());
     }
 
-    public function test_a_pending_lot_says_it_must_be_approved_first(): void
+    public function test_a_pending_lot_can_be_scheduled_without_approving_it_first(): void
     {
         $this->order->forceFill(['status' => ProductionOrder::PENDING])->save();
 
-        $text = $this->failure(fn () => $this->schedule());
+        ['card' => $card] = $this->schedule();
 
-        $this->assertStringContainsString('primero hay que aprobarlo', $text);
-        $this->assertStringContainsString('¿Lo apruebo y luego le pongo la fecha?', $text);
-        $this->assertStringContainsString('propón primero approve_lot', $text);
+        $this->assertSame('lot_schedule', $card['kind']);
+        $this->assertSame(ProductionOrder::PENDING, $this->order->fresh()->status);
     }
 
     public function test_a_cancelled_lot_is_not_scheduled(): void
@@ -520,8 +519,7 @@ class AssistantLotActionTest extends TestCase
         $text = (new KanriAssistant($this->user))->instructions();
 
         $this->assertStringContainsString('propose_action con approve_lot, schedule_lot o unschedule_lot', $text);
-        $this->assertStringContainsString('¿Lo apruebo y luego le pongo la fecha?', $text);
-        $this->assertStringContainsString('son dos pasos, una tarjeta por mensaje', $text);
+        $this->assertStringContainsString('Un lote pendiente también se programa: no hace falta aprobarlo antes.', $text);
     }
 
     public function test_the_ticket_is_single_use(): void

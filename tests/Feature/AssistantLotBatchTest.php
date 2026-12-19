@@ -199,12 +199,11 @@ class AssistantLotBatchTest extends TestCase
         $items = [...$this->items(['A', 'B', 'D', 'E']), ['reference' => 'NOEXISTE-A', 'process' => $this->first->name, 'date' => self::DAY], ['reference' => $this->code.'-C', 'process' => $this->first->name, 'date' => '2037-05-30']];
         $turn = $this->many('schedule_lot', $items);
 
-        $this->assertSame(2, $turn['result']['prepared']);
-        $this->assertCount(4, $turn['result']['failures']);
+        $this->assertSame(3, $turn['result']['prepared']);
+        $this->assertCount(3, $turn['result']['failures']);
 
         $reasons = collect($turn['result']['failures'])->keyBy('reference');
         $this->assertStringContainsString('está cancelado', $reasons[$this->code.'-D']['reason']);
-        $this->assertStringContainsString('primero hay que aprobarlo', $reasons[$this->code.'-E']['reason']);
         $this->assertStringContainsString('No encontré el lote', $reasons['NOEXISTE-A']['reason']);
         $this->assertStringContainsString('La fecha ya pasó', $reasons[$this->code.'-C']['reason']);
         $this->assertSame($this->first->name, $reasons[$this->code.'-D']['process']);

@@ -280,17 +280,14 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 30], $this->curveQuantities(), 'la curva de la segunda se guardó');
     }
 
-    public function test_a_pending_order_cannot_be_scheduled_when_the_status_is_not_sent(): void
+    public function test_a_pending_order_can_be_scheduled_without_being_approved(): void
     {
         $pending = $this->order($this->sheet, 'B', ProductionOrder::PENDING);
         $this->make('ProductionOrderDetail', ['production_order_id' => $pending->id, 'model_type' => Supply::class, 'model_id' => $this->fabric->id]);
 
-        $response = $this->save(['id' => $pending->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]]);
+        $this->save(['id' => $pending->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
 
-        $response->assertStatus(422);
-        $this->assertContains('production_order_details.'.$this->first_process->id.'.settings.date', $this->errorKeys($response));
-
-        $this->save(['id' => $pending->id, 'status' => ProductionOrder::APPROVED, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
+        $this->assertSame(ProductionOrder::PENDING, $pending->fresh()->status, 'programarla no la aprueba');
     }
 
     public function test_a_cancelled_order_is_not_reactivated_nor_scheduled_and_priority_still_edits(): void

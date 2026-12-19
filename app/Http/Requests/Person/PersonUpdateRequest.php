@@ -8,6 +8,7 @@ use App\Models\File;
 use App\Models\Gender;
 use App\Models\Person;
 use App\Services\ContactValidationService;
+use App\Services\LegalPersonService;
 use App\Services\LocationService;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
@@ -36,17 +37,28 @@ class PersonUpdateRequest extends FormRequest
         return ['people.update'];
     }
 
+    private function isLegal(): bool
+    {
+        $document_type_id = $this->has('document_type_id') ? $this->integer('document_type_id') : (int) Person::find($this->route('id'))?->document_type_id;
+
+        return app(LegalPersonService::class)->isLegal($document_type_id);
+    }
+
     public function rules(): array
     {
+        $legal = $this->isLegal();
+
         return [
             'id' => ['required', 'exists:people,id'],
             'document_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
             'document' => ['sometimes', 'required', 'string', 'max:30', 'unique:people,document,'.$this->route('id').',id'],
-            'names' => ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'last_names' => ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'gender_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
-            'birth_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:now'],
-            'blood_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
+            'names' => $legal
+                ? ['sometimes', 'required', 'string', 'max:'.LegalPersonService::NAME_MAX, 'regex:'.LegalPersonService::NAME_REGEX]
+                : ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'last_names' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
+            'gender_id' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
+            'birth_date' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:-90 years', 'before_or_equal:-18 years'],
+            'blood_type_id' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
             'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$this->route('id').',id'],
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
             'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
@@ -61,8 +73,13 @@ class PersonUpdateRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'regex' => "Formato inválido:\n- Solo letras.",
+            'last_names.regex' => 'Usa solo letras y espacios; no se permiten números ni símbolos.',
+            'names.regex' => $this->isLegal() ? 'Usa solo letras, números, espacios y . , & - ( ) /.' : 'Usa solo letras y espacios; no se permiten números ni símbolos.',
             'photo.max' => 'Se permite máximo :max KB.',
+            'phone_country_id.required' => ContactValidationService::PHONE_COUNTRY_REQUIRED,
+            'phone.required' => ContactValidationService::PHONE_REQUIRED,
+            'birth_date.before_or_equal' => 'La persona debe ser mayor de edad.',
+            'birth_date.after_or_equal' => 'La fecha de nacimiento no puede ser de hace más de 90 años.',
         ];
     }
 
@@ -71,7 +88,7 @@ class PersonUpdateRequest extends FormRequest
         return [
             'id' => 'Identificador de la persona',
             'document' => 'Número de documento',
-            'names' => 'Nombres',
+            'names' => $this->isLegal() ? 'Razón social' : 'Nombres',
             'last_names' => 'Apellidos',
             'gender_id' => 'Genero',
             'birth_date' => 'Fecha de nacimiento',
@@ -101,6 +118,8 @@ class PersonUpdateRequest extends FormRequest
             $person = Person::find($this->route('id'));
             $contact = app(ContactValidationService::class);
             $location = app(LocationService::class);
+
+            $contact->mergePhoneRequired($validator->errors(), 'phone_country_id', 'phone');
 
             // Documento según las reglas de su tipo; lo que no llega se toma de lo guardado
             if ($this->hasAny(['document_type_id', 'document']) && ! $validator->errors()->hasAny(['document_type_id', 'document'])) {
@@ -150,7 +169,7 @@ class PersonUpdateRequest extends FormRequest
     }
     protected function prepareForValidation()
     {
-        $this->merge(['id' => $this->route('id')]);
+        $this->merge(['id' => $this->route('id')] + app(LegalPersonService::class)->uppercased($this->only(['names', 'last_names'])));
     }
 
     protected function passedValidation()

@@ -563,13 +563,6 @@ class ProductionOrderSaveRequest extends FormRequest
                         continue;
                     }
 
-                    // Una orden pendiente tampoco se programa: primero debe aprobarse
-                    if ($current_date && $current_date !== $saved_date && $status === ProductionOrder::PENDING) {
-                        $validator->errors()->add("production_order_details.$process->id.settings.date", 'Una orden pendiente no se puede programar: debe estar aprobada para tener fecha en un proceso.');
-
-                        continue;
-                    }
-
                     if (! $current_date) {
                         continue;
                     }
