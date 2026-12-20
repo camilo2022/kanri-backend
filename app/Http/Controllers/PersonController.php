@@ -282,7 +282,7 @@ class PersonController extends Controller
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"document": "Número de documento", "names": "Nombres", "last_names": "Apellidos", "gender_id": "Genero", "birth_date": "Fecha de nacimiento", "document_type_id": "Tipo de Documento", "blood_type_id": "Tipo de sangre", "address": "Dirección", "phone": "Número de teléfono", "photo": "Foto"},
-     *                 "errors": {"document": {"Debe de tener 10 digitos unicamente"}, "phone": {"Debe tener 10 números"}}
+     *                 "errors": {"document": {"Debe tener entre 6 y 10 dígitos."}, "phone": {"Debe tener 10 números"}}
      *             }
      *         )
      *     ),
