@@ -101,8 +101,8 @@ class EmployeeStoreRequest extends FormRequest
             'health_entity_id' => 'Entidad de Salud',
             'pension_fund_id' => 'Fondo de pensión',
             'compensation_fund_id' => 'Caja de compensación',
-            'start_date' => 'Fecha inicio',
-            'end_date' => 'Fecha fin',
+            'start_date' => 'Fecha Inicio de Contrato',
+            'end_date' => 'Fecha Fin de Contrato',
             'workstation_id' => 'Puesto de trabajo',
         ];
     }

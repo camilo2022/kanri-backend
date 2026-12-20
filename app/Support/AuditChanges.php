@@ -28,6 +28,8 @@ class AuditChanges
     /** Etiquetas de columnas cuyo comentario en la base de datos nombra detalles internos (tabla.campo => texto). */
     private const LABEL_OVERRIDES = [
         'users.username' => 'Nombre de usuario (generado automáticamente)',
+        'employees.start_date' => 'Fecha Inicio de Contrato',
+        'employees.end_date' => 'Fecha Fin de Contrato',
     ];
 
     /** No le dicen nada a quien revisa el historial. */

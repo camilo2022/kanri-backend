@@ -311,7 +311,7 @@ class EmployeeController extends Controller
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"person_id": "Persona", "position_id": "Cargo", "risk_manager_id": "Administradora de Riesgos", "health_entity_id": "Entidad de Salud", "pension_fund_id": "Fondo de pensión", "compensation_fund_id": "Caja de compensación", "start_date": "Fecha inicio", "end_date": "Fecha fin"},
+     *                 "attributes": {"person_id": "Persona", "position_id": "Cargo", "risk_manager_id": "Administradora de Riesgos", "health_entity_id": "Entidad de Salud", "pension_fund_id": "Fondo de pensión", "compensation_fund_id": "Caja de compensación", "start_date": "Fecha Inicio de Contrato", "end_date": "Fecha Fin de Contrato"},
      *                 "errors": {"person_id": {"Ya está registrado."}, "start_date": {"Formato inválido. Permitido Y-m-d."}}
      *             }
      *         )
@@ -396,8 +396,8 @@ class EmployeeController extends Controller
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"id": "Identificador del empleado", "person_id": "Persona", "position_id": "Cargo", "risk_manager_id": "Administradora de Riesgos", "health_entity_id": "Entidad de Salud", "pension_fund_id": "Fondo de pensión", "compensation_fund_id": "Caja de compensación", "start_date": "Fecha inicio", "end_date": "Fecha fin"},
-     *                 "errors": {"end_date": {"Debe ser una fecha posterior a Fecha inicio."}}
+     *                 "attributes": {"id": "Identificador del empleado", "person_id": "Persona", "position_id": "Cargo", "risk_manager_id": "Administradora de Riesgos", "health_entity_id": "Entidad de Salud", "pension_fund_id": "Fondo de pensión", "compensation_fund_id": "Caja de compensación", "start_date": "Fecha Inicio de Contrato", "end_date": "Fecha Fin de Contrato"},
+     *                 "errors": {"end_date": {"La fecha fin debe ser posterior a la fecha de inicio."}}
      *             }
      *         )
      *     ),
