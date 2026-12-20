@@ -83,10 +83,17 @@ class Person extends Model implements Auditable
     /** La foto se guarda aparte (archivos): al subir una, la auditoría de la persona lo anota como «Foto: Asignada» (creación) o «Foto: Cambiada». */
     public bool $photo_changed = false;
 
+    /** La persona ya tenía foto antes de subir la nueva: el «Antes» del historial dice «Asignada» en vez de quedar vacío. */
+    public bool $photo_replaced = false;
+
     public function transformAudit(array $data): array
     {
         if ($this->photo_changed && in_array($data['event'] ?? null, ['created', 'updated'], true)) {
             $data['new_values']['photo'] = $data['event'] === 'created' ? 'Asignada' : 'Cambiada';
+
+            if ($data['event'] === 'updated' && $this->photo_replaced) {
+                $data['old_values']['photo'] = 'Asignada';
+            }
         }
 
         return $data;

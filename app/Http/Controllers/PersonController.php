@@ -454,6 +454,7 @@ class PersonController extends Controller
             }
 
             $person->photo_changed = $request->hasFile('photo');
+            $person->photo_replaced = $person->photo_changed && $person->photo()->exists();
             $has_changes = $person->isDirty();
             $person->save();
 
@@ -470,7 +471,7 @@ class PersonController extends Controller
                 if (! $has_changes) {
                     $person->auditEvent = 'updated';
                     $person->isCustomEvent = true;
-                    $person->auditCustomOld = [];
+                    $person->auditCustomOld = $person->photo_replaced ? ['photo' => 'Asignada'] : [];
                     $person->auditCustomNew = ['photo' => 'Cambiada'];
                     event(new AuditCustom($person));
                 }

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\PartialUpdate;
 
+use App\Models\City;
 use App\Models\Country;
 use App\Models\Person;
+use App\Support\AuditChanges;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -130,7 +132,7 @@ class PersonTest extends TestCase
         $this->edit($person, ['location_type' => 'country', 'location_id' => $country->id])->assertStatus(422)->assertJsonValidationErrors(['location_id']);
         $this->edit($person, ['location_type' => 'department', 'location_id' => $department->id])->assertStatus(422)->assertJsonValidationErrors(['location_id']);
         $this->edit($person, ['location_type' => 'city', 'location_id' => $city->id])->assertOk();
-        $this->assertSame(\App\Models\City::class, $person->fresh()->location_type);
+        $this->assertSame(City::class, $person->fresh()->location_type);
         $this->assertSame($city->id, $person->fresh()->location_id);
     }
 
@@ -231,6 +233,22 @@ class PersonTest extends TestCase
 
         $audit = $person->audits()->where('event', 'updated')->latest('id')->first();
         $this->assertSame(['photo' => 'Cambiada'], $audit->new_values);
+    }
+
+    public function test_replacing_a_photo_shows_that_there_was_one_before_and_the_field_is_named(): void
+    {
+        Storage::fake('public');
+        $person = $this->person();
+        $this->actingAsUpdater('Person');
+        $body = ['_method' => 'PUT', 'photo_type_id' => 1, 'photo_subtype_id' => 16];
+
+        $this->post($this->updateUri('Person', $person), $body + ['photo' => UploadedFile::fake()->image('uno.png', 100, 100)], ['Accept' => 'application/json'])->assertOk();
+        $this->post($this->updateUri('Person', $person), $body + ['photo' => UploadedFile::fake()->image('dos.png', 100, 100)], ['Accept' => 'application/json'])->assertOk();
+
+        $audit = $person->audits()->where('event', 'updated')->latest('id')->first();
+        $this->assertSame(['photo' => 'Asignada'], $audit->old_values);
+        $this->assertSame(['photo' => 'Cambiada'], $audit->new_values);
+        $this->assertSame('Foto', AuditChanges::label('people', 'photo'));
     }
 
     public function test_the_full_body_the_screen_used_to_send_still_works(): void

@@ -51,6 +51,7 @@ class AuditChanges
         'model_id' => 'Registro asociado',
         'permissions' => 'Permisos',
         'person_type' => 'Tipo de persona',
+        'photo' => 'Foto',
         'pieces' => 'Piezas',
         'process' => 'Proceso',
         'processes' => 'Procesos',
