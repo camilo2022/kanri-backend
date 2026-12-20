@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LegalPersonService;
 use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
@@ -119,6 +120,14 @@ class Person extends Model implements Auditable
         return $this->morphToMany(Supplier::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
     }
 
+    /** Quién puede ser empleado: persona NATURAL que no está asociada a un proveedor (cuenten o no los proveedores desactivados). */
+    public function scopeEmployeeCandidate(Builder $query): Builder
+    {
+        return $query
+            ->whereHas('document_type', fn (Builder $document_type) => $document_type->whereHas('person_type', fn (Builder $person_type) => $person_type->where('name', LegalPersonService::NATURAL)))
+            ->whereDoesntHave('supplier', fn (Builder $supplier) => $supplier->withTrashed());
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
@@ -152,7 +161,7 @@ class Person extends Model implements Auditable
     {
         return [
             'id' => 'id',
-            'document' => 'document',
+            'document' => 'document:numeric',
             'names' => 'names',
             'last_names' => 'last_names',
             'birth_date' => 'birth_date',

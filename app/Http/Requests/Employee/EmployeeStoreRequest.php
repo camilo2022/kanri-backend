@@ -6,6 +6,7 @@ use App\Models\CompensationFund;
 use App\Models\HealthEntity;
 use App\Models\Operation;
 use App\Models\PensionFund;
+use App\Models\Person;
 use App\Models\Position;
 use App\Models\Process;
 use App\Models\RiskManager;
@@ -52,9 +53,20 @@ class EmployeeStoreRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'end_date.after' => 'La fecha fin debe ser posterior a la fecha de inicio.',
+        ];
+    }
+
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            if ($this->filled('person_id') && ! $validator->errors()->has('person_id') && ! Person::employeeCandidate()->whereKey($this->integer('person_id'))->exists()) {
+                $validator->errors()->add('person_id', 'La persona debe ser natural y no estar asociada a un proveedor.');
+            }
+
             if ($this->workstation_id && ! Subitem::where('id', $this->workstation_id)
                 ->whereIn('item_id', [Process::ITEM_ID, Subprocess::ITEM_ID, Operation::ITEM_ID])
                 ->exists()) {

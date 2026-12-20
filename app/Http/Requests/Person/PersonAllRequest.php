@@ -39,7 +39,8 @@ class PersonAllRequest extends FormRequest
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Person::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean'],
-            'with_employee' => ['nullable', 'boolean']
+            'with_employee' => ['nullable', 'boolean'],
+            'for_employee' => ['nullable', 'boolean'],
         ];
     }
 
@@ -52,7 +53,8 @@ class PersonAllRequest extends FormRequest
             'column' => 'Columna a ordenar.',
             'dir' => 'Sentido del orden.',
             'with_trashed' => 'Registros inactivos',
-            'with_employee' => 'Empleado asociado'
+            'with_employee' => 'Empleado asociado',
+            'for_employee' => 'Candidatas a empleado',
         ];
     }
 
@@ -61,6 +63,9 @@ class PersonAllRequest extends FormRequest
         $this->merge(['with_trashed' => $this->boolean('with_trashed')]);
         if ($this->has('with_employee')) {
             $this->merge(['with_employee' => $this->boolean('with_employee')]);
+        }
+        if ($this->has('for_employee')) {
+            $this->merge(['for_employee' => $this->boolean('for_employee')]);
         }
     }
 }

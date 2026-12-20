@@ -107,6 +107,18 @@ class LegalPersonTest extends TestCase
         $this->assertSame('GOMEZ', $person->last_names);
     }
 
+    public function test_names_and_surnames_are_saved_without_edge_spaces(): void
+    {
+        $this->actingAs($this->makeUser(['people.update']), 'sanctum');
+        $person = $this->person(['document_type_id' => $this->natural_document_type, 'names' => 'JUAN', 'last_names' => 'PEREZ']);
+
+        $this->putJson("/api/people/update/{$person->id}", ['names' => "  ana sofia\u{00A0}", 'last_names' => "\u{200B} soto "])->assertOk();
+
+        $person = Person::find($person->id);
+        $this->assertSame('ANA SOFIA', $person->names);
+        $this->assertSame('SOTO', $person->last_names);
+    }
+
     public function test_creation_audit_skips_empty_fields(): void
     {
         $audit = new Audit;

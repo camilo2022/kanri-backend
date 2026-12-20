@@ -58,6 +58,13 @@ class EmployeeUpdateRequest extends FormRequest
         ];
     }
 
+    public function messages(): array
+    {
+        return [
+            'end_date.after' => 'La fecha fin debe ser posterior a la fecha de inicio.',
+        ];
+    }
+
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
@@ -68,6 +75,11 @@ class EmployeeUpdateRequest extends FormRequest
             }
 
             $employee = Employee::find($this->route('id'));
+
+            // Cambiar la persona reasignaría el historial y el contrato del empleado a otra persona: se crea un empleado nuevo
+            if ($this->has('person_id') && ! $validator->errors()->has('person_id') && $this->integer('person_id') !== (int) $employee?->person_id) {
+                $validator->errors()->add('person_id', 'La persona de un empleado no se puede cambiar.');
+            }
 
             if ($validator->errors()->isEmpty() && app(PartialUpdateService::class)->unchanged($employee, $this->only(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id']))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');

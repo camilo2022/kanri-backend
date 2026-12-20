@@ -152,6 +152,13 @@ class PersonController extends Controller
      *         @OA\Schema(type="boolean", example=false)
      *     ),
      *     @OA\Parameter(
+     *         name="for_employee",
+     *         in="query",
+     *         required=false,
+     *         description="`true`/`1`: solo personas que pueden ser empleados: NATURALES y sin proveedor asociado. No excluye a quienes ya son empleados (para eso, `with_employee=false`). Si no se envía, todas.",
+     *         @OA\Schema(type="boolean", example=true)
+     *     ),
+     *     @OA\Parameter(
      *         name="column",
      *         in="query",
      *         required=false,
@@ -186,6 +193,9 @@ class PersonController extends Controller
                 })
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
+                })
+                ->when($request->boolean('for_employee'), function ($query) {
+                    return $query->employeeCandidate();
                 })
                 ->when($request->boolean('with_trashed'), function ($query) {
                     return $query->withTrashed();

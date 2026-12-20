@@ -23,6 +23,7 @@ use ReflectionMethod;
  *   'color_id'     => 'related:Color.name'                                   relación que recibe la clase (Supply::related($model))
  *   'width'        => 'settings->values->width'                              dato dentro de una columna JSON
  *   'code'         => 'settings->code:numeric'                               dato JSON guardado como texto de dígitos, ordenado como número
+ *   'document'     => 'document:numeric'                                     columna de texto con dígitos: los que son solo dígitos van por valor y el resto (letras, guiones) al final
  *   'detail_955'   => 'technical_sheet.technical_sheet_details[model_type=App\Models\Process,model_id=955].status'
  *                                                                            filtros de un salto entre corchetes (columna=valor, separados por coma)
  *   'reference'    => ['…product.code', 'production_order_detail.…cut']      varias rutas: se ordena por la primera y desempata con las siguientes
@@ -61,6 +62,18 @@ trait SortableByRelation
                 // JSON_EXTRACT sin JSON_UNQUOTE: MySQL compara los números como números y los textos alfabéticamente
                 $query->orderByRaw($value.' is null', $bindings)
                     ->orderByRaw($value.' '.$dir, $bindings);
+
+                continue;
+            }
+
+            if (! str_contains($path, '.') && str_ends_with($path, ':numeric')) {
+                $column_sql = $query->getQuery()->getGrammar()->wrap($this->qualifyColumn(substr($path, 0, -8)));
+                $digits = $column_sql." regexp '^[0-9]+$'";
+
+                // En texto "9716625" quedaría después de "1000090444"; los dígitos se ordenan como número y lo demás va al final
+                $query->orderByRaw('case when '.$digits.' then 0 else 1 end')
+                    ->orderByRaw('case when '.$digits.' then cast('.$column_sql.' as decimal(30,0)) end '.$dir)
+                    ->orderByRaw($column_sql.' '.$dir);
 
                 continue;
             }

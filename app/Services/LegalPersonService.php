@@ -16,18 +16,20 @@ class LegalPersonService
 {
     public const LEGAL = 'JURÍDICA';
 
+    public const NATURAL = 'NATURAL';
+
     public const NOT_APPLICABLE = 'NO APLICA';
 
     public const NAME_REGEX = '/^[A-Za-zÁÉÍÓÚáéíóúÑñ0-9\s.,&\-()\/]+$/';
 
     public const NAME_MAX = 120;
 
-    /** Nombres y apellidos de toda persona se guardan en mayúsculas: pasa a mayúsculas los que lleguen en `$data`. */
+    /** Nombres y apellidos de toda persona se guardan en mayúsculas y sin espacios (ni invisibles) al inicio o al final: sin esto un nombre con espacio inicial se ordenaba antes que todos. */
     public function uppercased(array $data): array
     {
         foreach (['names', 'last_names'] as $field) {
             if (isset($data[$field]) && is_string($data[$field])) {
-                $data[$field] = mb_strtoupper($data[$field]);
+                $data[$field] = mb_strtoupper(preg_replace('/^[\s\x{00A0}\x{200B}\x{FEFF}]+|[\s\x{00A0}\x{200B}\x{FEFF}]+$/u', '', $data[$field]));
             }
         }
 
