@@ -143,7 +143,7 @@ class Employee extends Model implements Auditable
             'id' => 'id',
             'start_date' => 'start_date',
             'end_date' => 'end_date',
-            'document' => 'person.document',
+            'document' => 'person.document:numeric',
             'name' => ['person.names', 'person.last_names'],
             'position' => 'position.name',
             'area' => 'position.area.name',

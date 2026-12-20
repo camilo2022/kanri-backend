@@ -24,6 +24,7 @@ use ReflectionMethod;
  *   'width'        => 'settings->values->width'                              dato dentro de una columna JSON
  *   'code'         => 'settings->code:numeric'                               dato JSON guardado como texto de dígitos, ordenado como número
  *   'document'     => 'document:numeric'                                     columna de texto con dígitos: los que son solo dígitos van por valor y el resto (letras, guiones) al final
+ *   'document'     => 'person.document:numeric'                              lo mismo con el dato en una relación
  *   'detail_955'   => 'technical_sheet.technical_sheet_details[model_type=App\Models\Process,model_id=955].status'
  *                                                                            filtros de un salto entre corchetes (columna=valor, separados por coma)
  *   'reference'    => ['…product.code', 'production_order_detail.…cut']      varias rutas: se ordena por la primera y desempata con las siguientes
@@ -84,6 +85,19 @@ trait SortableByRelation
                 continue;
             }
 
+            if (str_ends_with($path, ':numeric')) {
+                $path = substr($path, 0, -8);
+
+                foreach (['flag' => 'asc', 'value' => $dir, 'text' => $dir] as $mode => $mode_dir) {
+                    $subquery = $this->relationSortSubquery($path, $mode);
+
+                    $query->orderByRaw('('.$subquery->toSql().') is null', $subquery->getBindings())
+                        ->orderBy($subquery, $mode_dir);
+                }
+
+                continue;
+            }
+
             $subquery = $this->relationSortSubquery($path);
 
             $query->orderByRaw('('.$subquery->toSql().') is null', $subquery->getBindings())
@@ -98,7 +112,7 @@ trait SortableByRelation
         return $query;
     }
 
-    protected function relationSortSubquery(string $path): Builder
+    protected function relationSortSubquery(string $path, string $mode = 'text'): Builder
     {
         $segments = explode('.', $path);
         $column = array_pop($segments);
@@ -146,7 +160,14 @@ trait SortableByRelation
             $parent_table = $alias;
         }
 
-        return $subquery->selectRaw('min('.$subquery->getQuery()->getGrammar()->wrap($parent_table.'.'.$column).')');
+        $column_sql = $subquery->getQuery()->getGrammar()->wrap($parent_table.'.'.$column);
+        $digits = $column_sql." regexp '^[0-9]+$'";
+
+        return $subquery->selectRaw(match ($mode) {
+            'flag' => 'min(case when '.$digits.' then 0 else 1 end)',
+            'value' => 'min(case when '.$digits.' then cast('.$column_sql.' as decimal(30,0)) end)',
+            default => 'min('.$column_sql.')',
+        });
     }
 
     protected function sortClass(string $type): string
