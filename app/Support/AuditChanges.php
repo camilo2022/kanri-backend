@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\NotificationEvent;
 use App\Models\Subitem;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
@@ -53,6 +54,12 @@ class AuditChanges
         'model_id' => 'Registro asociado',
         'permissions' => 'Permisos',
         'person_type' => 'Tipo de persona',
+        'recipient_operations' => 'Destinatarios: operaciones',
+        'recipient_permissions' => 'Destinatarios: roles y permisos',
+        'recipient_positions' => 'Destinatarios: cargos',
+        'recipient_processes' => 'Destinatarios: procesos',
+        'recipient_subprocesses' => 'Destinatarios: subprocesos',
+        'recipient_users' => 'Destinatarios: usuarios',
         'photo' => 'Foto',
         'pieces' => 'Piezas',
         'process' => 'Proceso',
@@ -414,6 +421,10 @@ class AuditChanges
                 return is_numeric($item) ? "#{$item}" : $item;
             }
 
+            if (isset($item['employee']['person'])) {
+                return trim(($item['employee']['person']['names'] ?? '').' '.($item['employee']['person']['last_names'] ?? '')) ?: ($item['username'] ?? self::UNNAMED);
+            }
+
             return $item['title'] ?? $item['name'] ?? $item['names'] ?? $item['code'] ?? $item['consecutive'] ?? (isset($item['id']) ? "#{$item['id']}" : self::UNNAMED);
         }, $list));
     }
@@ -434,6 +445,11 @@ class AuditChanges
                 self::structure(self::STRUCTURE_LABELS[$key], $before, $after, $changes);
 
                 continue;
+            }
+            if (isset($new['event']) || isset($old['event'])) {
+                if (self::alert($key, $before, $after, $old, $new, $changes)) {
+                    continue;
+                }
             }
             $label = self::SETTINGS_LABELS[$key] ?? self::DETAIL_LABELS[$key] ?? self::humanize($key);
             if (self::isFlat($before) && self::isFlat($after)) {
@@ -456,6 +472,70 @@ class AuditChanges
             }
             self::setting($label, $before, $after, $changes, $key);
         }
+    }
+
+    /** @var array<string, object>|null */
+    private static ?array $events = null;
+
+    private static function eventOf($key)
+    {
+        self::$events ??= NotificationEvent::get()->mapWithKeys(fn ($event) => [($event->settings->key ?? '') => $event])->all();
+
+        return is_string($key) ? (self::$events[$key] ?? null) : null;
+    }
+
+    private static function triggerOf($event_key, $trigger_key)
+    {
+        foreach (self::eventOf($event_key)?->settings->triggers ?? [] as $trigger) {
+            if (($trigger->key ?? null) === $trigger_key) {
+                return $trigger;
+            }
+        }
+
+        return null;
+    }
+
+    private static function sentence(string $text): string
+    {
+        return Str::ucfirst(mb_strtolower($text));
+    }
+
+    /** Evento, disparador, condiciones y destinatarios de una alerta, con los nombres que ve quien la configura. */
+    private static function alert(string $key, $before, $after, array $old, array $new, array &$changes): bool
+    {
+        if (! in_array($key, ['event', 'trigger', 'conditions', 'recipients'], true)) {
+            return false;
+        }
+
+        $event_key = fn (array $values) => $values['event'] ?? null;
+        $text = function ($value, array $values) use ($key, $event_key) {
+            if ($value === null || $value === [] || $value === '') {
+                return null;
+            }
+
+            return match ($key) {
+                'event' => ($event = self::eventOf($value)) ? self::sentence($event->name) : $value,
+                'trigger' => self::triggerOf($event_key($values), $value)?->label ?? $value,
+                'conditions' => implode('; ', array_map(function ($condition) use ($values, $event_key) {
+                    $trigger = self::triggerOf($event_key($values), $values['trigger'] ?? null);
+                    $field = collect($trigger->fields ?? [])->firstWhere('key', $condition['field'] ?? null);
+                    $option = collect($field->options ?? [])->firstWhere('value', $condition['value'] ?? null);
+
+                    return ($field->label ?? $condition['field'] ?? self::UNNAMED).' '.($condition['operator'] ?? '=').' '.($option->label ?? $condition['value'] ?? '');
+                }, (array) $value)),
+                'recipients' => implode(', ', array_map(fn ($recipient) => (self::scalar($recipient['model_type'] ?? '') ?? self::UNNAMED).(($recipient['by_process'] ?? false) ? ' (solo quienes tienen el proceso)' : ''), (array) $value)),
+            };
+        };
+        $label = ['event' => 'Evento', 'trigger' => 'Disparador', 'conditions' => 'Condiciones', 'recipients' => 'Destinatarios'][$key];
+
+        if (($old_text = $text($before, $old)) !== null) {
+            $changes['old'][$label] = $old_text;
+        }
+        if (($new_text = $text($after, $new)) !== null) {
+            $changes['new'][$label] = $new_text;
+        }
+
+        return true;
     }
 
     private static function setting(string $label, $before, $after, array &$changes, ?string $key = null): void

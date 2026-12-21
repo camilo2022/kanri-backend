@@ -12,7 +12,7 @@ class NotificationEvent extends Model implements Auditable
 {
     use Auditing, SoftDeletes;
 
-    public const ITEM_ID = 46;
+    public const ITEM_ID = 45;
 
     public const TECHNICAL_SHEET = 'technical_sheet';
 

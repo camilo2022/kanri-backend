@@ -14,6 +14,7 @@ use App\Services\NotificationService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use App\Traits\ModelTypes;
+use Illuminate\Support\Str;
 
 /**
  * @OA\Tag(
@@ -26,7 +27,7 @@ use App\Traits\ModelTypes;
  *     type="object",
  *
  *     @OA\Property(property="id", type="integer", example=1100),
- *     @OA\Property(property="item_id", type="integer", example=45),
+ *     @OA\Property(property="item_id", type="integer", example=46),
  *     @OA\Property(property="name", type="string", example="FICHA TÉCNICA APROBADA"),
  *     @OA\Property(property="description", type="string", example="UNA FICHA TÉCNICA PASA A APROBADO"),
  *     @OA\Property(
@@ -347,8 +348,8 @@ class NotificationTypeController extends Controller
                 $recipient['model_type'] => array_map('intval', array_values(array_unique($recipient['model_ids']))),
             ])->all();
 
-            foreach ($this->getModelTypesFromNotifications() as $config) {
-                $notification_type->related($config['model'])->sync($ids[$config['model']] ?? []);
+            foreach ($this->getModelTypesFromNotifications() as $key => $config) {
+                $notification_type->auditSync("recipient_".Str::plural($key), $ids[$config['model']] ?? []);
             }
 
             return $this->successResponse(
@@ -462,8 +463,8 @@ class NotificationTypeController extends Controller
                     $recipient['model_type'] => array_map('intval', array_values(array_unique($recipient['model_ids']))),
                 ])->all();
 
-                foreach ($this->getModelTypesFromNotifications() as $config) {
-                    $notification_type->related($config['model'])->sync($ids[$config['model']] ?? []);
+                foreach ($this->getModelTypesFromNotifications() as $key => $config) {
+                    $notification_type->auditSync("recipient_".Str::plural($key), $ids[$config['model']] ?? []);
                 }
             }
 

@@ -17,7 +17,7 @@ class NotificationType extends Model implements Auditable
     use Auditing, SoftDeletes;
     use SortableByRelation;
 
-    public const ITEM_ID = 45;
+    public const ITEM_ID = 46;
 
     protected $table = 'subitems';
 
@@ -67,6 +67,36 @@ class NotificationType extends Model implements Auditable
     public function related(string $model): MorphToMany
     {
         return $this->morphedByMany($model, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
+    }
+
+    public function recipient_permissions(): MorphToMany
+    {
+        return $this->related(Permission::class);
+    }
+
+    public function recipient_positions(): MorphToMany
+    {
+        return $this->related(Position::class);
+    }
+
+    public function recipient_users(): MorphToMany
+    {
+        return $this->related(User::class)->with('employee.person');
+    }
+
+    public function recipient_processes(): MorphToMany
+    {
+        return $this->related(Process::class);
+    }
+
+    public function recipient_subprocesses(): MorphToMany
+    {
+        return $this->related(Subprocess::class);
+    }
+
+    public function recipient_operations(): MorphToMany
+    {
+        return $this->related(Operation::class);
     }
 
     public function scopeKey(Builder $query, string $key): Builder
