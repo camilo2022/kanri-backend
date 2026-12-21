@@ -524,7 +524,7 @@ class TrademarkController extends Controller
      *         description="Reglas inválidas.",
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
-     *             example={"message": "Error de validación.", "attributes": {"settings": "Configuración", "settings.validations": "Validaciones"}, "errors": {"settings.validations.1.regex": {"Ya ha sido tomado en la validación n° 1."}}}
+     *             example={"message": "Error de validación.", "attributes": {"settings": "Configuración", "settings.validations": "Validaciones"}, "errors": {"settings.validations.1.regex": {"Ya está registrado."}}}
      *         )
      *     ),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),

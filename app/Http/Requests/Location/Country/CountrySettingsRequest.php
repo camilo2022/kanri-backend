@@ -83,7 +83,7 @@ class CountrySettingsRequest extends FormRequest
                 }
 
                 if (isset($seen[$regex])) {
-                    $validator->errors()->add("settings.validations.$i.regex", 'Ya ha sido tomado en la validación n° '.($seen[$regex] + 1).'.');
+                    $validator->errors()->add("settings.validations.$i.regex", 'Ya está registrado.');
                 } else {
                     $seen[$regex] = $i;
                 }

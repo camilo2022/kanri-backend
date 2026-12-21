@@ -86,11 +86,7 @@ class DocumentTypeSettingsRequest extends FormRequest
                 $regex = (string) $v['regex'];
 
                 if (isset($seen[$regex])) {
-                    $first = $seen[$regex] + 1;
-                    $validator->errors()->add(
-                        "settings.validations.$i.regex",
-                        "Ya ha sido tomado en la validación n° {$first}."
-                    );
+                    $validator->errors()->add("settings.validations.$i.regex", 'Ya está registrado.');
                 } else {
                     $seen[$regex] = $i;
                 }

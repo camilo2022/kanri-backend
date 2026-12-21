@@ -625,6 +625,17 @@ class AuditChanges
             $after = (array) $after;
 
             foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $field) {
+                if ($field === 'deleted_at') {
+                    $was = ! empty($before[$field]);
+                    $now = ! empty($after[$field]);
+                    if ($was !== $now) {
+                        $feminine = str_starts_with((string) end($path), 'Validación');
+                        $states = $feminine ? ['Activa', 'Inactiva'] : ['Activo', 'Inactivo'];
+                        $lines[] = ['path' => [...$path, 'Estado'], 'kind' => 'changed', 'old' => $states[(int) $was], 'new' => $states[(int) $now]];
+                    }
+
+                    continue;
+                }
                 if (in_array($field, self::HIDDEN_DETAIL, true)) {
                     continue;
                 }
@@ -777,6 +788,7 @@ class AuditChanges
             $value = self::leaf($identity, $item[$identity]);
 
             return match (true) {
+                $identity === 'id' && $noun === 'Validación' && isset($item['message']) && is_string($item['message']) && $item['message'] !== '' => "Validación #{$value} (".Str::limit($item['message'], 40).')',
                 $identity === 'id' => ($noun ?? 'Elemento')." #{$value}",
                 str_ends_with($identity, '_id') => ($noun ?? self::keyLabel($identity))." {$value}",
                 default => $noun ? "{$noun} «{$value}»" : (string) $value,
