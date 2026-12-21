@@ -5,6 +5,7 @@ namespace App\Http\Requests\Workflow\Subprocess;
 use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
+use App\Models\WashTone;
 use App\Services\PermissionService;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
@@ -62,6 +63,8 @@ class SubprocessStoreRequest extends FormRequest
             'settings.schedule_units' => ['nullable', 'in:auto,typed'],
             // Una persona puede hacer varias de sus operaciones a la vez (bisturí y motor del mismo lote)
             // Solo si el lote hace alguno de sus subprocesos anteriores (CENTRIFUGADO 2 solo si hizo LAVADO 2)
+            // La ficha nace con él ya asociado, sin operaciones (la línea básica: LAVADO 1, LAVADO 2, PLANCHA…)
+            'settings.default_in_technical_sheet' => ['nullable', 'boolean'],
             'settings.only_after_previous' => ['nullable', 'boolean'],
             // Condición de cada siguiente: solo con estos tonos de lavado de la ficha (PLANCHA → SEDA solo en NEGRO) o, con
             // except, con todos menos estos (SECADO 2 → SEDA menos NEGRO); con returns, el lote regresa a ese paso y vuelve
@@ -70,7 +73,7 @@ class SubprocessStoreRequest extends FormRequest
             'settings.next_conditions.*.wash_tone_ids' => ['nullable', 'array'],
             'settings.next_conditions.*.except' => ['nullable', 'boolean'],
             'settings.next_conditions.*.returns' => ['nullable', 'boolean'],
-            'settings.next_conditions.*.wash_tone_ids.*' => ['integer', 'distinct', 'exists:subitems,id,item_id,'.\App\Models\WashTone::ITEM_ID.',deleted_at,NULL'],
+            'settings.next_conditions.*.wash_tone_ids.*' => ['integer', 'distinct', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
             'settings.time_multiplier_label' => ['nullable', 'required_if:settings.time_multiplier,manual', 'string', 'max:40'],
         ];
     }
@@ -132,6 +135,7 @@ class SubprocessStoreRequest extends FormRequest
             'settings.units_entry' => 'Cómo registra las unidades',
             'settings.time_multiplier_label' => 'Nombre de la cantidad',
             'settings.schedule_units' => 'Unidades al programar',
+            'settings.default_in_technical_sheet' => 'Viene en la ficha desde que se crea',
             'settings.only_after_previous' => 'Solo si hace el subproceso anterior',
             'settings.next_conditions' => 'Condiciones de los siguientes',
             'settings.next_conditions.*.wash_tone_ids' => 'Tonos',

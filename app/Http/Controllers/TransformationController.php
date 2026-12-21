@@ -19,6 +19,7 @@ use App\Models\TechnicalSheetDetail;
 use App\Services\ConsecutiveService;
 use App\Services\FileService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductivityDetailService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\DB;
@@ -360,7 +361,11 @@ class TransformationController extends Controller
                 }
             }
 
-            $this->save($request->input('technical_sheet.technical_sheet_details', []), $technical_sheet->id);
+            // La ficha nace con la línea básica y los subprocesos automáticos de sus procesos, aunque no lleguen
+            $technical_sheet_details = $request->input('technical_sheet.technical_sheet_details', []);
+            $technical_sheet_details = [...$technical_sheet_details, ...app(ProductivityDetailService::class)->sheetDefaultDetails($technical_sheet_details, $request->integer('technical_sheet.wash_tone_id') ?: null)];
+
+            $this->save($technical_sheet_details, $technical_sheet->id);
 
             $product_stara = null;
 

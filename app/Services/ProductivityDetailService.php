@@ -18,13 +18,13 @@ use App\Models\Subprocess;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use Carbon\Carbon;
+use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use OwenIt\Auditing\Contracts\Auditor;
-use DomainException;
 
 /**
  * Registro de trabajo en un puesto (escaneo del QR del puesto → referencia → empleados → iniciar → paradas →
@@ -579,6 +579,44 @@ class ProductivityDetailService
         $production_order = (new ProductionOrder)->setRelation('technical_sheet', (new TechnicalSheet)->forceFill(['wash_tone_id' => $wash_tone_id]));
 
         return $this->subprocessApplies($production_order, $subprocess, $keys);
+    }
+
+    /**
+     * Subprocesos con los que nace una ficha además de los que trae: de cada proceso de la ficha, los marcados «Viene en
+     * la ficha desde que se crea» (la línea básica: LAVADO 1, LAVADO 2…) y, ya con ellos, los automáticos que aplican
+     * (CENTRIFUGADO 1 y SECADO 1 con LAVADO 1). Van sin operaciones y con el estado de su proceso.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function sheetDefaultDetails(array $technical_sheet_details, ?int $wash_tone_id): array
+    {
+        $sent = collect($technical_sheet_details)->filter(fn ($detail) => is_array($detail));
+        $keys = $sent->map(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''))->unique()->values();
+        $processes = Process::with(['subprocesses'])
+            ->whereIn('id', $sent->where('model_type', Process::class)->pluck('model_id'))
+            ->get();
+        $subprocesses = $processes->flatMap(fn (Process $process) => $process->subprocesses
+            ->map(fn (Subprocess $subprocess) => ['subprocess' => $subprocess, 'status' => $sent->where('model_type', Process::class)->firstWhere('model_id', $process->id)['status'] ?? TechnicalSheetDetail::PENDING]));
+        $missing = fn (array $item) => ! $keys->contains(Subprocess::class.':'.$item['subprocess']->id);
+        $detail = fn (array $item) => [
+            'model_type' => Subprocess::class,
+            'model_id' => $item['subprocess']->id,
+            'status' => $item['status'],
+            'settings' => [
+                'dinamic' => [...(array) ($item['subprocess']->settings->schema->dinamic ?? []), 'insert_values' => false, 'values' => []],
+                'static' => [...(array) ($item['subprocess']->settings->schema->static ?? []), 'insert_values' => false, 'values' => (object) []],
+            ],
+        ];
+
+        $defaults = $subprocesses
+            ->filter(fn (array $item) => $missing($item) && ($item['subprocess']->settings->in_technical_sheet ?? false) && ($item['subprocess']->settings->default_in_technical_sheet ?? false))
+            ->values();
+        $keys = $keys->concat($defaults->map(fn (array $item) => Subprocess::class.':'.$item['subprocess']->id));
+        $automatic = $subprocesses
+            ->filter(fn (array $item) => $missing($item) && ! ($item['subprocess']->settings->in_technical_sheet ?? false) && $this->sheetSubprocessApplies($item['subprocess'], $keys, $wash_tone_id))
+            ->values();
+
+        return $defaults->concat($automatic)->map($detail)->all();
     }
 
     /**

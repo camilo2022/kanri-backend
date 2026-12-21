@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use App\Services\FileService;
+use App\Services\ProductivityDetailService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\DB;
@@ -335,7 +336,14 @@ class ManagementCollectionController extends Controller
                 ]);
             }
 
-            foreach ($request->input('technical_sheet_details', []) as $technical_sheet_detail) {
+            // Una ficha nueva nace con la línea básica y los subprocesos automáticos de sus procesos, aunque no lleguen
+            $technical_sheet_details = $request->input('technical_sheet_details', []);
+
+            if ($technical_sheet->wasRecentlyCreated) {
+                $technical_sheet_details = [...$technical_sheet_details, ...app(ProductivityDetailService::class)->sheetDefaultDetails($technical_sheet_details, $request->integer('wash_tone_id') ?: null)];
+            }
+
+            foreach ($technical_sheet_details as $technical_sheet_detail) {
                 $detail = TechnicalSheetDetail::updateOrCreate(
                     [
                         'technical_sheet_id' => $technical_sheet->id,
