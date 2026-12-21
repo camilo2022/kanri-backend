@@ -35,7 +35,7 @@ class SupplyTypeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . SupplyType::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . SupplyType::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255',],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique_description:'.SupplyType::ITEM_ID.','.$this->route('id')],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.has_supplies' => ['required_with:settings', 'boolean'],
             'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],

@@ -39,7 +39,7 @@ class NotificationTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,NULL,id,item_id,'.NotificationType::ITEM_ID],
-            'description' => ['nullable', 'uppercase', 'string', 'max:255'],
+            'description' => ['nullable', 'uppercase', 'string', 'max:255', 'unique_description:'.NotificationType::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.event' => ['required', 'string'],
             'settings.trigger' => ['required', 'string'],

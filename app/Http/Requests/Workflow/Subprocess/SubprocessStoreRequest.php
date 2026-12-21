@@ -40,7 +40,7 @@ class SubprocessStoreRequest extends FormRequest
         return [
             'process_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Subprocess::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase'],
+            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique_description:'.Subprocess::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.operations' => ['required', 'boolean'],
             'settings.operation_flow' => ['nullable', 'required_if_accepted:settings.operations', 'in:'.implode(',', Process::FLOWS)],

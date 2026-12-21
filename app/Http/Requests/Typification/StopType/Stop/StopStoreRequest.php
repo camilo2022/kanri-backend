@@ -36,7 +36,7 @@ class StopStoreRequest extends FormRequest
         return [
             'stop_type_id' => ['required', 'exists:subitems,id,item_id,'.StopType::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Stop::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.Stop::ITEM_ID],
             'settings' => ['sometimes', 'array'],
             'settings.range_time' => ['nullable', 'numeric', 'min:1'],
         ];

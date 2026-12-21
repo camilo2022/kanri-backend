@@ -41,7 +41,7 @@ class OperationUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Operation::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Operation::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.Operation::ITEM_ID.','.$this->route('id')],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
             'settings.in_production_order' => ['required_with:settings', 'boolean'],

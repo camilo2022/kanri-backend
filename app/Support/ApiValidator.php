@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Subitem;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -39,6 +40,33 @@ class ApiValidator extends Validator
     public function validateNoHtml($attribute, $value): bool
     {
         return ! is_string($value) || ! preg_match('/[<>]/', $value);
+    }
+
+    /**
+     * La descripción de un elemento de catálogo no se repite dentro del catálogo (parámetros: `item_id` y, al editar, el id del
+     * propio elemento), sin importar mayúsculas ni espacios, y cuentan también los desactivados: los selectores la muestran. Si el elemento
+     * conserva su descripción actual no se vuelve a validar (los datos viejos repetidos no bloquean su edición).
+     */
+    public function validateUniqueDescription($attribute, $value, $parameters): bool
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return true;
+        }
+
+        $normalize = fn ($text) => mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $text)));
+        $value = $normalize($value);
+
+        $own = ($parameters[1] ?? null) ? Subitem::query()->whereKey($parameters[1])->value('description') : null;
+
+        if ($own !== null && $normalize($own) === $value) {
+            return true;
+        }
+
+        return ! Subitem::query()
+            ->where('item_id', $parameters[0])
+            ->when($parameters[1] ?? null, fn ($query, $id) => $query->whereKeyNot($id))
+            ->pluck('description')
+            ->contains(fn ($description) => $normalize($description) === $value);
     }
 
     /**

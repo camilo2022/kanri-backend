@@ -35,7 +35,7 @@ class SubcategoryStoreRequest extends FormRequest
         return [
             'category_id' => ['required', 'exists:subitems,id,item_id,' . Category::ITEM_ID . ',deleted_at,NULL'],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,' . Subcategory::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255']
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.Subcategory::ITEM_ID]
         ];
     }
 

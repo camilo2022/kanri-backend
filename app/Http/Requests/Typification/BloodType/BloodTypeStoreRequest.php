@@ -33,7 +33,7 @@ class BloodTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'regex:/^(A|B|AB|O)[+-]$/', 'string', 'min:2', 'max:50', 'unique:subitems,name,NULL,id,item_id,' . BloodType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255']
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.BloodType::ITEM_ID]
         ];
     }
 
