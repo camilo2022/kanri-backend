@@ -37,7 +37,7 @@ class ColorUpdateRequest extends FormRequest
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . Color::ITEM_ID],
             'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.Color::ITEM_ID.','.$this->route('id')],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:2,5'],
+            'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
             'settings.finished_product' => ['required_with:settings', 'boolean'],
         ];
     }
@@ -63,6 +63,20 @@ class ColorUpdateRequest extends FormRequest
                 return;
             }
 
+            if ($this->filled('settings.code') && ! $validator->errors()->has('settings.code')) {
+                $exists = Color::withTrashed()
+                    ->where('settings->code', $this->input('settings.code'))
+                    ->whereKeyNot($this->route('id'))
+                    ->exists();
+
+                if ($exists) {
+                    $validator->errors()->add(
+                        'settings.code',
+                        __('validation.unique')
+                    );
+                }
+            }
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -73,22 +87,6 @@ class ColorUpdateRequest extends FormRequest
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
 
                 return;
-            }
-
-            if (!$this->filled('settings.code')) {
-                return;
-            }
-
-            $exists = Color::withTrashed()
-                ->where('settings->code', $this->input('settings.code'))
-                ->whereKeyNot($this->route('id'))
-                ->exists();
-
-            if ($exists) {
-                $validator->errors()->add(
-                    'settings.code',
-                    __('validation.unique')
-                );
             }
         });
     }

@@ -83,8 +83,9 @@ class Productivity extends Model implements Auditable
         }
 
         $date = $this->date->format('Y-m-d');
-        $from = Carbon::parse($date.' '.$break->start)->max($this->startsAt());
-        $to = Carbon::parse($date.' '.$break->end)->min($this->endsAt());
+        // Una hora guardada como «8:00:» (con los dos puntos de más) también se entiende
+        $from = Carbon::parse($date.' '.rtrim(trim((string) $break->start), ':'))->max($this->startsAt());
+        $to = Carbon::parse($date.' '.rtrim(trim((string) $break->end), ':'))->min($this->endsAt());
 
         return $to->gt($from) ? [$from, $to] : null;
     }

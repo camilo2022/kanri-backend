@@ -32,4 +32,15 @@ class SizeUniqueDescriptionTest extends TestCase
 
         $this->putJson($this->updateUri('Size', $other), ['description' => 'ZTEST OTRO DISTINTO'])->assertOk();
     }
+
+    public function test_description_ignores_accents_like_the_name_does(): void
+    {
+        $this->make('Size', ['name' => 'ZTESTACENTO', 'description' => 'ZTEST CLÁSICO', 'settings' => ['code' => 'ZTA1', 'finished_product' => false]]);
+        $this->actingAs($this->makeUser(['sizes.store']), 'sanctum');
+
+        $this->postJson('/api/sizes/store', [
+            'name' => 'ZTESTACENTO2', 'description' => 'ZTEST CLASICO',
+            'settings' => ['code' => 'ZTA2', 'finished_product' => false],
+        ])->assertStatus(422)->assertJsonValidationErrors(['description']);
+    }
 }

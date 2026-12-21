@@ -147,6 +147,18 @@ class CollectionUpdateRequest extends FormRequest
                 return;
             }
 
+            if ($this->filled('settings.code') && ! $validator->errors()->has('settings.code')) {
+                $existsCode = Collection::withTrashed()
+                    ->where('item_id', Collection::ITEM_ID)
+                    ->where('id', '!=', $this->route('id'))
+                    ->where('settings->code', $this->input('settings.code'))
+                    ->exists();
+
+                if ($existsCode) {
+                    $validator->errors()->add('settings.code', __('validation.unique'));
+                }
+            }
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -179,16 +191,6 @@ class CollectionUpdateRequest extends FormRequest
                 $code = $settings['code'] ?? null;
                 $startDate = $settings['start_date'] ?? null;
                 $endDate = $settings['end_date'] ?? null;
-
-                $existsCode = Collection::withTrashed()
-                    ->where('item_id', Collection::ITEM_ID)
-                    ->where('id', '!=', $this->route('id'))
-                    ->where('settings->code', $code)
-                    ->exists();
-
-                if ($existsCode) {
-                    $validator->errors()->add('settings.code', __('validation.unique'));
-                }
 
                 if ($startDate && $endDate) {
                     $crossingCollection = Collection::withTrashed()

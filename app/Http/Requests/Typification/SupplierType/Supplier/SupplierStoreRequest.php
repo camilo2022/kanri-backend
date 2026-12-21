@@ -49,7 +49,7 @@ class SupplierStoreRequest extends FormRequest
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Supplier::ITEM_ID],
             'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.Supplier::ITEM_ID],
             'settings' => ['required', 'array'],
-            'settings.code' => ['required', 'numeric', 'digits_between:1,5'],
+            'settings.code' => ['required', 'numeric', 'no_leading_zero', 'digits_between:1,5'],
         ];
 
         if ($supplier_type?->settings?->has_person) {

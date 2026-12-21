@@ -108,7 +108,7 @@ class SupplierUpdateRequest extends FormRequest
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Supplier::ITEM_ID],
             'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique_description:'.Supplier::ITEM_ID.','.$this->route('id')],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:1,5'],
+            'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:1,5'],
         ];
 
         if ($this->sentPerson()) {

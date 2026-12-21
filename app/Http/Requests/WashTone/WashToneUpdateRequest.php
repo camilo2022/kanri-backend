@@ -37,7 +37,7 @@ class WashToneUpdateRequest extends FormRequest
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . WashTone::ITEM_ID],
             'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.WashTone::ITEM_ID.','.$this->route('id')],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:2,5'],
+            'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
         ];
     }
 
@@ -66,6 +66,20 @@ class WashToneUpdateRequest extends FormRequest
                 return;
             }
 
+            if ($this->filled('settings.code') && ! $validator->errors()->has('settings.code')) {
+                $exists = WashTone::withTrashed()
+                    ->where('settings->code', $this->input('settings.code'))
+                    ->whereKeyNot($this->route('id'))
+                    ->exists();
+
+                if ($exists) {
+                    $validator->errors()->add(
+                        'settings.code',
+                        __('validation.unique')
+                    );
+                }
+            }
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -76,22 +90,6 @@ class WashToneUpdateRequest extends FormRequest
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
 
                 return;
-            }
-
-            if (!$this->filled('settings.code')) {
-                return;
-            }
-
-            $exists = WashTone::withTrashed()
-                ->where('settings->code', $this->input('settings.code'))
-                ->whereKeyNot($this->route('id'))
-                ->exists();
-
-            if ($exists) {
-                $validator->errors()->add(
-                    'settings.code',
-                    __('validation.unique')
-                );
             }
         });
     }

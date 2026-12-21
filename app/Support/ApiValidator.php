@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Subitem;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -43,6 +44,15 @@ class ApiValidator extends Validator
     }
 
     /**
+     * Un código numérico no empieza por cero: «01006» y «1006» serían el mismo código escrito de dos formas. Si no es texto no
+     * opina: la regla `numeric` responde 422.
+     */
+    public function validateNoLeadingZero($attribute, $value): bool
+    {
+        return ! is_string($value) || ! preg_match('/^0\d/', $value);
+    }
+
+    /**
      * La descripción de un elemento de catálogo no se repite dentro del catálogo (parámetros: `item_id` y, al editar, el id del
      * propio elemento), sin importar mayúsculas ni espacios, y cuentan también los desactivados: los selectores la muestran. Si el elemento
      * conserva su descripción actual no se vuelve a validar (los datos viejos repetidos no bloquean su edición).
@@ -53,7 +63,8 @@ class ApiValidator extends Validator
             return true;
         }
 
-        $normalize = fn ($text) => mb_strtolower(trim(preg_replace('/\s+/', ' ', (string) $text)));
+        // Igual que el nombre (único en la base, que no distingue mayúsculas ni tildes): «CLÁSICO» y «clasico» son la misma descripción
+        $normalize = fn ($text) => mb_strtolower(Str::ascii(trim(preg_replace('/\s+/', ' ', (string) $text))));
         $value = $normalize($value);
 
         $own = ($parameters[1] ?? null) ? Subitem::query()->whereKey($parameters[1])->value('description') : null;

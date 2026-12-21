@@ -116,7 +116,6 @@ class AuditChanges
         'meters' => 'Metros',
         'minutes' => 'Minutos',
         'next_conditions' => 'Condiciones para continuar',
-        'default_in_technical_sheet' => 'Viene en la ficha desde que se crea',
         'only_after_previous' => 'Solo después del anterior',
         'operation_flow' => 'Orden de las operaciones',
         'operations' => 'Operaciones',
