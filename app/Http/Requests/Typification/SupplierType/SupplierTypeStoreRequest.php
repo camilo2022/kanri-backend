@@ -78,4 +78,14 @@ class SupplierTypeStoreRequest extends FormRequest
             }
         });
     }
+
+    protected function prepareForValidation()
+    {
+        $settings = $this->input('settings');
+
+        if (is_array($settings) && ! filter_var($settings['in_production_order'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            unset($settings['paragraph']);
+            $this->merge(['settings' => $settings]);
+        }
+    }
 }

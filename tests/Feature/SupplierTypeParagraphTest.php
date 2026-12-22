@@ -42,4 +42,14 @@ class SupplierTypeParagraphTest extends TestCase
         $this->postJson('/api/typification/supplier_types/store', $this->body('ZTEST PROVEEDOR CUATRO', ['in_production_order' => true, 'paragraph' => 'production']))
             ->assertStatus(422)->assertJsonValidationErrors(['settings.paragraph']);
     }
+
+    public function test_the_paragraph_is_not_saved_when_it_does_not_belong_to_the_production_order(): void
+    {
+        $this->actingAs($this->makeUser(['supplier_types.store']), 'sanctum');
+
+        $id = $this->postJson('/api/typification/supplier_types/store', $this->body('ZTEST PROVEEDOR CINCO', ['in_production_order' => false, 'paragraph' => 'production']))
+            ->assertSuccessful()->json('data.supplier_type.id');
+
+        $this->assertObjectNotHasProperty('paragraph', SupplierType::find($id)->settings);
+    }
 }

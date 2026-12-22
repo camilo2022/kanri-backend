@@ -103,5 +103,12 @@ class SupplierTypeUpdateRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge(['id' => $this->route('id')]);
+
+        $settings = $this->input('settings');
+
+        if (is_array($settings) && ! filter_var($settings['in_production_order'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            unset($settings['paragraph']);
+            $this->merge(['settings' => $settings]);
+        }
     }
 }
