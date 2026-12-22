@@ -43,11 +43,11 @@ class SupplyImportMissingValuesTest extends TestCase
         $this->actingAs($this->makeUser(['supply_types.supplies.import']), 'sanctum');
     }
 
-    private function import(array $supplies, array $sizes = [])
+    private function import(array $supplies, array $sizes = [], array $sizes_headers = ['INSUMO', 'TALLAS'])
     {
         $book = new Spreadsheet;
         $book->getActiveSheet()->setTitle('INSUMOS')->fromArray(array_merge([['NOMBRE', 'DESCRIPCIÓN', 'COLOR']], $supplies));
-        $book->createSheet()->setTitle('TALLAS')->fromArray(array_merge([['INSUMO', 'TALLAS']], $sizes));
+        $book->createSheet()->setTitle('TALLAS')->fromArray(array_merge([$sizes_headers], $sizes));
         $path = tempnam(sys_get_temp_dir(), 'imp').'.xlsx';
         (new Xlsx($book))->save($path);
 
@@ -102,5 +102,26 @@ class SupplyImportMissingValuesTest extends TestCase
             'Hoja TALLAS, fila 2: falta el insumo.',
             'Hoja TALLAS, fila 3: el insumo ZTEST OTRO INSUMO no está en la hoja INSUMOS.',
         ], $response->json('errors')['supplies']);
+    }
+
+    public function test_the_list_value_is_read_by_its_heading_not_by_the_last_column(): void
+    {
+        $this->make('Size', ['name' => 'ZTEST TALLA UNO', 'description' => 'ZTEST', 'settings' => ['finished_product' => false]]);
+
+        $this->import([['ZTEST INSUMO NOTAS', 'ZTEST F', null]], [['ZTEST INSUMO NOTAS', null, 'ZTEST TALLA UNO', 'una nota']], ['INSUMO', 'OTRA', 'TALLAS', 'NOTAS'])->assertSuccessful();
+
+        $this->assertSame(['ZTEST TALLA UNO'], Supply::firstWhere('name', 'ZTEST INSUMO NOTAS')->related(Size::class)->pluck('subitems.name')->all());
+    }
+
+    public function test_a_list_sheet_without_its_column_or_a_row_without_value_is_an_error(): void
+    {
+        $response = $this->import([['ZTEST INSUMO SIN', 'ZTEST G', null]], [['ZTEST INSUMO SIN', 'ZTEST TALLA']], ['INSUMO', 'OTRA'])->assertStatus(422);
+        $this->assertContains('La hoja TALLAS no tiene la columna TALLAS.', $response->json('errors')['supplies']);
+
+        Storage::fake('public');
+        $response = $this->import([['ZTEST INSUMO VACIO', 'ZTEST H', null]], [[null, 'ZTEST INSUMO VACIO', null]], ['NOTA', 'INSUMO', 'TALLAS'])->assertStatus(422);
+        $this->assertContains('Hoja TALLAS, fila 2: Falta TALLAS.', $response->json('errors')['supplies']);
+        $report = IOFactory::load($this->reportPath($response));
+        $this->assertSame('Falta TALLAS.', $report->getSheetByName('TALLAS')->getComment('C2')->getText()->getPlainText());
     }
 }

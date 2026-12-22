@@ -65,7 +65,7 @@ class ImportErrorReport
             $sheet = collect($cell['sheets'])->map(fn ($name) => $book->getSheetByName($name))->filter()->first();
 
             if ($sheet) {
-                $this->note($sheet->getTitle(), Coordinate::stringFromColumnIndex($cell['col']).$cell['row'], $cell['message']);
+                $this->note($sheet->getTitle(), Coordinate::stringFromColumnIndex($this->headingColumn($sheet, $cell['keys'], $builder) ?? ($cell['which'] === 'supply' ? 1 : 2)).$cell['row'], $cell['message']);
             }
         }
 
@@ -94,6 +94,20 @@ class ImportErrorReport
         }
 
         return $columns;
+    }
+
+    /**
+     * Columna de una hoja cuyo encabezado (fila 1) es uno de los nombres dados.
+     */
+    private function headingColumn(Worksheet $sheet, array $keys, SupplyImportBuilder $builder): ?int
+    {
+        foreach ($this->columns($sheet, $builder) as $key => $index) {
+            if (in_array($key, $keys, true)) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     private function column(string $path, array $columns): ?int

@@ -38,6 +38,9 @@ class SupplyImportBuilder
 
     protected array $rows_by_name = [];
 
+    /** Filas de las hojas de listas agrupadas por campo e insumo, una sola vez: [campo => [insumo => filas]] */
+    protected array $relations_by_supply = [];
+
     public function __construct(protected SupplyType $supplyType)
     {
         $this->form = collect($this->supplyType->settings->form ?? []);
@@ -96,6 +99,14 @@ class SupplyImportBuilder
         $items = [];
         $index = 0;
 
+        foreach ($this->relations as $field => $rows) {
+            foreach ($rows as $row) {
+                if (! blank($row['supply']) && ! blank($row['value'])) {
+                    $this->relations_by_supply[$field][$row['supply']][] = $row;
+                }
+            }
+        }
+
         foreach ($this->supplies as $supply) {
             $this->supply_rows[$index] = $this->rows_by_name[$supply['name'] ?? null] ?? 0;
             $items[] = $this->buildSupply($supply, $index++);
@@ -117,19 +128,42 @@ class SupplyImportBuilder
 
             foreach ($rows as $row) {
                 $message = null;
+                $which = 'supply';
 
                 if (blank($row['supply'])) {
                     $message = 'falta el insumo.';
                 } elseif (! array_key_exists($row['supply'], $this->supplies)) {
                     $message = "el insumo {$row['supply']} no está en la hoja INSUMOS.";
+                } elseif (blank($row['value'])) {
+                    $message = 'Falta '.($config->label ?? $config->field).'.';
+                    $which = 'value';
                 }
 
                 if ($message) {
                     $this->relation_errors[] = "Hoja {$title}, fila {$row['row']}: {$message}";
-                    $this->cell_errors[] = ['sheets' => $this->relationSheetNames($config), 'row' => $row['row'], 'col' => 1, 'message' => ucfirst($message)];
+                    $this->cell_errors[] = ['sheets' => $this->relationSheetNames($config), 'row' => $row['row'], 'which' => $which, 'keys' => $which === 'supply' ? self::SUPPLY_KEYS : $this->valueKeys($config), 'message' => ucfirst($message)];
                 }
             }
         }
+    }
+
+    public const SUPPLY_KEYS = ['insumo', 'supply'];
+
+    /**
+     * Encabezados (ya como los lee la importación) de la columna del valor en la hoja de una lista: el nombre visible del
+     * campo y el anterior, el nombre del modelo.
+     */
+    public function valueKeys(object $config): array
+    {
+        return array_values(array_unique(array_filter([
+            Str::slug($config->label ?? $config->field, '_'),
+            isset($config->model) ? Str::lower(class_basename($config->model)) : null,
+        ])));
+    }
+
+    public function relationColumnMissing(object $config, string $column): void
+    {
+        $this->relation_errors[] = 'La hoja '.RelationSheet::titleFor($config)." no tiene la columna {$column}.";
     }
 
     private function relationSheetNames(object $config): array
@@ -180,14 +214,15 @@ class SupplyImportBuilder
             }
         }
 
-        foreach ($this->relations as $field => $rows) {
+        foreach (array_keys($this->relations) as $field) {
 
-            $config = $this->fieldConfig($field);
-            $values = collect($rows)->where('supply', $supply['name'] ?? null)->filter(fn ($row) => ! blank($row['value']) && $row['value'] !== '-');
+            $values = $this->relations_by_supply[$field][$supply['name'] ?? null] ?? [];
 
-            if ($values->isEmpty()) {
+            if (empty($values)) {
                 continue;
             }
+
+            $config = $this->fieldConfig($field);
 
             $ids = [];
 
@@ -196,7 +231,7 @@ class SupplyImportBuilder
 
                 if ($error) {
                     $this->missing["supplies.$index.class.$field"][] = $error;
-                    $this->cell_errors[] = ['sheets' => $this->relationSheetNames($config), 'row' => $row['row'], 'col' => 2, 'message' => $error];
+                    $this->cell_errors[] = ['sheets' => $this->relationSheetNames($config), 'row' => $row['row'], 'which' => 'value', 'keys' => $this->valueKeys($config), 'message' => $error];
                 } else {
                     $ids[] = $id;
                 }
