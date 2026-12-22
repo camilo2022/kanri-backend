@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Storage;
 
 class ImportErrorReport
 {
+    private const BASE_LABELS = ['name' => 'Nombre', 'description' => 'Descripción'];
+
     public function generate(array $errors, array $supplies, SupplyType $supply_type): string
     {
         $lines = [];
@@ -23,8 +25,15 @@ class ImportErrorReport
          * Agrupar errores por fila
          */
         $grouped = [];
+        $general = [];
 
         foreach ($errors as $attribute => $messages) {
+
+            if ($attribute === 'supplies') {
+                $general = array_merge($general, $messages);
+
+                continue;
+            }
 
             if (! preg_match('/supplies\.(\d+)\.(.+)/', $attribute, $matches)) {
                 continue;
@@ -37,6 +46,19 @@ class ImportErrorReport
                 'path' => $path,
                 'messages' => $messages,
             ];
+        }
+
+        if ($general) {
+            $lines[] = str_repeat('=', 80);
+            $lines[] = 'HOJA SUPPLIES';
+            $lines[] = str_repeat('=', 80);
+            $lines[] = '';
+
+            foreach ($general as $message) {
+                $lines[] = "  • {$message}";
+            }
+
+            $lines[] = '';
         }
 
         /**
@@ -53,13 +75,9 @@ class ImportErrorReport
 
                 $path = $attribute['path'];
 
-                $field = str_replace(
-                    ['class.', 'values.'],
-                    '',
-                    $path
-                );
+                $field = explode('.', preg_replace('/^(class|settings\.values)\./', '', $path))[0];
 
-                $label = $fields[$field]->label ?? $field;
+                $label = self::BASE_LABELS[$field] ?? $fields[$field]->label ?? $field;
 
                 $value = data_get(
                     $supplies[$index],

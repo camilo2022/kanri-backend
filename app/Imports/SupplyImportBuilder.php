@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Models\SupplyType;
+use App\Services\SupplyService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -21,9 +22,36 @@ class SupplyImportBuilder
         $this->form = collect($this->supplyType->settings->form ?? []);
     }
 
+    /**
+     * Pasa los encabezados del Excel a las llaves que usa la importación: los nuevos (NOMBRE, DESCRIPCIÓN y el nombre visible
+     * de cada campo) y los anteriores (name, description, el modelo o el campo) se aceptan.
+     */
+    public function normalizeRow(array $row): array
+    {
+        $map = ['nombre' => 'name', 'descripcion' => 'description'];
+
+        foreach ($this->form as $config) {
+            if (($config->cardinality ?? null) === 'multiple' || in_array($config->type, SupplyService::SPECIAL_TYPES)) {
+                continue;
+            }
+
+            $map[Str::slug($config->label ?? $config->field, '_')] = $config->type === 'selectdinamic' && isset($config->model)
+                ? Str::lower(class_basename($config->model))
+                : $config->field;
+        }
+
+        $normalized = [];
+
+        foreach ($row as $key => $value) {
+            $normalized[$map[$key] ?? $key] = $value;
+        }
+
+        return $normalized;
+    }
+
     public function addSupply(array $supply): void
     {
-        $name = $supply['name'];
+        $name = $supply['name'] ?? null;
 
         if (isset($this->supplies[$name])) {
 
@@ -43,7 +71,7 @@ class SupplyImportBuilder
     public function build(): array
     {
         return collect($this->supplies)
-            ->map(fn($supply) => $this->buildSupply($supply))
+            ->map(fn ($supply) => $this->buildSupply($supply))
             ->values()
             ->all();
     }
@@ -54,10 +82,15 @@ class SupplyImportBuilder
 
         foreach ($supply as $field => $value) {
 
+            if (blank($value) || $value === '-') {
+                continue;
+            }
+
             $config = $this->fieldConfig($field);
 
-            if (!$config) {
+            if (! $config) {
                 $item[$field] = $value;
+
                 continue;
             }
 
@@ -66,7 +99,7 @@ class SupplyImportBuilder
             }
 
             if ($config->type === 'selectdinamic') {
-                $item['class'][$field . '_id'] = $this->relationId(
+                $item['class'][$field.'_id'] = $this->relationId(
                     $config,
                     $value
                 );
@@ -77,14 +110,14 @@ class SupplyImportBuilder
 
         foreach ($this->relations as $field => $supplies) {
 
-            if (!isset($supplies[$supply['name']])) {
+            if (! isset($supplies[$supply['name']])) {
                 continue;
             }
 
             $config = $this->fieldConfig($field);
 
             $item['class'][$field] = collect($supplies[$supply['name']])
-                ->map(fn($value) => $this->relationId($config, $value))
+                ->map(fn ($value) => $this->relationId($config, $value))
                 ->filter()
                 ->values()
                 ->all();
@@ -97,14 +130,13 @@ class SupplyImportBuilder
     {
         return $this->form->first(function ($config) use ($field) {
 
-
             if ($config->field === $field) {
                 return true;
             }
 
             if (
                 $config->type !== 'selectdinamic'
-                || !isset($config->model)
+                || ! isset($config->model)
             ) {
                 return false;
             }
@@ -123,7 +155,7 @@ class SupplyImportBuilder
 
         $path = $field->path ?? 'name';
 
-        if (!str_contains($path, '.')) {
+        if (! str_contains($path, '.')) {
             return $model::query()
                 ->where($path, $value)
                 ->value('id');

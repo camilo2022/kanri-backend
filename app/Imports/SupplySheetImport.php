@@ -19,7 +19,7 @@ class SupplySheetImport implements ToCollection, WithHeadingRow
             }
 
             $this->builder->addSupply(
-                $row->toArray()
+                $this->builder->normalizeRow($row->toArray())
             );
         }
     }

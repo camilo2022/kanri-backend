@@ -2,11 +2,13 @@
 
 namespace App\Imports;
 
+use App\Exports\RelationSheet;
 use App\Models\SupplyType;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\SkipsUnknownSheets;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
-class SupplyImport implements WithMultipleSheets
+class SupplyImport implements SkipsUnknownSheets, WithMultipleSheets
 {
     protected SupplyImportBuilder $builder;
 
@@ -18,6 +20,7 @@ class SupplyImport implements WithMultipleSheets
     public function sheets(): array
     {
         $sheets = [
+            'INSUMOS' => new SupplySheetImport($this->builder),
             'SUPPLIES' => new SupplySheetImport($this->builder),
         ];
 
@@ -33,16 +36,21 @@ class SupplyImport implements WithMultipleSheets
                 $this->builder,
                 $field
             );
+            $sheets[RelationSheet::titleFor($field)] = new RelationSheetImport(
+                $this->builder,
+                $field
+            );
         }
 
         return $sheets;
     }
 
+    public function onUnknownSheet($sheetName): void {}
+
     public function builder(): SupplyImportBuilder
     {
         return $this->builder;
     }
-
 
     protected function multipleRelations(): Collection
     {

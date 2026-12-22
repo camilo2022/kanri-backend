@@ -20,7 +20,7 @@ class RelationSheetImport implements ToCollection, WithHeadingRow
 
             $this->builder->addRelation(
                 $this->field->field,
-                $row['supply'],
+                $row['supply'] ?? $row['insumo'] ?? null,
                 $row->last(),
             );
         }

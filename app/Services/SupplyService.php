@@ -44,6 +44,28 @@ class SupplyService
     }
 
     /**
+     * Registros de un catálogo asociados a varios insumos, en pocas consultas: [id del insumo => registros]. Es lo mismo
+     * que `$supply->related($model)->get()` sin una consulta por insumo.
+     */
+    public function relatedBySupply(string $model, iterable $supply_ids): Collection
+    {
+        $instance = new $model;
+        $grouped = collect();
+
+        foreach (collect($supply_ids)->chunk(5000) as $chunk) {
+            $model::query()
+                ->join('model_has_subitems as pivot', 'pivot.model_id', '=', $instance->getQualifiedKeyName())
+                ->where('pivot.model_type', $instance->getMorphClass())
+                ->whereIn('pivot.subitem_id', $chunk->all())
+                ->select($instance->qualifyColumn('*'), 'pivot.subitem_id as supply_id')
+                ->get()
+                ->each(fn ($record) => $grouped->put($record->supply_id, $grouped->get($record->supply_id, collect())->push($record)));
+        }
+
+        return $grouped;
+    }
+
+    /**
      * Sincroniza un campo de catálogo del formulario (tela, proveedor, color…) y, solo si cambió, deja en la auditoría del
      * insumo la lista de antes y la de después con el nombre visible del campo. `auditSync()` no sirve aquí porque
      * `related()` recibe el modelo como parámetro.
@@ -244,6 +266,7 @@ class SupplyService
         $file_service = app(FileService::class);
         $subtype = FileSubtype::with(['file_type'])->find(Supply::PHOTO_FILE_SUBTYPE_ID);
         $files = $supply->files()->get();
+        $before = $files;
 
         foreach ($files->whereIn('id', Arr::wrap($request->input('deleted_files'))) as $file) {
             $file_service->remove($file);
@@ -298,6 +321,45 @@ class SupplyService
                 }
             }
         }
+
+        $this->auditPhotos($supply, $form, $before, $supply->files()->get());
+    }
+
+    /**
+     * Deja en la auditoría del insumo cada campo de foto que se asignó, se cambió o se quitó, con el nombre visible del campo.
+     */
+    private function auditPhotos(Supply $supply, iterable $form, Collection $before, Collection $after): void
+    {
+        $old = $new = [];
+
+        foreach ($this->photoFields($form) as $column) {
+            $had = $before->filter(fn ($file) => data_get($file->settings, 'field') === $column->field);
+            $has = $after->filter(fn ($file) => data_get($file->settings, 'field') === $column->field);
+
+            if ($had->pluck('id')->sort()->values()->all() === $has->pluck('id')->sort()->values()->all()) {
+                continue;
+            }
+
+            $key = AuditChanges::LABEL_PREFIX.($column->label ?? $column->field);
+
+            if ($had->isNotEmpty()) {
+                $old[$key] = 'Asignada';
+            }
+
+            $new[$key] = $has->isEmpty() ? 'Quitada' : ($had->isEmpty() ? 'Asignada' : 'Cambiada');
+        }
+
+        if (empty($new)) {
+            return;
+        }
+
+        $supply->auditEvent = 'updated';
+        $supply->isCustomEvent = true;
+        $supply->auditCustomOld = $old;
+        $supply->auditCustomNew = $new;
+        event(new AuditCustom($supply));
+        $supply->isCustomEvent = false;
+        $supply->auditCustomOld = $supply->auditCustomNew = null;
     }
 
     /**

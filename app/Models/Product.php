@@ -17,6 +17,11 @@ class Product extends Model implements Auditable
     use Auditing, SoftDeletes;
     use SortableByRelation;
 
+    // Un conjunto (producto de una categoría con settings.product_set) se arma con productos que ya existen
+    public const MIN_SET_PRODUCTS = 2;
+
+    public const MAX_SET_PRODUCTS = 3;
+
     protected $table = 'products';
 
     protected $fillable = [
@@ -49,6 +54,12 @@ class Product extends Model implements Auditable
     public function technical_sheets(): MorphToMany
     {
         return $this->morphedByMany(TechnicalSheet::class, 'model', 'model_has_product', 'product_id', 'model_id');
+    }
+
+    // Prendas de un conjunto: el conjunto es el model y cada prenda el product_id
+    public function products(): MorphToMany
+    {
+        return $this->morphToMany(Product::class, 'model', 'model_has_product', 'model_id', 'product_id');
     }
 
     // Una columna por proceso (estado de su detalle en la ficha), armadas desde la tabla de procesos: un proceso nuevo se

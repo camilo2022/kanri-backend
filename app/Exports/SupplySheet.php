@@ -4,17 +4,26 @@ namespace App\Exports;
 
 use App\Models\SupplyType;
 use App\Services\SupplyService;
-use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class SupplySheet implements FromCollection, WithHeadings, WithMapping, WithTitle
+class SupplySheet implements FromCollection, WithColumnFormatting, WithColumnWidths, WithHeadings, WithMapping, WithStyles, WithTitle
 {
+    public const HEADER_COLOR = '23227F';
+
     protected $supply_type;
 
     protected $supplies;
+
+    protected array $related = [];
 
     public function __construct(SupplyType $supply_type, $supplies)
     {
@@ -22,34 +31,44 @@ class SupplySheet implements FromCollection, WithHeadings, WithMapping, WithTitl
         $this->supplies = $supplies;
     }
 
+    /**
+     * Campos del formulario que van como columna: las listas (varios valores) tienen su propia hoja y las fotos no se exportan.
+     */
+    protected function columns(): array
+    {
+        return collect($this->supply_type->settings->form ?? [])
+            ->reject(fn ($field) => ($field->cardinality ?? '') === 'multiple' || in_array($field->type, SupplyService::SPECIAL_TYPES))
+            ->values()
+            ->all();
+    }
+
     public function collection()
     {
+        $service = app(SupplyService::class);
+        $ids = $this->supplies->pluck('id');
+
+        foreach ($this->columns() as $field) {
+            if ($field->type === 'selectdinamic' && isset($field->model)) {
+                $this->related[$field->model] ??= $service->relatedBySupply($field->model, $ids);
+            }
+        }
+
         return $this->supplies;
     }
 
     public function map($supply): array
     {
-        $row = [
-            $supply->name ?? '-',
-            $supply->description ?? '-',
-        ];
+        $row = [$supply->name, $supply->description];
 
-        $relationships = collect($this->supply_type->settings->form ?? [])
-            ->where('type', 'selectdinamic')
-            ->keyBy('field');
-
-        foreach ($this->supply_type->settings->form ?? [] as $field) {
-            if (($field->cardinality ?? '') === 'multiple' || in_array($field->type, SupplyService::SPECIAL_TYPES)) {
-                continue;
-            }
-
-            if (isset($relationships[$field->field])) {
-                $row[] = data_get($supply->related($field->model)->first(), $field->path, '-') ?? '-';
+        foreach ($this->columns() as $field) {
+            if ($field->type === 'selectdinamic') {
+                $row[] = data_get($this->related[$field->model]->get($supply->id)?->first(), $field->path ?? 'name');
 
                 continue;
             }
 
-            $row[] = $supply->settings->values->{$field->field} ?? '-';
+            $value = $supply->settings->values->{$field->field} ?? null;
+            $row[] = $field->type === 'number' && is_numeric($value) ? $value + 0 : $value;
         }
 
         return $row;
@@ -57,27 +76,49 @@ class SupplySheet implements FromCollection, WithHeadings, WithMapping, WithTitl
 
     public function headings(): array
     {
-        $headers = [
-            'name',
-            'description',
-        ];
+        return array_merge(['NOMBRE', 'DESCRIPCIÓN'], array_map(fn ($field) => $field->label ?? $field->field, $this->columns()));
+    }
 
-        foreach ($this->supply_type->settings->form ?? [] as $field) {
+    public function columnWidths(): array
+    {
+        $widths = ['A' => 30, 'B' => 45];
 
-            if (($field->cardinality ?? '') === 'multiple' || in_array($field->type, SupplyService::SPECIAL_TYPES)) {
-                continue;
-            }
-
-            $headers[] = isset($field->model)
-                ? Str::lower(class_basename($field->model))
-                : $field->field;
+        foreach ($this->columns() as $index => $field) {
+            $widths[Coordinate::stringFromColumnIndex($index + 3)] = $field->type === 'number' ? 16 : 28;
         }
 
-        return $headers;
+        return $widths;
+    }
+
+    public function columnFormats(): array
+    {
+        $formats = [];
+
+        foreach ($this->columns() as $index => $field) {
+            if ($field->type === 'number') {
+                $formats[Coordinate::stringFromColumnIndex($index + 3)] = NumberFormat::FORMAT_NUMBER_COMMA_SEPARATED1;
+            }
+        }
+
+        return $formats;
+    }
+
+    public function styles(Worksheet $sheet): array
+    {
+        $range = 'A1:'.Coordinate::stringFromColumnIndex(count($this->headings())).'1';
+
+        $sheet->getStyle($range)->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => 'solid', 'startColor' => ['rgb' => self::HEADER_COLOR]],
+        ]);
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter($range);
+
+        return [];
     }
 
     public function title(): string
     {
-        return 'SUPPLIES';
+        return 'INSUMOS';
     }
 }

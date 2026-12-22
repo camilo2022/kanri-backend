@@ -6,6 +6,7 @@ use App\Models\Supply;
 use App\Models\SupplyType;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\Support\MakesUsers;
@@ -87,5 +88,38 @@ class SupplyImportExistingTest extends TestCase
         $this->assertSame('Ya existe en el tipo ZTEST TIPO DOS.', $errors['supplies.3.name'][0]);
         $this->assertArrayNotHasKey('supplies.0.name', $errors);
         $this->assertNull(Supply::firstWhere('name', 'ZTEST INSUMO LIBRE'));
+    }
+
+    public function test_a_dash_or_empty_cell_is_no_data_accepted_if_optional_and_rejected_if_required_and_keeps_the_saved_value(): void
+    {
+        $supply = $this->supply('ZTEST INSUMO GUION', $this->type, ['width' => 100]);
+
+        $this->import([['ZTEST INSUMO GUION', 'ZTEST NUEVA', '-'], ['ZTEST INSUMO VACIO', 'ZTEST VACIA', null]])->assertSuccessful();
+
+        $this->assertSame(100, Supply::find($supply->id)->settings->values->width);
+        $this->assertNotNull(Supply::firstWhere('name', 'ZTEST INSUMO VACIO'));
+
+        $form = [['id' => 1, 'field' => 'width', 'label' => 'ANCHO', 'type' => 'number', 'path' => 'name', 'rules' => ['required', 'numeric']]];
+        $this->type->settings = ['form' => $form];
+        $this->type->save();
+
+        $response = $this->import([['ZTEST INSUMO OBLIGATORIO', 'ZTEST X', '-']])->assertStatus(422);
+        $this->assertArrayHasKey('supplies.0.settings.values.width', $response->json('errors'));
+    }
+
+    public function test_the_error_report_includes_repeated_names_and_uses_the_visible_name_of_the_field(): void
+    {
+        Storage::fake('public');
+
+        $response = $this->import([
+            ['ZTEST INSUMO REPETIDO', 'ZTEST A', 1],
+            ['ZTEST INSUMO REPETIDO', 'ZTEST B', 2],
+            ['ZTEST INSUMO MALO', 'ZTEST C', 'abc'],
+        ])->assertStatus(422);
+
+        $report = Storage::disk('public')->get($response->json('file'));
+        $this->assertStringContainsString('ZTEST INSUMO REPETIDO', $report);
+        $this->assertStringContainsString('Campo : ANCHO', $report);
+        $this->assertStringNotContainsString('settings.', $report);
     }
 }

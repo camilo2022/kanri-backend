@@ -25,6 +25,7 @@ class ProductResource extends JsonResource
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'trademark' => $this->trademark,
                 'subcategory' => $this->subcategory,
+                'products' => $this->products,
             ],
             'status_technical_sheet' => TechnicalSheet::statuses(),
             'status_technical_sheet_detail' => TechnicalSheetDetail::statuses(),

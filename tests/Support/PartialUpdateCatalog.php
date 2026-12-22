@@ -108,9 +108,9 @@ class PartialUpdateCatalog
                 'unique_code' => 'code',
             ]),
             'SupplierType' => $simple([
-                'attributes' => ['settings' => ['has_person' => false, 'has_account_bank' => false, 'in_production_order' => false, 'paragraph' => null]],
-                'changes' => ['settings' => ['has_person' => true, 'has_account_bank' => false, 'in_production_order' => false, 'paragraph' => null]],
-                'other' => ['settings' => ['has_person' => false, 'has_account_bank' => false, 'in_production_order' => false, 'paragraph' => null]],
+                'attributes' => ['settings' => ['has_person' => false, 'has_account_bank' => false, 'in_production_order' => false]],
+                'changes' => ['settings' => ['has_person' => true, 'has_account_bank' => false, 'in_production_order' => false]],
+                'other' => ['settings' => ['has_person' => false, 'has_account_bank' => false, 'in_production_order' => false]],
             ]),
             'SupplyType' => $simple([
                 'lenient' => ['settings'],
