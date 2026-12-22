@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
+use OwenIt\Auditing\Auditable as Auditing;
 
 class FileType extends Model implements Auditable
 {
@@ -18,27 +18,24 @@ class FileType extends Model implements Auditable
 
     public const ITEM_ID = 1;
 
-    /** Tipos con los que el sistema guarda archivos (personales, multimedia, de productos, de proveedores y de insumos) */
-    public const SYSTEM_IDS = [1, 2, 3, 4, 5];
-
     protected $table = 'subitems';
 
     protected $fillable = [
         'item_id',
         'name',
         'description',
-        'settings',
+        'settings'
     ];
 
     protected $auditInclude = [
         'item_id',
         'name',
         'description',
-        'settings',
+        'settings'
     ];
 
     protected $casts = [
-        'settings' => 'object',
+        'settings' => 'object'
     ];
 
     protected static function booted()
@@ -69,19 +66,17 @@ class FileType extends Model implements Auditable
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
-        if ($search === '') {
-            return $query;
-        }
-
+        if ($search === '') return $query;
+         
         $terms = [preg_replace('/\s+/', ' ', $search)];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {
-                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $term).'%';
+                $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
 
                 $q->where(function (Builder $sq) use ($like) {
                     $sq->orWhere('name', 'LIKE', $like)
-                        ->orWhere('description', 'LIKE', $like);
+                       ->orWhere('description', 'LIKE', $like);
                 });
             }
         });

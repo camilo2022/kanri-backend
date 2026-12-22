@@ -370,7 +370,7 @@ class SupplierController extends Controller
             if ($supplier_type->settings?->has_account_bank) {
 
                 $account_bank_data = $request->input('account_bank');
-                $file_subtype = FileSubtype::with('file_type')
+                $file_subtype = FileSubtype::withTrashed()->with('file_type')
                     ->find($request->integer(
                         'account_bank.bank_certificate.file_subtype_id'
                     ));
@@ -515,7 +515,7 @@ class SupplierController extends Controller
 
                 if ($has_certificate_file) {
                     $file_subtype_id = $request->integer('account_bank.new_bank_certificate.file_subtype_id');
-                    $file_subtype = FileSubtype::with('file_type')->findOrFail($file_subtype_id);
+                    $file_subtype = FileSubtype::withTrashed()->with('file_type')->findOrFail($file_subtype_id);
 
                     app(FileService::class)->save(
                         $bank_account,

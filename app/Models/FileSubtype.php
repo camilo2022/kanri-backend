@@ -18,9 +18,6 @@ class FileSubtype extends Model implements Auditable
 
     public const ITEM_ID = 2;
 
-    /** Subtipos con los que el sistema guarda archivos: foto de producto, imagen, documento digital, foto de persona, certificado bancario y foto de insumo */
-    public const SYSTEM_IDS = [11, 12, 15, 16, 17, Supply::PHOTO_FILE_SUBTYPE_ID];
-
     protected $table = 'subitems';
 
     protected $fillable = [
@@ -63,7 +60,7 @@ class FileSubtype extends Model implements Auditable
 
     public function file_type(): MorphToMany
     {
-        return $this->morphToMany(FileType::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+        return $this->morphToMany(FileType::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id')->withTrashed();
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder

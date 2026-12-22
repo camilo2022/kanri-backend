@@ -35,7 +35,7 @@ class ContactValidationService
      */
     public function documentError(int $document_type_id, string $document): ?string
     {
-        $validations = $this->activeValidations(data_get(DocumentType::find($document_type_id)?->settings, 'validations'));
+        $validations = $this->activeValidations(data_get(DocumentType::withTrashed()->find($document_type_id)?->settings, 'validations'));
 
         if ($validations->isEmpty()) {
             return 'El tipo de documento no tiene reglas de validación configuradas.';

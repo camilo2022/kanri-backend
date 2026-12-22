@@ -68,12 +68,12 @@ class Person extends Model implements Auditable
 
     public function gender(): BelongsTo
     {
-        return $this->belongsTo(Gender::class);
+        return $this->belongsTo(Gender::class)->withTrashed();
     }
 
     public function blood_type(): BelongsTo
     {
-        return $this->belongsTo(BloodType::class);
+        return $this->belongsTo(BloodType::class)->withTrashed();
     }
 
     public function photo(): MorphOne
@@ -112,7 +112,7 @@ class Person extends Model implements Auditable
 
     public function document_type(): BelongsTo
     {
-        return $this->belongsTo(DocumentType::class);
+        return $this->belongsTo(DocumentType::class)->withTrashed();
     }
 
     public function supplier(): MorphToMany

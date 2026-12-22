@@ -7,6 +7,7 @@ use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Gender;
 use App\Models\Person;
+use App\Services\CatalogService;
 use App\Services\ContactValidationService;
 use App\Services\LegalPersonService;
 use App\Services\LocationService;
@@ -50,15 +51,15 @@ class PersonUpdateRequest extends FormRequest
 
         return [
             'id' => ['required', 'exists:people,id'],
-            'document_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
+            'document_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID],
             'document' => ['sometimes', 'required', 'string', 'max:30', 'unique:people,document,'.$this->route('id').',id'],
             'names' => $legal
                 ? ['sometimes', 'required', 'string', 'max:'.LegalPersonService::NAME_MAX, 'regex:'.LegalPersonService::NAME_REGEX]
                 : ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
             'last_names' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'string', 'max:60', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'],
-            'gender_id' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'],
+            'gender_id' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID],
             'birth_date' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:-90 years', 'before_or_equal:-18 years'],
-            'blood_type_id' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'],
+            'blood_type_id' => $legal ? ['sometimes', 'nullable'] : ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID],
             'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$this->route('id').',id'],
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
             'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
@@ -118,6 +119,12 @@ class PersonUpdateRequest extends FormRequest
             $person = Person::find($this->route('id'));
             $contact = app(ContactValidationService::class);
             $location = app(LocationService::class);
+
+            app(CatalogService::class)->rejectDeactivated($validator, [
+                'document_type_id' => [DocumentType::class, $person?->document_type_id],
+                'gender_id' => [Gender::class, $person?->gender_id],
+                'blood_type_id' => [BloodType::class, $person?->blood_type_id],
+            ]);
 
             $contact->mergePhoneRequired($validator->errors(), 'phone_country_id', 'phone');
 

@@ -25,7 +25,10 @@ class PartialUpdateTest extends TestCase
 
     public static function entities(): array
     {
-        return array_combine(PartialUpdateCatalog::names(), array_map(fn (string $name) => [$name], PartialUpdateCatalog::names()));
+        // El nombre de los tipos de archivo y de persona no se edita: se prueban en TypeWithChildrenCascadeTest
+        $names = array_values(array_diff(PartialUpdateCatalog::names(), ['FileType', 'PersonType']));
+
+        return array_combine($names, array_map(fn (string $name) => [$name], $names));
     }
 
     protected function setUp(): void

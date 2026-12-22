@@ -276,7 +276,7 @@ class SupplyService
     public function syncFiles(Supply $supply, Request $request, iterable $form): void
     {
         $file_service = app(FileService::class);
-        $subtype = FileSubtype::with(['file_type'])->find(Supply::PHOTO_FILE_SUBTYPE_ID);
+        $subtype = FileSubtype::withTrashed()->with(['file_type'])->find(Supply::PHOTO_FILE_SUBTYPE_ID);
         $files = $supply->files()->get();
         $before = $files;
 

@@ -71,6 +71,8 @@ class PersonTypeUpdateRequest extends FormRequest
 
     protected function prepareForValidation()
     {
+        // El nombre no se edita: si llega se ignora y solo cuenta la descripción
+        $this->replace($this->except('name'));
         $this->merge(['id' => $this->route('id')]);
     }
 }

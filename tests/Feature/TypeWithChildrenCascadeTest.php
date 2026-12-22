@@ -21,8 +21,6 @@ class TypeWithChildrenCascadeTest extends TestCase
 {
     use DatabaseTransactions, MakesUsers;
 
-    private const USED = 'No se puede desactivar porque Kanri lo usa para guardar archivos.';
-
     private function follow(string $uri, string $type_model, string $child_model, string $relation, callable $make_child): void
     {
         $type = $this->make(class_basename($type_model), ['name' => 'ZTEST TIPO PADRE', 'description' => 'ZTEST TIPO PADRE']);
@@ -79,29 +77,28 @@ class TypeWithChildrenCascadeTest extends TestCase
         });
     }
 
-    public function test_the_types_and_subtypes_kanri_uses_to_store_files_cannot_be_deactivated(): void
+    public function test_deactivating_is_not_blocked_by_files_and_the_name_is_ignored_when_editing(): void
     {
-        $this->actingAs($this->makeUser(['file_types.delete', 'file_types.file_subtypes.delete']), 'sanctum');
-
-        $this->deleteJson('/api/typification/file_types/file_subtypes/delete/'.FileSubtype::SYSTEM_IDS[0])->assertStatus(422)->assertJsonPath('errors.id.0', self::USED);
-        $this->deleteJson('/api/typification/file_types/delete/'.FileType::SYSTEM_IDS[0])->assertStatus(422)->assertJsonPath('errors.id.0', self::USED);
-    }
-
-    public function test_a_subtype_or_type_with_files_cannot_be_deactivated_and_one_without_can(): void
-    {
-        $this->actingAs($this->makeUser(['file_types.delete', 'file_types.file_subtypes.delete']), 'sanctum');
+        $this->actingAs($this->makeUser(['file_types.delete', 'file_types.update', 'person_types.update', 'file_types.file_subtypes.delete']), 'sanctum');
 
         $type = $this->make('FileType', ['name' => 'ZTEST TIPO ARCHIVO', 'description' => 'ZTEST']);
         $used = $this->make('FileSubtype', ['name' => 'ZTEST SUBTIPO USADO', 'description' => 'ZTEST']);
-        $free = $this->make('FileSubtype', ['name' => 'ZTEST SUBTIPO LIBRE', 'description' => 'ZTEST']);
         $used->file_type()->attach($type->id);
-        $free->file_type()->attach($type->id);
 
         $file = new File;
         $file->forceFill(['model_type' => 'ZTEST', 'model_id' => 1, 'name' => 'ZTEST', 'file_type_id' => $type->id, 'file_subtype_id' => $used->id, 'path' => 'ztest', 'mime' => 'text/plain', 'extension' => 'txt', 'size' => 1])->save();
 
-        $this->deleteJson('/api/typification/file_types/file_subtypes/delete/'.$used->id)->assertStatus(422)->assertJsonPath('errors.id.0', self::USED);
-        $this->deleteJson('/api/typification/file_types/delete/'.$type->id)->assertStatus(422)->assertJsonPath('errors.id.0', self::USED);
-        $this->deleteJson('/api/typification/file_types/file_subtypes/delete/'.$free->id)->assertSuccessful();
+        $this->deleteJson('/api/typification/file_types/file_subtypes/delete/'.$used->id)->assertSuccessful();
+        $this->deleteJson('/api/typification/file_types/delete/'.$type->id)->assertSuccessful();
+
+        $other = $this->make('FileType', ['name' => 'ZTEST OTRO TIPO', 'description' => 'ZTEST A']);
+        $this->putJson('/api/typification/file_types/update/'.$other->id, ['name' => 'ZTEST NOMBRE NUEVO', 'description' => 'ZTEST B'])->assertSuccessful();
+        $this->assertSame('ZTEST OTRO TIPO', FileType::find($other->id)->name);
+        $this->assertSame('ZTEST B', FileType::find($other->id)->description);
+
+        $person_type = $this->make('PersonType', ['name' => 'ZTEST TIPO PERSONA', 'description' => 'ZTEST A']);
+        $this->putJson('/api/typification/person_types/update/'.$person_type->id, ['name' => 'ZTEST NOMBRE NUEVO', 'description' => 'ZTEST B'])->assertSuccessful();
+        $this->assertSame('ZTEST TIPO PERSONA', PersonType::find($person_type->id)->name);
+        $this->assertSame('ZTEST B', PersonType::find($person_type->id)->description);
     }
 }

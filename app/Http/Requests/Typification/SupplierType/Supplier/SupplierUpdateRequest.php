@@ -17,6 +17,7 @@ use App\Services\ContactValidationService;
 use App\Services\LegalPersonService;
 use App\Services\LocationService;
 use App\Services\PartialUpdateService;
+use App\Services\CatalogService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -118,16 +119,16 @@ class SupplierUpdateRequest extends FormRequest
             $legal = $this->isLegalPerson();
 
             $rules['person'] = ['array'];
-            $rules['person.document_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.document_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID];
             $rules['person.document'] = [...$presence, 'string', 'max:30', 'unique:people,document,'.$person_id];
             $rules['person.email'] = ['sometimes', 'nullable', 'string', 'email', 'max:255', 'unique:people,email,'.$person_id];
             $rules['person.names'] = $legal
                 ? [...$presence, 'string', 'max:'.LegalPersonService::NAME_MAX, 'regex:'.LegalPersonService::NAME_REGEX]
                 : [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
             $rules['person.last_names'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'string', 'regex:/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/'];
-            $rules['person.gender_id'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.gender_id'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Gender::ITEM_ID];
             $rules['person.birth_date'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'date', 'date_format:Y-m-d', 'after_or_equal:-90 years', 'before_or_equal:-18 years'];
-            $rules['person.blood_type_id'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID.',deleted_at,NULL'];
+            $rules['person.blood_type_id'] = $legal ? ['sometimes', 'nullable'] : [...$presence, 'numeric', 'exists:subitems,id,item_id,'.BloodType::ITEM_ID];
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
             $rules['person.location_type'] = [$stored ? 'filled' : 'required', 'required_with:person.location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))];
             $rules['person.location_id'] = [$stored ? 'filled' : 'required', 'required_with:person.location_type', 'integer'];
@@ -141,12 +142,12 @@ class SupplierUpdateRequest extends FormRequest
             $presence = $this->storedAccount() ? ['sometimes', 'required'] : ['required'];
 
             $rules['account_bank'] = ['array'];
-            $rules['account_bank.bank_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Bank::ITEM_ID.',deleted_at,NULL'];
+            $rules['account_bank.bank_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.Bank::ITEM_ID];
             $rules['account_bank.account_number'] = [...$presence, 'string', 'max:30'];
-            $rules['account_bank.account_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID.',deleted_at,NULL'];
+            $rules['account_bank.account_type_id'] = [...$presence, 'numeric', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID];
             $rules['account_bank.new_bank_certificate'] = ['nullable', 'array'];
             $rules['account_bank.new_bank_certificate.file'] = ['nullable', 'file', 'mimes:pdf', 'max:10240'];
-            $rules['account_bank.new_bank_certificate.file_subtype_id'] = ['required_with:account_bank.new_bank_certificate.file', 'nullable', 'numeric', 'exists:subitems,id,item_id,'.FileSubtype::ITEM_ID.',deleted_at,NULL'];
+            $rules['account_bank.new_bank_certificate.file_subtype_id'] = ['required_with:account_bank.new_bank_certificate.file', 'nullable', 'numeric', 'exists:subitems,id,item_id,'.FileSubtype::ITEM_ID];
         }
 
         return $rules;
@@ -199,6 +200,17 @@ class SupplierUpdateRequest extends FormRequest
             if (! $supplier) {
                 return;
             }
+
+            $stored_person = $this->storedPerson();
+            $stored_account = $this->storedAccount();
+
+            app(CatalogService::class)->rejectDeactivated($validator, [
+                'person.document_type_id' => [DocumentType::class, $stored_person?->document_type_id],
+                'person.gender_id' => [Gender::class, $stored_person?->gender_id],
+                'person.blood_type_id' => [BloodType::class, $stored_person?->blood_type_id],
+                'account_bank.bank_id' => [Bank::class, $stored_account?->bank_id],
+                'account_bank.account_type_id' => [AccountType::class, $stored_account?->account_type_id],
+            ]);
 
             if ($this->has('settings') && $this->filled('settings.code')) {
                 $exists = Supplier::withTrashed()

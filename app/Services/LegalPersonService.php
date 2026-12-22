@@ -42,7 +42,7 @@ class LegalPersonService
             return false;
         }
 
-        return mb_strtoupper((string) DocumentType::find($document_type_id)?->person_type()->first()?->name) === self::LEGAL;
+        return mb_strtoupper((string) DocumentType::withTrashed()->find($document_type_id)?->person_type()->first()?->name) === self::LEGAL;
     }
 
     /** Qué guardar en una persona jurídica; `$complete` agrega los datos que no aplican (al crearla o al pasar de natural a jurídica). */

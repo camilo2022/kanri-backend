@@ -83,7 +83,7 @@ class SupplierStoreRequest extends FormRequest
             $rules['account_bank.account_type_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID.',deleted_at,NULL'];
             $rules['account_bank.bank_certificate'] = ['required', 'array'];
             $rules['account_bank.bank_certificate.file'] = ['required', 'file', 'mimes:pdf', 'max:10240'];
-            $rules['account_bank.bank_certificate.file_subtype_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.FileSubtype::ITEM_ID.',deleted_at,NULL'];
+            $rules['account_bank.bank_certificate.file_subtype_id'] = ['required', 'numeric', 'exists:subitems,id,item_id,'.FileSubtype::ITEM_ID];
 
         }
 
