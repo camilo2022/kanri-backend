@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Typification\FileType\FileSubtype;
 
+use App\Models\File;
 use App\Models\FileSubtype;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -41,6 +42,21 @@ class FileSubtypeDeleteRequest extends FormRequest
         return [
             'id' => 'Identificador del subtipo de archivo',
         ];
+    }
+
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            $id = (int) $this->input('id');
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            if (in_array($id, FileSubtype::SYSTEM_IDS, true) || File::where('file_subtype_id', $id)->exists()) {
+                $validator->errors()->add('id', 'No se puede desactivar porque Kanri lo usa para guardar archivos.');
+            }
+        });
     }
 
     protected function prepareForValidation()

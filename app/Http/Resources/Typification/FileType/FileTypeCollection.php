@@ -22,6 +22,8 @@ class FileTypeCollection extends ResourceCollection
                     'created_at' => $this->formatDate($file_type->created_at),
                     'updated_at' => $this->formatDate($file_type->updated_at),
                     'deleted_at' => $this->formatDate($file_type->deleted_at),
+                    'active_file_subtypes' => $file_type->deleted_at ? 0 : $file_type->file_subtypes()->count(),
+                    'restorable_file_subtypes' => $file_type->deleted_at ? $file_type->file_subtypes()->onlyTrashed()->where('subitems.deleted_at', $file_type->deleted_at)->count() : 0,
                     'settings' => $file_type->settings,
                     'file_subtypes' => $file_type->file_subtypes,
                 ];

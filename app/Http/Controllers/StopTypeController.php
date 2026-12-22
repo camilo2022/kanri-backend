@@ -10,6 +10,7 @@ use App\Http\Requests\Typification\StopType\StopTypeStoreRequest;
 use App\Http\Requests\Typification\StopType\StopTypeUpdateRequest;
 use App\Http\Resources\Typification\StopType\StopTypeCollection;
 use App\Http\Resources\Typification\StopType\StopTypeResource;
+use App\Models\Stop;
 use App\Models\StopType;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -350,7 +351,9 @@ class StopTypeController extends Controller
     {
         try {
             $stop_type = StopType::findOrFail($id);
+            $stop_type_children = $stop_type->stops()->pluck('subitems.id');
             $stop_type->delete();
+            Stop::whereKey($stop_type_children)->toBase()->update(['deleted_at' => $stop_type->deleted_at]);
 
             return $this->successResponse(
                 new StopTypeResource($stop_type),
@@ -391,7 +394,9 @@ class StopTypeController extends Controller
     {
         try {
             $stop_type = StopType::withTrashed()->findOrFail($id);
+            $stop_type_children = $stop_type->stops()->onlyTrashed()->where('subitems.deleted_at', $stop_type->deleted_at)->pluck('subitems.id');
             $stop_type->restore();
+            Stop::withTrashed()->whereKey($stop_type_children)->toBase()->update(['deleted_at' => null]);
 
             return $this->successResponse(
                 new StopTypeResource($stop_type),

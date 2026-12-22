@@ -10,6 +10,7 @@ use App\Http\Requests\Typification\PersonType\PersonTypeStoreRequest;
 use App\Http\Requests\Typification\PersonType\PersonTypeUpdateRequest;
 use App\Http\Resources\Typification\PersonType\PersonTypeCollection;
 use App\Http\Resources\Typification\PersonType\PersonTypeResource;
+use App\Models\DocumentType;
 use App\Models\PersonType;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -354,7 +355,9 @@ class PersonTypeController extends Controller
     {
         try {
             $person_type = PersonType::findOrFail($id);
+            $person_type_children = $person_type->document_types()->pluck('subitems.id');
             $person_type->delete();
+            DocumentType::whereKey($person_type_children)->toBase()->update(['deleted_at' => $person_type->deleted_at]);
 
             return $this->successResponse(
                 new PersonTypeResource($person_type),
@@ -394,7 +397,9 @@ class PersonTypeController extends Controller
     {
         try {
             $person_type = PersonType::withTrashed()->findOrFail($id);
+            $person_type_children = $person_type->document_types()->onlyTrashed()->where('subitems.deleted_at', $person_type->deleted_at)->pluck('subitems.id');
             $person_type->restore();
+            DocumentType::withTrashed()->whereKey($person_type_children)->toBase()->update(['deleted_at' => null]);
 
             return $this->successResponse(
                 new PersonTypeResource($person_type),

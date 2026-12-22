@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use OwenIt\Auditing\Contracts\Auditable;
 use OwenIt\Auditing\Auditable as Auditing;
+use OwenIt\Auditing\Contracts\Auditable;
 
 class FileSubtype extends Model implements Auditable
 {
@@ -18,24 +18,27 @@ class FileSubtype extends Model implements Auditable
 
     public const ITEM_ID = 2;
 
+    /** Subtipos con los que el sistema guarda archivos: foto de producto, imagen, documento digital, foto de persona, certificado bancario y foto de insumo */
+    public const SYSTEM_IDS = [11, 12, 15, 16, 17, Supply::PHOTO_FILE_SUBTYPE_ID];
+
     protected $table = 'subitems';
 
     protected $fillable = [
         'item_id',
         'name',
         'description',
-        'settings'
+        'settings',
     ];
 
     protected $auditInclude = [
         'item_id',
         'name',
         'description',
-        'settings'
+        'settings',
     ];
 
     protected $casts = [
-        'settings' => 'object'
+        'settings' => 'object',
     ];
 
     protected static function booted()
@@ -66,17 +69,19 @@ class FileSubtype extends Model implements Auditable
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
-        if ($search === '') return $query;
-         
+        if ($search === '') {
+            return $query;
+        }
+
         $terms = [preg_replace('/\s+/', ' ', $search)];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {
-                $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $term).'%';
 
                 $q->where(function (Builder $sq) use ($like) {
                     $sq->orWhere('name', 'LIKE', $like)
-                       ->orWhere('description', 'LIKE', $like);
+                        ->orWhere('description', 'LIKE', $like);
                 });
             }
         });

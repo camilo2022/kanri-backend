@@ -22,6 +22,8 @@ class PersonTypeCollection extends ResourceCollection
                     'created_at' => $this->formatDate($person_type->created_at),
                     'updated_at' => $this->formatDate($person_type->updated_at),
                     'deleted_at' => $this->formatDate($person_type->deleted_at),
+                    'active_document_types' => $person_type->deleted_at ? 0 : $person_type->document_types()->count(),
+                    'restorable_document_types' => $person_type->deleted_at ? $person_type->document_types()->onlyTrashed()->where('subitems.deleted_at', $person_type->deleted_at)->count() : 0,
                     'settings' => $person_type->settings,
                     'document_types' => $person_type->document_types,
                 ];

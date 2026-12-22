@@ -6,6 +6,7 @@ use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -60,13 +61,18 @@ class StopType extends Model implements Auditable
         return $this->belongsTo(Item::class);
     }
 
+    public function stops(): MorphToMany
+    {
+        return $this->morphedByMany(Stop::class, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
         if ($search === '') {
             return $query;
         }
-         
+
         $terms = [preg_replace('/\s+/', ' ', $search)];
 
         return $query->where(function (Builder $q) use ($terms) {
