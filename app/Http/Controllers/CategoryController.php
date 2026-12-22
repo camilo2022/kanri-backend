@@ -367,6 +367,7 @@ class CategoryController extends Controller
     {
         try {
             $category = Category::findOrFail($id);
+            $category->subcategories->each->delete();
             $category->delete();
 
             $category->load(['item', 'subcategories']);
