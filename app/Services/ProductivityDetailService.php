@@ -1820,7 +1820,32 @@ class ProductivityDetailService
             'type' => $stop->settings->type ?? ProductivityDetailModel::UNPROGRAMMED,
             'start' => $stop->settings->start,
             'end' => $stop->settings->end ?? $end->format('Y-m-d H:i:s'),
+            'people' => $stop->settings->people ?? null,
         ]);
+    }
+
+    /**
+     * Minutos-persona parados: en cada tramo entre inicios y fines de parada paran todas las personas del registro si
+     * alguna parada es de todo el registro (sin `people`), o las de las paradas parciales sumadas, sin pasar del total.
+     */
+    protected function deadPeopleMinutes(Collection $stops, int $people): float
+    {
+        $points = $stops->flatMap(fn ($stop) => [$stop['start'], $stop['end']])->unique()->sort()->values();
+        $dead = 0;
+
+        foreach ($points as $index => $from) {
+            $to = $points[$index + 1] ?? null;
+            $active = $to === null ? collect() : $stops->filter(fn ($stop) => $stop['start'] <= $from && $stop['end'] >= $to);
+
+            if ($active->isEmpty()) {
+                continue;
+            }
+
+            $stopped = $active->contains(fn ($stop) => empty($stop['people'])) ? $people : min($people, (int) $active->sum('people'));
+            $dead += $this->minutes(Carbon::parse($from), Carbon::parse($to)) * $stopped;
+        }
+
+        return $dead;
     }
 
     /**
@@ -1887,7 +1912,7 @@ class ProductivityDetailService
 
         $duration = $this->minutes($start, $end);
         $available = $duration * $people;
-        $dead_people = $dead * $people;
+        $dead_people = $this->deadPeopleMinutes($stops, $people);
         $worked = $available - $dead_people;
         // Por unidades la regla es lo que tarda una persona en una unidad: el estándar en minutos-persona es eso × unidades
         $standard_people = $standard === null ? null : ($by_units ? $standard * $units : $standard * $people);
