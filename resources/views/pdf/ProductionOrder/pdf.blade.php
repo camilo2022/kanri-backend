@@ -493,6 +493,7 @@
                                 <th>Rollo</th>
                                 <th>Ancho</th>
                                 <th>Metros</th>
+                                <th>Asignados</th>
                                 <th>Utilizados</th>
                             </tr>
                         </thead>
@@ -504,16 +505,18 @@
                                     <td>{{ $roll->model->settings->values->width ?? '-' }}</td>
                                     <td>{{ $roll->model->settings->values->meters ?? '-' }}</td>
                                     <td>{{ $roll->settings->quantity ?? '-' }}</td>
+                                    <td>{{ $roll->settings->used ?? '-' }}</td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" style="color: #94a3b8;">Sin rollos</td>
+                                    <td colspan="6" style="color: #94a3b8;">Sin rollos</td>
                                 </tr>
                             @endforelse
                             <tr class="total">
                                 <td colspan="3">Total</td>
                                 <td>{{ number_format($total_meters, 1, ',', '.') }}</td>
                                 <td>{{ number_format($total_used, 1, ',', '.') }}</td>
+                                <td>{{ $production_order->rolls->contains(fn($roll) => isset($roll->settings->used)) ? number_format($production_order->rolls->sum(fn($roll) => (float) ($roll->settings->used ?? 0)), 1, ',', '.') : '-' }}</td>
                             </tr>
                         </tbody>
                     </table>

@@ -41,12 +41,12 @@ class WorkflowStoreTest extends TestCase
 
     private function process(string $name, string $flow = 'sequence'): Process
     {
-        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['subprocesses' => true, 'subprocess_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
+        return $this->make('Process', ['name' => $name, 'description' => $name, 'settings' => ['subprocesses' => true, 'subprocess_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
     }
 
     private function subprocess(Process $process, string $name, string $flow = 'sequence'): Subprocess
     {
-        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['operations' => true, 'operation_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
+        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => $name, 'settings' => ['operations' => true, 'operation_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
         $subprocess->process()->sync([$process->id]);
 
         return $subprocess;
@@ -54,7 +54,7 @@ class WorkflowStoreTest extends TestCase
 
     private function operation(Subprocess $subprocess, string $name): Operation
     {
-        $operation = $this->make('Operation', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['in_technical_sheet' => false, 'in_production_order' => false]]);
+        $operation = $this->make('Operation', ['name' => $name, 'description' => $name, 'settings' => ['in_technical_sheet' => false, 'in_production_order' => false]]);
         $operation->subprocess()->sync([$subprocess->id]);
 
         return $operation;
@@ -64,7 +64,7 @@ class WorkflowStoreTest extends TestCase
     {
         return $override + [
             'name' => 'ZTEST PROCESO NUEVO',
-            'description' => 'ZTEST',
+            'description' => 'ZTEST PROCESO NUEVO',
             'after_processes' => [],
             'settings' => ['subprocesses' => false, 'in_technical_sheet' => false, 'in_production_order' => false],
         ];
@@ -75,7 +75,7 @@ class WorkflowStoreTest extends TestCase
         return $override + [
             'process_id' => $process->id,
             'name' => 'ZTEST SUBPROCESO NUEVO',
-            'description' => 'ZTEST',
+            'description' => 'ZTEST SUBPROCESO NUEVO',
             'after_subprocesses' => [],
             'settings' => ['operations' => false, 'in_technical_sheet' => false, 'in_production_order' => false],
         ];
@@ -86,7 +86,7 @@ class WorkflowStoreTest extends TestCase
         return $override + [
             'subprocess_id' => $subprocess->id,
             'name' => 'ZTEST OPERACION NUEVA',
-            'description' => 'ZTEST',
+            'description' => 'ZTEST OPERACION NUEVA',
             'settings' => ['in_technical_sheet' => false, 'in_production_order' => false],
         ];
     }
@@ -172,7 +172,7 @@ class WorkflowStoreTest extends TestCase
         $this->post_to('Operation', $this->operationBody($in_parallel, ['before_operations' => [$parallel_operation->id]]))->assertSuccessful();
 
         // Subprocesos siguientes: del mismo proceso
-        $this->post_to('Operation', $this->operationBody($in_sequence, ['name' => 'ZTEST OPERACION D', 'after_subprocesses' => [$foreign_subprocess->id]]))->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses.0']);
+        $this->post_to('Operation', $this->operationBody($in_sequence, ['name' => 'ZTEST OPERACION D', 'description' => 'ZTEST OPERACION D', 'after_subprocesses' => [$foreign_subprocess->id]]))->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses.0']);
     }
 
     public function test_a_subprocess_chain_cannot_form_a_cycle_when_created_through_an_edit_of_the_next_one(): void

@@ -493,29 +493,7 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                         $supply_quantity = (float) data_get($supply, 'settings.values.meters', 0);
 
-                        $used_quantity_query = ProductionOrderDetail::query()
-                            ->where('model_type', Supply::class)
-                            ->where('model_id', $detail['model_id']);
-
-                        if ($this->route('id')) {
-                            $production_order_id = $this->route('id');
-
-                            $used_quantity_query->where(function ($query) use ($production_order_id) {
-                                $query->where('production_order_id', '!=', $production_order_id);
-                            });
-                        }
-
-                        $used_quantity = $used_quantity_query
-                            ->get()
-                            ->sum(function ($production_detail) {
-                                return (float) data_get(
-                                    $production_detail,
-                                    'settings.quantity',
-                                    0
-                                );
-                            });
-
-                        $available_quantity = $supply_quantity - $used_quantity;
+                        $available_quantity = round($supply_quantity - $supply->committedMeters($this->route('id') ? (int) $this->route('id') : null), 2);
 
                        if ($quantity > $available_quantity) {
                             $validator->errors()->add(

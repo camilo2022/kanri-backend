@@ -353,19 +353,7 @@ class ProductionOrderStoreRequest extends FormRequest
 
                         $supply_quantity = (float) data_get($supply, 'settings.values.meters', 0);
 
-                        $used_quantity = ProductionOrderDetail::query()
-                            ->where('model_type', Supply::class)
-                            ->where('model_id', $detail['model_id'])
-                            ->get()
-                            ->sum(function ($production_detail) {
-                                return (float) data_get(
-                                    $production_detail,
-                                    'settings.quantity',
-                                    0
-                                );
-                            });
-
-                        $available_quantity = $supply_quantity - $used_quantity;
+                        $available_quantity = round($supply_quantity - $supply->committedMeters(), 2);
 
                         if ($quantity > $available_quantity) {
                             $validator->errors()->add(

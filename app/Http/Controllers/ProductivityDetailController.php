@@ -1371,6 +1371,10 @@ class ProductivityDetailController extends Controller
      *             @OA\Property(property="production_order_detail_id", type="integer", example=365, description="Destino de la orden"),
      *             @OA\Property(property="size_id", type="integer", example=374),
      *             @OA\Property(property="quantity", type="integer", example=20)
+     *         )),
+     *         @OA\Property(property="rolls", type="array", description="Solo el puesto que registra la curva: metros realmente utilizados de cada rollo de la orden (todos sus rollos). Lo que no se utilizó queda disponible para otra orden de la misma tela.", @OA\Items(
+     *             @OA\Property(property="production_order_detail_id", type="integer", example=138772, description="Detalle de rollo de la orden"),
+     *             @OA\Property(property="used", type="number", example=40, description="Metros utilizados; máximo lo asignado o lo que el rollo tenga libre")
      *         ))
      *     )),
      *
@@ -1417,6 +1421,14 @@ class ProductivityDetailController extends Controller
                 $request->input('quantities'),
                 $service->totalAtFinish($context['process'], $context['workstation']) ? $request->integer('units') : null
             );
+
+            // Metros realmente utilizados de cada rollo: quedan junto a lo asignado en el detalle de la orden. Si el lote
+            // se finaliza en varias tandas, cada cierre deja el valor corregido (no se suma)
+            foreach ($request->input('rolls') ?? [] as $roll) {
+                $production_order_detail = $productivity_detail->production_order->rolls()->find($roll['production_order_detail_id']);
+                $production_order_detail->settings = array_merge((array) $production_order_detail->settings, ['used' => (float) $roll['used']]);
+                $production_order_detail->save();
+            }
 
             foreach ($companions as $companion) {
                 try {

@@ -857,7 +857,13 @@ class ProductionOrderController extends Controller
                         }
 
                     } else {
-                        $production_order_detail->settings = $production_order_detail_item['settings'] ?? [];
+                        // Lo realmente utilizado del rollo (`used`) lo registra el primer proceso al finalizar: editar lo
+                        // asignado en la orden no lo borra ni lo cambia
+                        $used = $production_order_detail->settings->used ?? null;
+                        $production_order_detail->settings = array_merge(
+                            collect($production_order_detail_item['settings'] ?? [])->except('used')->all(),
+                            $used !== null ? ['used' => $used] : []
+                        );
                         $production_order_detail->save();
                     }
                 }

@@ -58,6 +58,11 @@ class ProductivityDetailResource extends JsonResource
                     'destinations' => $creates_ingress
                         ? ($counts_at_finish ? $service->pendingCurve($this->production_order, $workstation) : $service->destinations($this->production_order))
                         : [],
+                    // Rollos de la orden (con lo comprometido de cada rollo en todas las órdenes), para digitar al
+                    // finalizar cuántos metros se utilizaron realmente
+                    'rolls' => $creates_ingress
+                        ? $this->production_order->rolls()->with(['model' => ['production_order_details']])->get()
+                        : [],
                     // Medición del puesto (la suya o la heredada); con el +1, contadores del lote y lo que lleva el registro
                     'measurement' => $service->measurementOf($workstation),
                     'counts_at_finish' => $counts_at_finish,
