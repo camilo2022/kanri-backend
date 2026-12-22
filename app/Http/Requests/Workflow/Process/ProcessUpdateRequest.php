@@ -7,6 +7,7 @@ use App\Models\Process;
 use App\Models\Subprocess;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
+use App\Traits\ValidatesProductionOrderScope;
 use App\Services\WorkflowDeactivationService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 
 class ProcessUpdateRequest extends FormRequest
 {
+    use ValidatesProductionOrderScope;
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
@@ -44,7 +47,8 @@ class ProcessUpdateRequest extends FormRequest
             'after_processes.*' => ['nullable', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.subprocesses' => ['required_with:settings', 'boolean'],
-            'settings.subprocess_flow' => ['nullable', 'required_if_accepted:settings.subprocesses', 'in:'.implode(',', Process::FLOWS)],
+            // Cómo trabajan sus subprocesos: se pide si tiene subprocesos y pertenece a la orden de producción (withValidator)
+            'settings.subprocess_flow' => ['nullable', 'in:'.implode(',', Process::FLOWS)],
             'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
             'settings.in_production_order' => ['required_with:settings', 'boolean'],
             // Color con el que se reconoce en tablas y botones (#RRGGBB); no se repite entre procesos, subprocesos ni operaciones
@@ -158,6 +162,27 @@ class ProcessUpdateRequest extends FormRequest
                     if ($old !== $new && ! $completing) {
                         $validator->errors()->add("settings.$key", "No se puede cambiar {$labels[$key]}: el proceso ya tiene turnos, trabajos o fichas técnicas.");
                     }
+                }
+
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+            }
+
+            // Lo de productividad solo se configura si el proceso pertenece a la orden de producción
+            if ($settings_sent) {
+                $in_production_order = (bool) ($settings['in_production_order'] ?? false);
+
+                $this->validateProductionOrderScope($validator, $in_production_order, [
+                    'settings.paragraph' => $settings['paragraph'] ?? null,
+                    'settings.productivity_measurement' => $settings['productivity_measurement'] ?? null,
+                    'settings.subprocess_flow' => $settings['subprocess_flow'] ?? null,
+                    'settings.any_workstation' => $settings['any_workstation'] ?? null,
+                    'settings.reprocesses' => $settings['reprocesses'] ?? null,
+                ], 'El proceso');
+
+                if ($in_production_order && ($settings['subprocesses'] ?? false) && empty($settings['subprocess_flow'])) {
+                    $validator->errors()->add('settings.subprocess_flow', 'El campo Flujo de subprocesos es obligatorio.');
                 }
 
                 if ($validator->errors()->isNotEmpty()) {

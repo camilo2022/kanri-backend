@@ -50,7 +50,7 @@ class SubprocessTest extends TestCase
 
     private function subprocess(Process $process, string $name, array $settings = []): Subprocess
     {
-        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => false]]);
+        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => true]]);
         $subprocess->process()->sync([$process->id]);
 
         return $subprocess;
@@ -58,7 +58,7 @@ class SubprocessTest extends TestCase
 
     private function settings(array $override = []): array
     {
-        return $override + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => false, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
+        return $override + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => true, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
     }
 
     private function edit(Subprocess $subprocess, array $data)

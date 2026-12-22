@@ -47,7 +47,7 @@ class OperationTest extends TestCase
 
     private function operation(Subprocess $subprocess, string $name, array $settings = []): Operation
     {
-        $operation = $this->make('Operation', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['in_technical_sheet' => true, 'in_production_order' => false]]);
+        $operation = $this->make('Operation', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['in_technical_sheet' => true, 'in_production_order' => true]]);
         $operation->subprocess()->sync([$subprocess->id]);
 
         return $operation;
@@ -77,7 +77,7 @@ class OperationTest extends TestCase
 
     private function settings(array $override = []): array
     {
-        return $override + ['in_technical_sheet' => true, 'in_production_order' => false, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
+        return $override + ['in_technical_sheet' => true, 'in_production_order' => true, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
     }
 
     public function test_name_description_and_settings_change_alone_and_the_chains_stay(): void

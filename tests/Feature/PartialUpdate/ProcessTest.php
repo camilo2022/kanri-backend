@@ -81,7 +81,7 @@ class ProcessTest extends TestCase
         $this->free->after_processes()->sync([$this->next->id]);
         $this->actingAsUpdater('Process');
 
-        foreach ([['name', 'ZTEST PROCESO NUEVO'], ['description', 'ZTEST OTRA DESCRIPCION'], ['settings', $this->settings(['color' => '#101010', 'reprocesses' => true])]] as [$field, $value]) {
+        foreach ([['name', 'ZTEST PROCESO NUEVO'], ['description', 'ZTEST OTRA DESCRIPCION'], ['settings', $this->settings(['color' => '#101010', 'in_technical_sheet' => false])]] as [$field, $value]) {
             $before = $this->attributes($this->free);
 
             $this->edit($this->free, [$field => $value])->assertSuccessful();
@@ -124,7 +124,7 @@ class ProcessTest extends TestCase
 
     public function test_the_subprocess_chains_are_cleared_only_when_settings_arrive_and_the_flow_is_no_longer_sequence(): void
     {
-        $process = $this->process('ZTEST PROCESO CADENA', $this->settings(['subprocesses' => true, 'subprocess_flow' => 'sequence']));
+        $process = $this->process('ZTEST PROCESO CADENA', $this->settings(['subprocesses' => true, 'subprocess_flow' => 'sequence', 'in_production_order' => true, 'productivity_measurement' => 'lots']));
         $one = $this->make('Subprocess', ['name' => 'ZTEST SUBPROCESO UNO', 'description' => 'ZTEST', 'settings' => ['operations' => false]]);
         $two = $this->make('Subprocess', ['name' => 'ZTEST SUBPROCESO DOS', 'description' => 'ZTEST', 'settings' => ['operations' => false]]);
         $one->process()->sync([$process->id]);
@@ -136,7 +136,7 @@ class ProcessTest extends TestCase
         $this->edit($process, ['after_processes' => []])->assertStatus(422);
         $this->assertSame([$two->id], $one->fresh()->after_subprocesses()->pluck('subitems.id')->all());
 
-        $this->edit($process, ['settings' => $this->settings(['subprocesses' => true, 'subprocess_flow' => 'parallel'])])->assertSuccessful();
+        $this->edit($process, ['settings' => $this->settings(['subprocesses' => true, 'subprocess_flow' => 'parallel', 'in_production_order' => true, 'productivity_measurement' => 'lots'])])->assertSuccessful();
         $this->assertSame([], $one->fresh()->after_subprocesses()->pluck('subitems.id')->all());
         $this->assertInstanceOf(Subprocess::class, $two);
     }
@@ -275,7 +275,7 @@ class ProcessTest extends TestCase
 
     private function chainProcess(): array
     {
-        $process = $this->process('ZTEST PROCESO MARCA', $this->settings(['subprocesses' => true, 'subprocess_flow' => 'sequence']));
+        $process = $this->process('ZTEST PROCESO MARCA', $this->settings(['subprocesses' => true, 'subprocess_flow' => 'sequence', 'in_production_order' => true, 'productivity_measurement' => 'lots']));
         $one = $this->make('Subprocess', ['name' => 'ZTEST SUBPROCESO UNO', 'description' => 'ZTEST', 'settings' => ['operations' => false]]);
         $two = $this->make('Subprocess', ['name' => 'ZTEST SUBPROCESO DOS', 'description' => 'ZTEST', 'settings' => ['operations' => false]]);
         $one->process()->sync([$process->id]);
@@ -290,7 +290,7 @@ class ProcessTest extends TestCase
         [$process, $one, $two] = $this->chainProcess();
         $this->actingAsUpdater('Process');
 
-        $this->edit($process, ['settings' => $this->settings(['subprocesses' => false])])
+        $this->edit($process, ['settings' => $this->settings(['subprocesses' => false, 'in_production_order' => true, 'productivity_measurement' => 'lots'])])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['settings.subprocesses' => 'Este proceso tiene 2 subprocesos activos. Desactívalos primero.']);
 
@@ -299,7 +299,7 @@ class ProcessTest extends TestCase
 
         $two->delete();
 
-        $this->edit($process, ['settings' => $this->settings(['subprocesses' => false])])
+        $this->edit($process, ['settings' => $this->settings(['subprocesses' => false, 'in_production_order' => true, 'productivity_measurement' => 'lots'])])
             ->assertJsonValidationErrors(['settings.subprocesses' => 'Este proceso tiene 1 subproceso activo. Desactívalo primero.']);
     }
 
@@ -310,12 +310,12 @@ class ProcessTest extends TestCase
         $two->delete();
         $this->actingAsUpdater('Process');
 
-        $this->edit($process, ['settings' => $this->settings(['subprocesses' => false])])->assertSuccessful();
+        $this->edit($process, ['settings' => $this->settings(['subprocesses' => false, 'in_production_order' => true, 'productivity_measurement' => 'lots'])])->assertSuccessful();
         $this->assertFalse((bool) $process->fresh()->settings->subprocesses);
 
         $one->restore();
         $two->restore();
-        $this->edit($process, ['settings' => $this->settings(['subprocesses' => true, 'subprocess_flow' => 'sequence'])])->assertSuccessful();
+        $this->edit($process, ['settings' => $this->settings(['subprocesses' => true, 'subprocess_flow' => 'sequence', 'in_production_order' => true, 'productivity_measurement' => 'lots'])])->assertSuccessful();
 
         $this->assertSame([$two->id], $one->fresh()->after_subprocesses()->pluck('subitems.id')->all());
     }
@@ -325,7 +325,7 @@ class ProcessTest extends TestCase
         [$process, $one] = $this->chainProcess();
         $this->actingAsUpdater('Process');
 
-        $this->edit($process, ['settings' => $this->settings(['subprocesses' => true, 'subprocess_flow' => 'parallel'])])->assertSuccessful();
+        $this->edit($process, ['settings' => $this->settings(['subprocesses' => true, 'subprocess_flow' => 'parallel', 'in_production_order' => true, 'productivity_measurement' => 'lots'])])->assertSuccessful();
         $this->assertSame([], $one->fresh()->after_subprocesses()->pluck('subitems.id')->all());
     }
 

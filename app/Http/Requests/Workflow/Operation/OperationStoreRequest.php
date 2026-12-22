@@ -6,6 +6,7 @@ use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
 use App\Services\PermissionService;
+use App\Traits\ValidatesProductionOrderScope;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 class OperationStoreRequest extends FormRequest
 {
-    use ValidatesWorkflowChain;
+    use ValidatesProductionOrderScope, ValidatesWorkflowChain;
 
     protected function failedValidation(Validator $validator)
     {
@@ -91,6 +92,20 @@ class OperationStoreRequest extends FormRequest
                     $validator->errors()->add('settings.color', "Ese color ya lo tiene {$taken}: elige otro.");
                 }
             }
+
+            // La productividad y la secuencia solo se configuran si la operación pertenece a la orden de producción
+            $settings = (array) $this->input('settings', []);
+
+            $this->validateProductionOrderScope($validator, (bool) ($settings['in_production_order'] ?? false), [
+                'settings.productivity_measurement' => $settings['productivity_measurement'] ?? null,
+                'settings.units_entry' => $settings['units_entry'] ?? null,
+                'settings.schedule_units' => $settings['schedule_units'] ?? null,
+                'settings.time_multiplier' => $settings['time_multiplier'] ?? null,
+                'settings.time_multiplier_label' => $settings['time_multiplier_label'] ?? null,
+                'after_operations' => $this->input('after_operations'),
+                'before_operations' => $this->input('before_operations'),
+                'after_subprocesses' => $this->input('after_subprocesses'),
+            ], 'La operación');
 
             if ($validator->errors()->isEmpty()) {
                 $this->validateChain($validator, Subprocess::find($this->integer('subprocess_id')), 'operation_flow', 'operations', 'after_operations', null);
