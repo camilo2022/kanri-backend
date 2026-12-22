@@ -88,13 +88,13 @@ class SupplierTypeUpdateRequest extends FormRequest
                     $settings = $supplie_type->settings;
 
                     return ! empty($settings->in_production_order)
-                        && $settings->paragraph === $this->settings['paragraph'];
+                        && $settings->paragraph === ($this->settings['paragraph'] ?? null);
                 });
 
             if ($exist) {
                 $validator->errors()->add(
                     'settings.paragraph',
-                    'Ya existe un tipo de insumo configurado con este apartado. Solo puede existir uno por apartado.'
+                    'Ya existe un tipo de proveedor configurado con este apartado. Solo puede existir uno por apartado.'
                 );
             }
         });

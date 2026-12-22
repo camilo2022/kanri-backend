@@ -92,7 +92,8 @@ class Supplier extends Model implements Auditable
 
                 $q->where(function (Builder $sq) use ($like) {
                     $sq->orWhere('name', 'LIKE', $like)
-                        ->orWhere('description', 'LIKE', $like);
+                        ->orWhere('description', 'LIKE', $like)
+                        ->orWhere('settings->code', 'LIKE', $like);
                 });
             }
         });
@@ -104,6 +105,7 @@ class Supplier extends Model implements Auditable
             'id' => 'id',
             'name' => 'name',
             'description' => 'description',
+            'code' => 'settings->code:numeric',
             'created_at' => 'created_at',
             'updated_at' => 'updated_at',
             'deleted_at' => 'deleted_at',

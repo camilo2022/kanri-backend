@@ -122,7 +122,7 @@ class SupplierStoreRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->filled('settings.code')) {
 
-                $exists = Supplier::query()
+                $exists = Supplier::withTrashed()
                     ->where('settings->code', $this->input('settings.code'))
                     ->exists();
 

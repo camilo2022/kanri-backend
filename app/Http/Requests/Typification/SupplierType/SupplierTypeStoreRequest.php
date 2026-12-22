@@ -38,7 +38,7 @@ class SupplierTypeStoreRequest extends FormRequest
             'settings.has_person' => ['required', 'boolean'],
             'settings.has_account_bank' => ['required', 'boolean'],
             'settings.in_production_order' => ['required', 'boolean'],
-            'settings.paragraph' => ['required_if:settings.in_production_order,true', 'in:production'],
+            'settings.paragraph' => ['nullable', 'required_if:settings.in_production_order,true', 'in:production'],
         ];
     }
 
@@ -67,13 +67,13 @@ class SupplierTypeStoreRequest extends FormRequest
                 $settings = $supplier_type->settings;
 
                 return ! empty($settings->in_production_order)
-                    && $settings->paragraph === $this->settings['paragraph'];
+                    && $settings->paragraph === ($this->settings['paragraph'] ?? null);
             });
 
             if ($exist) {
                 $validator->errors()->add(
-                    'paragraph',
-                    'Ya existe un tipo de insumo configurado con este apartado. Solo puede existir uno por apartado.'
+                    'settings.paragraph',
+                    'Ya existe un tipo de proveedor configurado con este apartado. Solo puede existir uno por apartado.'
                 );
             }
         });

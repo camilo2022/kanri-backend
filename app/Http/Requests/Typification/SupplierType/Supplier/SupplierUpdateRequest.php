@@ -201,7 +201,7 @@ class SupplierUpdateRequest extends FormRequest
             }
 
             if ($this->has('settings') && $this->filled('settings.code')) {
-                $exists = Supplier::query()
+                $exists = Supplier::withTrashed()
                     ->where('settings->code', $this->input('settings.code'))
                     ->whereKeyNot($this->route('id'))
                     ->exists();
