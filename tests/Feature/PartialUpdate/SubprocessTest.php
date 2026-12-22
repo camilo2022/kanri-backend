@@ -229,4 +229,22 @@ class SubprocessTest extends TestCase
 
         $this->edit($this->first, ['name' => 'ZTEST SUBPROCESO CODIGO'])->assertStatus(200);
     }
+
+    public function test_the_operations_mark_cannot_be_removed_while_there_are_active_operations(): void
+    {
+        $subprocess = $this->subprocess($this->process, 'ZTEST SUBPROCESO OPERACIONES', ['operations' => true]);
+        $operation = $this->make('Operation', ['name' => 'ZTEST OPERACION MARCA', 'description' => 'ZTEST', 'settings' => ['in_technical_sheet' => true, 'in_production_order' => false]]);
+        $subprocess->operations()->sync([$operation->id]);
+        $this->actingAsUpdater('Subprocess');
+
+        $this->edit($subprocess, ['settings' => $this->settings(['operations' => false])])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['settings.operations' => 'Este subproceso tiene 1 operación activa. Desactívala primero.']);
+        $this->assertTrue((bool) $subprocess->fresh()->settings->operations);
+
+        $operation->delete();
+
+        $this->edit($subprocess, ['settings' => $this->settings(['operations' => false])])->assertSuccessful();
+        $this->assertFalse((bool) $subprocess->fresh()->settings->operations);
+    }
 }

@@ -561,7 +561,7 @@ class SupplyTypeController extends Controller
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"settings": "Configuración", "settings.schema": "Esquema", "settings.schema.dinamic": "Estructura dinámica", "settings.schema.static": "Estructura estática"},
-     *                 "errors": {"settings.form.1.label": {"El nombre visible del campo ya ha sido tomado."}, "settings.form.0.rules.min": {"El mínimo no puede ser mayor o igual al maximo."}}
+     *                 "errors": {"settings.form.1.label": {"El nombre visible del campo ya ha sido tomado."}, "settings.form.0.rules.min": {"El mínimo no puede ser mayor o igual al máximo."}}
      *             }
      *         )
      *     ),

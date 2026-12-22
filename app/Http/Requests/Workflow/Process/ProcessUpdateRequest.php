@@ -165,6 +165,21 @@ class ProcessUpdateRequest extends FormRequest
                 }
             }
 
+            // No se puede quitar la marca de subprocesos mientras tenga subprocesos activos: quedarían sin cómo gestionarse
+            if ($settings_sent
+                && ($process->settings->subprocesses ?? false)
+                && ! ($settings['subprocesses'] ?? false)
+                && ($active = $process->subprocesses()->count())) {
+                $validator->errors()->add(
+                    'settings.subprocesses',
+                    $active === 1
+                        ? 'Este proceso tiene 1 subproceso activo. Desactívalo primero.'
+                        : "Este proceso tiene {$active} subprocesos activos. Desactívalos primero."
+                );
+
+                return;
+            }
+
             // El proceso de inicio de la cadena: depende de los siguientes y de si aplica a la orden, con lo que quedaría
             if ($settings_sent || $this->has('after_processes')) {
                 $stored_after = $process->after_processes()->pluck('subitems.id')->all();

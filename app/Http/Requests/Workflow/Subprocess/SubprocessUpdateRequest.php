@@ -147,6 +147,21 @@ class SubprocessUpdateRequest extends FormRequest
                 return;
             }
 
+            // No se puede quitar la marca de operaciones mientras tenga operaciones activas: quedarían sin cómo gestionarse
+            if ($settings_sent
+                && ($subprocess->settings->operations ?? false)
+                && ! $this->input('settings.operations')
+                && ($active = $subprocess->operations()->count())) {
+                $validator->errors()->add(
+                    'settings.operations',
+                    $active === 1
+                        ? 'Este subproceso tiene 1 operación activa. Desactívala primero.'
+                        : "Este subproceso tiene {$active} operaciones activas. Desactívalas primero."
+                );
+
+                return;
+            }
+
             $sent = $this->only($fields);
 
             if (array_key_exists('after_subprocesses', $sent)) {

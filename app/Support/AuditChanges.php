@@ -164,6 +164,8 @@ class AuditChanges
         'static' => 'Tabla de la ficha',
     ];
 
+    private const FLOW_LABELS = ['sequence' => 'En secuencia', 'parallel' => 'En paralelo'];
+
     private const HIDDEN_SETTINGS = ['uuid', 'units_at'];
 
     /** Datos que viven dentro de las estructuras de `settings` (formularios, tablas de la ficha, opciones, avisos). */
@@ -541,6 +543,10 @@ class AuditChanges
     private static function setting(string $label, $before, $after, array &$changes, ?string $key = null): void
     {
         $format = function ($value) use ($key) {
+            if (in_array($key, ['subprocess_flow', 'operation_flow'], true) && isset(self::FLOW_LABELS[$value])) {
+                return self::FLOW_LABELS[$value];
+            }
+
             if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
                 $class = 'App\\Models\\'.Str::studly(Str::beforeLast($key, '_id'));
                 $name = AuditResolver::labelsOf($class, [(int) $value])[(int) $value] ?? null;
