@@ -298,8 +298,7 @@ class SupplyController extends Controller
                 ->where('type', 'selectdinamic')
                 ->each(function ($relationship) use ($supply, $request) {
                     if ($request->has("class.$relationship->field")) {
-                        $supply->related($relationship->model)
-                            ->sync(Arr::wrap($request->input("class.$relationship->field")));
+                        app(SupplyService::class)->syncRelated($supply, $relationship, Arr::wrap($request->input("class.$relationship->field")));
                     }
                 });
 
@@ -379,8 +378,7 @@ class SupplyController extends Controller
                 ->each(function ($relationship) use ($supply, $request) {
 
                     if ($request->has("class.$relationship->field")) {
-                        $supply->related($relationship->model)
-                            ->sync(Arr::wrap($request->input("class.$relationship->field")));
+                        app(SupplyService::class)->syncRelated($supply, $relationship, Arr::wrap($request->input("class.$relationship->field")));
                     }
                 });
 
@@ -624,19 +622,19 @@ class SupplyController extends Controller
                 ], 422);
             }
 
-            // El Excel no trae las listas «asociado a»: las que el insumo ya tenía se conservan
-            $associated = collect(app(SupplyService::class)->associatedListFields($supply_type->settings->form ?? []))->pluck('field')->all();
+            // Los que ya existen (validados: activos y de este tipo) cambian solo lo que trae el Excel; lo demás se conserva
+            $service = app(SupplyService::class);
+            $existing = $service->existingByName(collect($supplies)->pluck('name')->all());
 
             foreach ($supplies as $item) {
-                $kept = Arr::only((array) (Supply::firstWhere('name', $item['name'])?->settings?->values ?? []), $associated);
+                $supply = $existing->get($service->nameKey($item['name'])) ?? new Supply;
+                $stored = json_decode(json_encode($supply->settings ?? []), true) ?: [];
+                $sent = array_filter($item['settings']['values'] ?? [], fn ($value) => ! blank($value) && $value !== '-');
 
-                $supply = Supply::updateOrCreate(
-                    ['name' => $item['name']],
-                    [
-                        'description' => $item['description'],
-                        'settings' => ['values' => array_merge($item['settings']['values'] ?? [], $kept)],
-                    ]
-                );
+                $supply->name = $item['name'];
+                $supply->description = $item['description'];
+                $supply->settings = array_merge($stored, Arr::except($item['settings'] ?? [], ['values']), ['values' => array_merge($stored['values'] ?? [], $sent)]);
+                $supply->save();
 
                 $supply->auditSync('supply_type', $supply_type_id);
 
@@ -646,12 +644,7 @@ class SupplyController extends Controller
                     ->where('type', 'selectdinamic')
                     ->each(function ($relationship) use ($supply, $item) {
                         if (Arr::has($item, "class.$relationship->field")) {
-                            $supply->related($relationship->model)
-                                ->sync(
-                                    Arr::wrap(
-                                        Arr::get($item, "class.$relationship->field")
-                                    )
-                                );
+                            app(SupplyService::class)->syncRelated($supply, $relationship, Arr::wrap(Arr::get($item, "class.$relationship->field")));
                         }
                     });
             }

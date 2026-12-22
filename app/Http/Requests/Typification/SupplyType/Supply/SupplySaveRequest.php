@@ -148,6 +148,21 @@ class SupplySaveRequest extends FormRequest
                 );
             }
 
+            $service = app(SupplyService::class);
+            $supply_type_id = $this->integer('supply_type_id');
+            $existing = $service->existingByName(collect($this->input('supplies', []))->pluck('name')->all());
+
+            foreach ($this->input('supplies', []) as $index => $supply) {
+                $found = $existing->get($service->nameKey($supply['name'] ?? null));
+                $type = $found?->supply_type->first();
+
+                if ($type && $type->id !== $supply_type_id) {
+                    $validator->errors()->add("supplies.$index.name", "Ya existe en el tipo {$type->name}.");
+                } elseif ($found?->trashed()) {
+                    $validator->errors()->add("supplies.$index.name", 'Ya existe, pero está desactivado.');
+                }
+            }
+
             $rules = $this->dynamicRules();
             $supply_type = SupplyType::find($this->input('supply_type_id'));
             $models = collect($this->getModelTypes());

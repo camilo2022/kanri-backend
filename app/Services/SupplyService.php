@@ -7,10 +7,13 @@ use App\Models\FileSubtype;
 use App\Models\Size;
 use App\Models\Supply;
 use App\Models\SupplyType;
+use App\Support\AuditChanges;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use OwenIt\Auditing\Events\AuditCustom;
 
 class SupplyService
 {
@@ -19,6 +22,53 @@ class SupplyService
 
     // Colores que puede llevar un rollo (de los que tiene su tela)
     public const MAX_ROLL_COLORS = 4;
+
+    /**
+     * Llave con la que se comparan los nombres de insumos: sin mayúsculas, tildes ni espacios sobrantes, como los compara la base.
+     */
+    public function nameKey(?string $name): string
+    {
+        return Str::lower(Str::ascii(trim((string) $name)));
+    }
+
+    /**
+     * Insumos que ya existen con los nombres dados, también los desactivados, con su tipo, en una sola consulta: [llave => insumo].
+     */
+    public function existingByName(array $names): Collection
+    {
+        return Supply::withTrashed()
+            ->with(['supply_type' => fn ($query) => $query->withTrashed()])
+            ->whereIn('name', array_values(array_filter($names)))
+            ->get()
+            ->keyBy(fn (Supply $supply) => $this->nameKey($supply->name));
+    }
+
+    /**
+     * Sincroniza un campo de catálogo del formulario (tela, proveedor, color…) y, solo si cambió, deja en la auditoría del
+     * insumo la lista de antes y la de después con el nombre visible del campo. `auditSync()` no sirve aquí porque
+     * `related()` recibe el modelo como parámetro.
+     */
+    public function syncRelated(Supply $supply, object $relationship, array $ids): void
+    {
+        $relation = $supply->related($relationship->model);
+        $old = $relation->get();
+
+        $changes = $relation->sync($ids);
+
+        if (collect($changes)->flatten()->isEmpty()) {
+            return;
+        }
+
+        $key = AuditChanges::LABEL_PREFIX.($relationship->label ?? $relationship->field);
+
+        $supply->auditEvent = 'sync';
+        $supply->isCustomEvent = true;
+        $supply->auditCustomOld = [$key => $old->toArray()];
+        $supply->auditCustomNew = [$key => $relation->get()->toArray()];
+        event(new AuditCustom($supply));
+        $supply->isCustomEvent = false;
+        $supply->auditCustomOld = $supply->auditCustomNew = null;
+    }
 
     /**
      * Campos del formulario del tipo de insumo que son foto: el campo Foto (general) y el «asociado a» sin catálogo.

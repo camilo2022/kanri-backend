@@ -20,6 +20,9 @@ class AuditChanges
 {
     private const UNNAMED = 'Dato sin nombre';
 
+    /** Llave de auditoría cuyo texto, tras el prefijo, ya es el nombre visible del campo (campos de catálogo del insumo). */
+    public const LABEL_PREFIX = 'label:';
+
     private const CHANGED = 'Modificada';
 
     private const SECRET = 'Cambiada';
@@ -336,6 +339,10 @@ class AuditChanges
 
     public static function label(?string $table, string $field): string
     {
+        if (str_starts_with($field, self::LABEL_PREFIX)) {
+            return substr($field, strlen(self::LABEL_PREFIX));
+        }
+
         if (isset(self::LABEL_OVERRIDES["{$table}.{$field}"])) {
             return self::LABEL_OVERRIDES["{$table}.{$field}"];
         }

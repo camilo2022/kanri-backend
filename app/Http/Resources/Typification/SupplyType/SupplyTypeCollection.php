@@ -23,6 +23,8 @@ class SupplyTypeCollection extends ResourceCollection
                     'updated_at' => $this->formatDate($supply_type->updated_at),
                     'deleted_at' => $this->formatDate($supply_type->deleted_at),
                     'settings' => $supply_type->settings,
+                    'active_supplies' => $supply_type->deleted_at ? 0 : $supply_type->supplies()->count(),
+                    'restorable_supplies' => $supply_type->deleted_at ? $supply_type->supplies()->onlyTrashed()->where('subitems.deleted_at', $supply_type->deleted_at)->count() : 0,
                 ];
 
                 // Solo si la consulta los cargó; leerlos sin cargar haría una consulta por tipo
