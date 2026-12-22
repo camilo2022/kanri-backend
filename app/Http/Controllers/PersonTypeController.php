@@ -49,7 +49,7 @@ use App\Traits\ApiResponser;
  *         property="item",
  *         type="object",
  *         @OA\Property(property="id", type="integer", example=35),
- *         @OA\Property(property="name", type="string", example="Tipos de Personas"),
+ *         @OA\Property(property="name", type="string", example="Tipos de Persona"),
  *         @OA\Property(property="description", type="string", example="Listado de tipos de personas."),
  *         @OA\Property(property="settings", type="object", nullable=true, example=null),
  *         @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-30T13:17:29.000000Z"),

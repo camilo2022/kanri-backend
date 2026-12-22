@@ -1361,10 +1361,10 @@ class ItemsAndSubitemsSeeder extends Seeder
         $piece->description = 'NO APLICA';
         $piece->save();
 
-        // Tipos de Personas
+        // Tipos de Persona
         $item = new Item;
         $item->id = PersonType::ITEM_ID;
-        $item->name = 'Tipos de Personas';
+        $item->name = 'Tipos de Persona';
         $item->description = 'Listado de tipos de personas.';
         $item->save();
 
@@ -1373,10 +1373,10 @@ class ItemsAndSubitemsSeeder extends Seeder
         $person_type->description = 'NO APLICA';
         $person_type->save();
 
-        // Tipos de Documentos
+        // Tipos de Documento
         $item = new Item;
         $item->id = DocumentType::ITEM_ID;
-        $item->name = 'Tipos de Documentos';
+        $item->name = 'Tipos de Documento';
         $item->description = 'Listado de tipos de documentos.';
         $item->save();
 

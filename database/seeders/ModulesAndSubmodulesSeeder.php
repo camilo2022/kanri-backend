@@ -58,7 +58,7 @@ class ModulesAndSubmodulesSeeder extends Seeder
                     ['name' => 'T. de Proveedores', 'url' => '/supplier_types', 'icon' => 'FaCampground', 'permission' => 'supplier_types.all'],
                     ['name' => 'Tipos de Insumo', 'url' => '/supply_types', 'icon' => 'FaToolbox', 'permission' => 'yoke_types.find'],
                     ['name' => 'Tipos de Archivo', 'url' => '/file_types', 'icon' => 'FaFileAlt', 'permission' => 'file_types.all'],
-                    ['name' => 'Tipos de Personas', 'url' => '/person_types', 'icon' => 'FaUsers', 'permission' => 'person_types.all'],
+                    ['name' => 'Tipos de Persona', 'url' => '/person_types', 'icon' => 'FaUsers', 'permission' => 'person_types.all'],
                     ['name' => 'Bancos', 'url' => '/banks', 'icon' => 'FaLandmark', 'permission' => 'banks.all'],
                     ['name' => 'Tipos de Cuenta', 'url' => '/account_types', 'icon' => 'FaCcMastercard', 'permission' => 'account_types.all'],
                     ['name' => 'Tipologia', 'url' => '/typologies', 'icon' => 'FaTypo3', 'permission' => 'typologies.all'],
