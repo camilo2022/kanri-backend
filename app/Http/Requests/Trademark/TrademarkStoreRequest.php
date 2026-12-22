@@ -40,7 +40,7 @@ class TrademarkStoreRequest extends FormRequest
         return [
             'group_id' => ['required', 'numeric', 'exists:subitems,id,item_id,' . Group::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,' . Trademark::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.Trademark::ITEM_ID],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.Trademark::ITEM_ID],
             'logo' => ['required', 'array'],
             'logo.file' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'cover' => ['nullable', 'array'],

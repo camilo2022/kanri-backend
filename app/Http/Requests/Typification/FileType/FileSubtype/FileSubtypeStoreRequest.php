@@ -36,7 +36,7 @@ class FileSubtypeStoreRequest extends FormRequest
         return [
             'file_type_id' => ['required', 'exists:subitems,id,item_id,'.FileType::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.FileSubtype::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.FileSubtype::ITEM_ID],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.FileSubtype::ITEM_ID],
         ];
     }
 

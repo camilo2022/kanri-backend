@@ -57,7 +57,7 @@ class SizeUpdateRequest extends FormRequest
                 'no_html',
                 'max:50',
                 $this->regexRule('description'),
-                'unique_description:' . Size::ITEM_ID . ',' . $this->route('id'),
+                'unique:subitems,description,'.$this->route('id').',id,item_id,'.Size::ITEM_ID,
             ])),
             'settings' => ['sometimes', 'required', 'array'],
             // El controlador guarda `settings` completo: sin el código se perdería al editar

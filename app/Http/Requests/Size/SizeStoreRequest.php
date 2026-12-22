@@ -78,7 +78,7 @@ class SizeStoreRequest extends FormRequest
                 'no_html',
                 'max:50',
                 $finished ? $regex('description') : null,
-                'unique_description:' . Size::ITEM_ID,
+                'unique:subitems,description,NULL,id,item_id,'.Size::ITEM_ID,
             ])),
             'settings' => ['required', 'array'],
             'settings.code' => array_values(array_filter([

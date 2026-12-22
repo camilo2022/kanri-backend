@@ -33,7 +33,7 @@ class PensionFundStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,NULL,id,item_id,' . PensionFund::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.PensionFund::ITEM_ID]
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.PensionFund::ITEM_ID]
         ];
     }
 

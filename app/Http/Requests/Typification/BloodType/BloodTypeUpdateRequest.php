@@ -35,7 +35,7 @@ class BloodTypeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . BloodType::ITEM_ID],
             'name' => ['sometimes', 'required', 'regex:/^(A|B|AB|O)[+-]$/', 'string', 'min:2', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . BloodType::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique_description:'.BloodType::ITEM_ID.','.$this->route('id')]
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.BloodType::ITEM_ID]
         ];
     }
 

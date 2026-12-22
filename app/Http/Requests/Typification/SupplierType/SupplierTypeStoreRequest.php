@@ -33,7 +33,7 @@ class SupplierTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.SupplierType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.SupplierType::ITEM_ID],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.SupplierType::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.has_person' => ['required', 'boolean'],
             'settings.has_account_bank' => ['required', 'boolean'],

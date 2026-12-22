@@ -43,7 +43,7 @@ class ProcessTest extends TestCase
 
     private function process(string $name, array $settings): Process
     {
-        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings]);
+        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST '.$name, 'settings' => $settings]);
     }
 
     private function records(Process $process): void
@@ -244,7 +244,7 @@ class ProcessTest extends TestCase
         $this->edit($this->free, ['name' => ''])->assertStatus(422)->assertJsonValidationErrors(['name']);
         $this->edit($this->free, ['settings' => []])->assertStatus(422)->assertJsonValidationErrors(['settings']);
         $this->edit($this->free, [])->assertStatus(422)->assertJsonPath('errors.fields.0', 'No enviaste ningún campo para actualizar.');
-        $this->edit($this->start, ['name' => ' ZTEST PROCESO INICIO ', 'description' => 'ZTEST', 'settings' => $this->settings(['in_production_order' => true, 'productivity_measurement' => 'lots']), 'after_processes' => [$this->next->id]])
+        $this->edit($this->start, ['name' => ' ZTEST PROCESO INICIO ', 'description' => $this->start->description, 'settings' => $this->settings(['in_production_order' => true, 'productivity_measurement' => 'lots']), 'after_processes' => [$this->next->id]])
             ->assertStatus(422)->assertJsonPath('errors.fields.0', 'No hiciste ningún cambio para actualizar.');
     }
 

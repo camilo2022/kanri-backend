@@ -39,7 +39,7 @@ class ProcessStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Process::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique_description:'.Process::ITEM_ID],
+            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,NULL,id,item_id,'.Process::ITEM_ID],
             'after_processes' => ['nullable', 'array'],
             'after_processes.*' => ['nullable', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'settings' => ['required', 'array'],

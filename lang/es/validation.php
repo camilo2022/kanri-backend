@@ -158,7 +158,6 @@ return [
     'uploaded' => 'No se pudo subir el archivo.',
     'no_html' => 'No se permiten los caracteres < y >.',
     'no_leading_zero' => 'No puede empezar con cero.',
-    'unique_description' => 'Ya existe un registro con esta descripción.',
     'uppercase' => 'Debe estar en mayúsculas.',
     'url' => 'Debe ser una URL válida.',
     'uuid' => 'Debe ser un UUID válido.',

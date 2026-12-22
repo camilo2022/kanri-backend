@@ -43,7 +43,7 @@ class SubprocessUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Subprocess::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.Subprocess::ITEM_ID.','.$this->route('id')],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Subprocess::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.operations' => ['required_with:settings', 'boolean'],
             // Cómo trabajan sus operaciones: se pide si tiene operaciones y pertenece a la orden de producción (withValidator)

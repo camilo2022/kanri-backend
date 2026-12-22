@@ -8,7 +8,6 @@ use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Validation\Rule;
 
 class CollectionStoreRequest extends FormRequest
 {
@@ -17,7 +16,7 @@ class CollectionStoreRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -43,17 +42,21 @@ class CollectionStoreRequest extends FormRequest
         }
         $regex = function (string $field) use ($formats, $parts) {
             $pattern = $formats->{$field}->regex ?? null;
-            if (blank($pattern)) return null;
+            if (blank($pattern)) {
+                return null;
+            }
 
             preg_match_all('/\{([A-Za-z_]\w*)\}/', $pattern, $used);
-            if (array_diff($used[1], array_keys($parts))) return null;
+            if (array_diff($used[1], array_keys($parts))) {
+                return 'regex:/(?!)/';
+            }
 
-            return 'regex:' . preg_replace_callback('/\{([A-Za-z_]\w*)\}/', fn ($m) => preg_quote($parts[$m[1]], $pattern[0]), $pattern);
+            return 'regex:'.preg_replace_callback('/\{([A-Za-z_]\w*)\}/', fn ($m) => preg_quote($parts[$m[1]], $pattern[0]), $pattern);
         };
 
         return [
-            'name' => array_values(array_filter(['required', 'string', $regex('name'), 'unique:subitems,name,NULL,id,item_id,' . Collection::ITEM_ID])),
-            'description' => array_values(array_filter(['required', 'string', 'max:255', 'uppercase', $regex('description')])),
+            'name' => array_values(array_filter(['required', 'string', $regex('name'), 'unique:subitems,name,NULL,id,item_id,'.Collection::ITEM_ID])),
+            'description' => array_values(array_filter(['required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,NULL,id,item_id,'.Collection::ITEM_ID, $regex('description')])),
             'settings' => ['required', 'array'],
             'settings.code' => array_values(array_filter(['required', 'string', $regex('code')])),
             'settings.start_date' => ['required', 'date', 'date_format:Y-m-d'],

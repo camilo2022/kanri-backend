@@ -33,7 +33,7 @@ class CompensationFundStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,NULL,id,item_id,' . CompensationFund::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.CompensationFund::ITEM_ID]
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.CompensationFund::ITEM_ID]
         ];
     }
 

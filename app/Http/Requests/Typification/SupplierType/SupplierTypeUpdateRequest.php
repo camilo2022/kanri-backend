@@ -35,7 +35,7 @@ class SupplierTypeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,'.SupplierType::ITEM_ID],
             'name' => ['sometimes', 'required', 'string', 'min:4', 'max:50', 'uppercase', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.SupplierType::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique_description:'.SupplierType::ITEM_ID.','.$this->route('id')],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.SupplierType::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.has_person' => ['required_with:settings', 'boolean'],
             'settings.has_account_bank' => ['required_with:settings', 'boolean'],

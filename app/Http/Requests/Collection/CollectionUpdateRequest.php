@@ -41,7 +41,7 @@ class CollectionUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Collection::ITEM_ID],
             'name' => array_values(array_filter(['sometimes', 'required', 'string', $this->regexRule('name'), 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Collection::ITEM_ID])),
-            'description' => array_values(array_filter(['sometimes', 'required', 'string', 'max:255', 'uppercase', $this->regexRule('description')])),
+            'description' => array_values(array_filter(['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Collection::ITEM_ID, $this->regexRule('description')])),
             'settings' => ['sometimes', 'required', 'array'],
             'settings.code' => array_values(array_filter(['required_with:settings', 'string', $this->regexRule('code')])),
             'settings.start_date' => ['required_with:settings', 'date', 'date_format:Y-m-d'],
@@ -91,11 +91,12 @@ class CollectionUpdateRequest extends FormRequest
 
         preg_match_all('/\{([A-Za-z_]\w*)\}/', $pattern, $used);
 
+        $collection = $this->storedCollection();
+
         if (array_diff($used[1], array_keys($parts))) {
-            return null;
+            return ! $collection || $collection->name !== $effective['name'] ? '/(?!)/' : null;
         }
 
-        $collection = $this->storedCollection();
         $stored = ['name' => $collection?->name, 'description' => $collection?->description, 'code' => $collection->settings->code ?? null];
 
         $check = ! $collection || $stored[$field] !== $effective[$field] || ($used[1] && $stored['name'] !== $effective['name']);
@@ -159,18 +160,6 @@ class CollectionUpdateRequest extends FormRequest
                 }
             }
 
-            if ($validator->errors()->isNotEmpty()) {
-                return;
-            }
-
-            $record = Collection::find($this->route('id'));
-
-            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
-                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
-
-                return;
-            }
-
             $formats = Item::find(Collection::ITEM_ID)?->settings?->formats;
             $collection = $this->storedCollection();
 
@@ -184,6 +173,18 @@ class CollectionUpdateRequest extends FormRequest
                 if ($pattern && @preg_match($pattern, (string) $value) !== 1) {
                     $validator->errors()->add($field === 'code' ? 'settings.code' : $field, $formats->{$field}->message ?? 'No cumple el formato configurado.');
                 }
+            }
+
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $record = Collection::find($this->route('id'));
+
+            if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+
+                return;
             }
 
             if ($this->has('settings')) {

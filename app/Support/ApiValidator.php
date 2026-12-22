@@ -53,34 +53,6 @@ class ApiValidator extends Validator
     }
 
     /**
-     * La descripción de un elemento de catálogo no se repite dentro del catálogo (parámetros: `item_id` y, al editar, el id del
-     * propio elemento), sin importar mayúsculas ni espacios, y cuentan también los desactivados: los selectores la muestran. Si el elemento
-     * conserva su descripción actual no se vuelve a validar (los datos viejos repetidos no bloquean su edición).
-     */
-    public function validateUniqueDescription($attribute, $value, $parameters): bool
-    {
-        if (! is_string($value) || trim($value) === '') {
-            return true;
-        }
-
-        // Igual que el nombre (único en la base, que no distingue mayúsculas ni tildes): «CLÁSICO» y «clasico» son la misma descripción
-        $normalize = fn ($text) => mb_strtolower(Str::ascii(trim(preg_replace('/\s+/', ' ', (string) $text))));
-        $value = $normalize($value);
-
-        $own = ($parameters[1] ?? null) ? Subitem::query()->whereKey($parameters[1])->value('description') : null;
-
-        if ($own !== null && $normalize($own) === $value) {
-            return true;
-        }
-
-        return ! Subitem::query()
-            ->where('item_id', $parameters[0])
-            ->when($parameters[1] ?? null, fn ($query, $id) => $query->whereKeyNot($id))
-            ->pluck('description')
-            ->contains(fn ($description) => $normalize($description) === $value);
-    }
-
-    /**
      * `uppercase` también rechaza `<` y `>`: en ese caso el mensaje es el del HTML, no el de las mayúsculas.
      */
     protected function getMessage($attribute, $rule)

@@ -35,7 +35,7 @@ class RiskManagerUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . RiskManager::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . RiskManager::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique_description:'.RiskManager::ITEM_ID.','.$this->route('id')]
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.RiskManager::ITEM_ID]
         ];
     }
 

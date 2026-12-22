@@ -42,7 +42,7 @@ class ProcessUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Process::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.Process::ITEM_ID.','.$this->route('id')],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Process::ITEM_ID],
             'after_processes' => ['sometimes', 'nullable', 'array'],
             'after_processes.*' => ['nullable', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],

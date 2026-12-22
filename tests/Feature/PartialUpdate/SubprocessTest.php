@@ -50,7 +50,7 @@ class SubprocessTest extends TestCase
 
     private function subprocess(Process $process, string $name, array $settings = []): Subprocess
     {
-        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => true]]);
+        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST '.$name, 'settings' => $settings + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => true]]);
         $subprocess->process()->sync([$process->id]);
 
         return $subprocess;
@@ -200,7 +200,7 @@ class SubprocessTest extends TestCase
         $this->edit($this->first, ['name' => ''])->assertStatus(422)->assertJsonValidationErrors(['name']);
         $this->edit($this->first, ['settings' => []])->assertStatus(422)->assertJsonValidationErrors(['settings']);
         $this->edit($this->first, [])->assertStatus(422)->assertJsonPath('errors.fields.0', 'No enviaste ningún campo para actualizar.');
-        $this->edit($this->first, ['name' => ' ZTEST SUBPROCESO PRIMERO ', 'description' => 'ZTEST', 'settings' => $this->settings(), 'after_subprocesses' => [$this->second->id]])
+        $this->edit($this->first, ['name' => ' ZTEST SUBPROCESO PRIMERO ', 'description' => $this->first->description, 'settings' => $this->settings(), 'after_subprocesses' => [$this->second->id]])
             ->assertStatus(422)->assertJsonPath('errors.fields.0', 'No hiciste ningún cambio para actualizar.');
     }
 
@@ -211,7 +211,7 @@ class SubprocessTest extends TestCase
         $this->edit($this->first, [
             'process_id' => $this->process->id,
             'name' => 'ZTEST SUBPROCESO PRIMERO',
-            'description' => 'ZTEST',
+            'description' => $this->first->description,
             'after_subprocesses' => [$this->second->id],
             'settings' => $this->settings(['only_after_previous' => false, 'next_conditions' => []]),
         ])->assertSuccessful();

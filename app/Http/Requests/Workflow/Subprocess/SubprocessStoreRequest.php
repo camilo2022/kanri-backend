@@ -42,7 +42,7 @@ class SubprocessStoreRequest extends FormRequest
         return [
             'process_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Subprocess::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique_description:'.Subprocess::ITEM_ID],
+            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,NULL,id,item_id,'.Subprocess::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.operations' => ['required', 'boolean'],
             // Cómo trabajan sus operaciones: se pide si tiene operaciones y pertenece a la orden de producción (withValidator)

@@ -35,7 +35,7 @@ class ColorUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,' . Color::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . Color::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.Color::ITEM_ID.','.$this->route('id')],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Color::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
             'settings.finished_product' => ['required_with:settings', 'boolean'],

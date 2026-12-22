@@ -35,7 +35,7 @@ class WashToneUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,' . WashTone::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . WashTone::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique_description:'.WashTone::ITEM_ID.','.$this->route('id')],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.WashTone::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
         ];

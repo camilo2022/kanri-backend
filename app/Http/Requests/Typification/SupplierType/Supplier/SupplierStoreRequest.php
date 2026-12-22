@@ -47,7 +47,7 @@ class SupplierStoreRequest extends FormRequest
         $rules = [
             'supplier_type_id' => ['required', 'exists:subitems,id,item_id,'.SupplierType::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Supplier::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique_description:'.Supplier::ITEM_ID],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.Supplier::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.code' => ['required', 'numeric', 'no_leading_zero', 'digits_between:1,5'],
         ];
