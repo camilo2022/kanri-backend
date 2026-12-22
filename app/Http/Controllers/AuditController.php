@@ -7,6 +7,7 @@ use App\Http\Resources\Audit\AuditCollection;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\Stop;
+use App\Models\Supplier;
 use App\Support\AuditResolver;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -948,7 +949,7 @@ class AuditController extends Controller
         try {
             $model = $request->route('model');
             $record = AuditResolver::queryOf($model)->findOrFail($id);
-            $blocks = $this->timeline_block($record instanceof Productivity ? $record->auditTrail() : [$model => [$record->id]]);
+            $blocks = $this->timeline_block($record instanceof Productivity || $record instanceof Supplier ? $record->auditTrail() : [$model => [$record->id]]);
 
             $page = Audit::query()->fromSub($blocks, 'blocks')
                 ->selectRaw('MIN(id) as first_id, MAX(id) as last_id, MAX(is_click) as is_click, SUM(is_plus) as plus, SUM(is_minus) as minus, MAX(created_at) as last_at')

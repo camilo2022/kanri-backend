@@ -219,6 +219,8 @@ class SupplierUpdateRequest extends FormRequest
                 $this->validateAccount($validator, $account);
             }
 
+            $this->validateCertificateName($validator, $supplier);
+
             if ($validator->errors()->isNotEmpty() || isset($account['certificate'])) {
                 return;
             }
@@ -279,6 +281,26 @@ class SupplierUpdateRequest extends FormRequest
         if (Arr::hasAny($sent, ['location_type', 'location_id']) && ! $errors->hasAny(['person.location_type', 'person.location_id'])
             && ($error = $location->locationError((string) ($sent['location_type'] ?? ''), (int) ($sent['location_id'] ?? 0)))) {
             $errors->add('person.location_id', $error);
+        }
+    }
+
+    /**
+     * El certificado nuevo debe llamarse como el proveedor (el enviado o, si no llega, el guardado), con la misma comparación
+     * que al crear. Sin archivo nuevo no se valida nada.
+     */
+    private function validateCertificateName($validator, $supplier): void
+    {
+        $file = $this->file('account_bank.new_bank_certificate.file');
+
+        if (! $file) {
+            return;
+        }
+
+        $normalize = fn ($value) => mb_strtoupper(preg_replace('/[^A-Z0-9]/u', '', iconv('UTF-8', 'ASCII//TRANSLIT', trim((string) $value))));
+        $name = $this->has('name') ? $this->input('name') : $supplier->name;
+
+        if ($normalize($name) !== $normalize(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME))) {
+            $validator->errors()->add('account_bank.bank_certificate', 'El nombre del certificado bancario debe coincidir con el nombre del proveedor.');
         }
     }
 
