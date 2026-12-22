@@ -47,7 +47,7 @@ class ModulesAndSubmodulesSeeder extends Seeder
                     ['name' => 'Piezas', 'url' => '/pieces', 'icon' => 'FaStream', 'permission' => 'sizes.restore'],
                     ['name' => 'Tipos de Prenda', 'url' => '/garment_types', 'icon' => 'FaThList', 'permission' => 'pieces.restore'],
                     ['name' => 'Tipos de Bota', 'url' => '/boot_types', 'icon' => 'FaShoePrints', 'permission' => 'garment_types.restore'],
-                    ['name' => 'Tipo de Trasero', 'url' => '/back_types', 'icon' => 'FaBookmark', 'permission' => 'boot_types.restore'],
+                    ['name' => 'Tipos de Trasero', 'url' => '/back_types', 'icon' => 'FaBookmark', 'permission' => 'boot_types.restore'],
                     ['name' => 'Tipos de Pretina', 'url' => '/waistband_types', 'icon' => 'FaGripLines', 'permission' => 'back_types.restore'],
                     ['name' => 'Categorías', 'url' => '/categories', 'icon' => 'FaListUl', 'permission' => 'waistband_types.restore'],
                     ['name' => 'Procesos', 'url' => '/processes', 'icon' => 'FaAlignLeft', 'permission' => 'workflow.processes.all'],
