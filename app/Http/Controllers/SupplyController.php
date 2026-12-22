@@ -530,7 +530,7 @@ class SupplyController extends Controller
      *     path="/typification/supply_types/supplies/import/{supply_type_id}",
      *     tags={"Typification › Supplies"},
      *     summary="Importar insumos desde Excel",
-     *     description="Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte en texto (`file`, ruta en el disco `public`). El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
+     *     description="Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte (`file`, ruta en el disco `public`): el mismo Excel con las celdas con error en rojo y su motivo como comentario. El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(
      *         name="supply_type_id",
@@ -563,7 +563,7 @@ class SupplyController extends Controller
      *             type="object",
      *             @OA\Property(property="message", type="string", example="La importación contiene errores."),
      *             @OA\Property(property="errors", type="object", additionalProperties=@OA\AdditionalProperties(type="array", @OA\Items(type="string")), example={"supplies": {"Es obligatorio."}}),
-     *             @OA\Property(property="file", type="string", description="Reporte de errores en el disco `public`.", example="imports/errors_20260514_101500.txt")
+     *             @OA\Property(property="file", type="string", description="Reporte de errores en el disco `public`.", example="imports/errors_20260514_101500.xlsx")
      *         )
      *     ),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
@@ -613,8 +613,9 @@ class SupplyController extends Controller
             if ($validator->fails()) {
                 $path = app(ImportErrorReport::class)->generate(
                     $validator->errors()->toArray(),
-                    $supplies,
-                    $supply_type
+                    $supply_type,
+                    $request->file('file')->getRealPath(),
+                    $import->builder()
                 );
 
                 return response()->json([

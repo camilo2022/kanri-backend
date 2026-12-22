@@ -25,7 +25,18 @@ class SupplyImportBuilder
     /** Errores de las hojas de listas que no son de un insumo en particular */
     public array $relation_errors = [];
 
+    /** Fila del Excel (hoja INSUMOS) de cada insumo, por su posición: [indice => fila] */
+    public array $supply_rows = [];
+
+    /** Filas repetidas de la hoja INSUMOS: [nombre => [filas]] */
+    public array $duplicate_rows = [];
+
+    /** Celdas de las hojas de listas con error: [['sheets' => [nombres posibles], 'row' => n, 'col' => n, 'message' => texto]] */
+    public array $cell_errors = [];
+
     protected array $found = [];
+
+    protected array $rows_by_name = [];
 
     public function __construct(protected SupplyType $supplyType)
     {
@@ -59,18 +70,20 @@ class SupplyImportBuilder
         return $normalized;
     }
 
-    public function addSupply(array $supply): void
+    public function addSupply(array $supply, int $row = 0): void
     {
         $name = $supply['name'] ?? null;
 
         if (isset($this->supplies[$name])) {
 
             $this->duplicates[] = $name;
+            $this->duplicate_rows[$name][] = $row;
 
             return;
         }
 
         $this->supplies[$name] = $supply;
+        $this->rows_by_name[$name] = $row;
     }
 
     public function addRelation(string $relation, ?string $supply, mixed $value, int $row = 0): void
@@ -84,6 +97,7 @@ class SupplyImportBuilder
         $index = 0;
 
         foreach ($this->supplies as $supply) {
+            $this->supply_rows[$index] = $this->rows_by_name[$supply['name'] ?? null] ?? 0;
             $items[] = $this->buildSupply($supply, $index++);
         }
 
@@ -98,16 +112,37 @@ class SupplyImportBuilder
     private function checkRelationSheets(): void
     {
         foreach ($this->relations as $field => $rows) {
-            $title = RelationSheet::titleFor($this->form->firstWhere('field', $field) ?? (object) ['field' => $field]);
+            $config = $this->form->firstWhere('field', $field) ?? (object) ['field' => $field];
+            $title = RelationSheet::titleFor($config);
 
             foreach ($rows as $row) {
+                $message = null;
+
                 if (blank($row['supply'])) {
-                    $this->relation_errors[] = "Hoja {$title}, fila {$row['row']}: falta el insumo.";
+                    $message = 'falta el insumo.';
                 } elseif (! array_key_exists($row['supply'], $this->supplies)) {
-                    $this->relation_errors[] = "Hoja {$title}, fila {$row['row']}: el insumo {$row['supply']} no está en la hoja INSUMOS.";
+                    $message = "el insumo {$row['supply']} no está en la hoja INSUMOS.";
+                }
+
+                if ($message) {
+                    $this->relation_errors[] = "Hoja {$title}, fila {$row['row']}: {$message}";
+                    $this->cell_errors[] = ['sheets' => $this->relationSheetNames($config), 'row' => $row['row'], 'col' => 1, 'message' => ucfirst($message)];
                 }
             }
         }
+    }
+
+    private function relationSheetNames(object $config): array
+    {
+        return [RelationSheet::titleFor($config), Str::upper(Str::plural(class_basename($config->model ?? '')))];
+    }
+
+    /**
+     * Llave de importación (la de normalizeRow) que corresponde a un encabezado del Excel.
+     */
+    public function headingKey(string $heading): string
+    {
+        return array_key_first($this->normalizeRow([Str::slug($heading, '_') => null]));
     }
 
     private function buildSupply(array $supply, int $index): array
@@ -148,7 +183,7 @@ class SupplyImportBuilder
         foreach ($this->relations as $field => $rows) {
 
             $config = $this->fieldConfig($field);
-            $values = collect($rows)->where('supply', $supply['name'] ?? null)->pluck('value')->filter(fn ($value) => ! blank($value) && $value !== '-');
+            $values = collect($rows)->where('supply', $supply['name'] ?? null)->filter(fn ($row) => ! blank($row['value']) && $row['value'] !== '-');
 
             if ($values->isEmpty()) {
                 continue;
@@ -156,11 +191,12 @@ class SupplyImportBuilder
 
             $ids = [];
 
-            foreach ($values as $value) {
-                [$id, $error] = $this->relationId($config, $value);
+            foreach ($values as $row) {
+                [$id, $error] = $this->relationId($config, $row['value']);
 
                 if ($error) {
                     $this->missing["supplies.$index.class.$field"][] = $error;
+                    $this->cell_errors[] = ['sheets' => $this->relationSheetNames($config), 'row' => $row['row'], 'col' => 2, 'message' => $error];
                 } else {
                     $ids[] = $id;
                 }

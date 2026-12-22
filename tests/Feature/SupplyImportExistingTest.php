@@ -7,6 +7,7 @@ use App\Models\SupplyType;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\Support\MakesUsers;
@@ -107,7 +108,7 @@ class SupplyImportExistingTest extends TestCase
         $this->assertArrayHasKey('supplies.0.settings.values.width', $response->json('errors'));
     }
 
-    public function test_the_error_report_includes_repeated_names_and_uses_the_visible_name_of_the_field(): void
+    public function test_the_error_report_is_the_uploaded_excel_with_red_cells_and_comments(): void
     {
         Storage::fake('public');
 
@@ -117,9 +118,14 @@ class SupplyImportExistingTest extends TestCase
             ['ZTEST INSUMO MALO', 'ZTEST C', 'abc'],
         ])->assertStatus(422);
 
-        $report = Storage::disk('public')->get($response->json('file'));
-        $this->assertStringContainsString('ZTEST INSUMO REPETIDO', $report);
-        $this->assertStringContainsString('Campo : ANCHO', $report);
-        $this->assertStringNotContainsString('settings.', $report);
+        $this->assertStringEndsWith('.xlsx', $response->json('file'));
+        $sheet = IOFactory::load(Storage::disk('public')->path($response->json('file')))->getSheetByName('SUPPLIES');
+
+        $this->assertSame('ZTEST INSUMO MALO', $sheet->getCell('A4')->getValue());
+        $this->assertSame('FFFFC7CE', $sheet->getStyle('C4')->getFill()->getStartColor()->getARGB());
+        $this->assertNotEmpty($sheet->getComment('C4')->getText()->getPlainText());
+        $this->assertSame('FFFFC7CE', $sheet->getStyle('A3')->getFill()->getStartColor()->getARGB());
+        $this->assertStringContainsString('repetido', $sheet->getComment('A3')->getText()->getPlainText());
+        $this->assertNotSame('FFFFC7CE', $sheet->getStyle('C2')->getFill()->getStartColor()->getARGB());
     }
 }

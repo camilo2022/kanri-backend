@@ -7,6 +7,8 @@ use App\Models\Size;
 use App\Models\Supply;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\Support\MakesUsers;
@@ -54,6 +56,11 @@ class SupplyImportMissingValuesTest extends TestCase
         ], ['Accept' => 'application/json']);
     }
 
+    private function reportPath($response): string
+    {
+        return Storage::disk('public')->path($response->json('file'));
+    }
+
     public function test_a_color_is_accepted_by_name_or_by_code_and_a_repeated_name_asks_for_the_code(): void
     {
         $this->import([['ZTEST INSUMO NOMBRE', 'ZTEST A', 'ZTEST ROJO'], ['ZTEST INSUMO CODIGO', 'ZTEST B', 'ZT9001']])->assertSuccessful();
@@ -80,6 +87,11 @@ class SupplyImportMissingValuesTest extends TestCase
         $this->assertSame('No existe en TALLAS: ZTEST TALLA FANTASMA', $errors['supplies.0.class.size_id'][0]);
         $this->assertSame([$this->colors['rojo']->id], $supply->related(Color::class)->pluck('subitems.id')->all());
         $this->assertSame('ZTEST V', Supply::find($supply->id)->description);
+
+        Storage::fake('public');
+        $report = IOFactory::load($this->reportPath($this->import([['ZTEST INSUMO TIENE', 'ZTEST N', 'ZTEST NO EXISTE']], [['ZTEST INSUMO TIENE', 'ZTEST TALLA FANTASMA']])));
+        $this->assertSame('No existe en COLOR: ZTEST NO EXISTE', $report->getSheetByName('INSUMOS')->getComment('C2')->getText()->getPlainText());
+        $this->assertSame('No existe en TALLAS: ZTEST TALLA FANTASMA', $report->getSheetByName('TALLAS')->getComment('B2')->getText()->getPlainText());
     }
 
     public function test_a_list_row_without_supply_or_with_one_missing_from_the_supplies_sheet_is_an_error(): void
