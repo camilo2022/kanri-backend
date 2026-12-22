@@ -50,7 +50,7 @@ class ImportErrorReport
 
         if ($general) {
             $lines[] = str_repeat('=', 80);
-            $lines[] = 'HOJA SUPPLIES';
+            $lines[] = 'HOJA INSUMOS';
             $lines[] = str_repeat('=', 80);
             $lines[] = '';
 

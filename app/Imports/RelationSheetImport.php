@@ -12,7 +12,7 @@ class RelationSheetImport implements ToCollection, WithHeadingRow
 
     public function collection(Collection $rows): void
     {
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
 
             if ($row->every(fn ($value) => blank($value) || $value === '-')) {
                 continue;
@@ -22,6 +22,7 @@ class RelationSheetImport implements ToCollection, WithHeadingRow
                 $this->field->field,
                 $row['supply'] ?? $row['insumo'] ?? null,
                 $row->last(),
+                $index + 2,
             );
         }
     }

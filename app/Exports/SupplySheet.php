@@ -49,7 +49,7 @@ class SupplySheet implements FromCollection, WithColumnFormatting, WithColumnWid
 
         foreach ($this->columns() as $field) {
             if ($field->type === 'selectdinamic' && isset($field->model)) {
-                $this->related[$field->model] ??= $service->relatedBySupply($field->model, $ids);
+                $this->related[$field->model] ??= $service->relatedBySupply($field->model, $ids, [$service->exportPath($field)]);
             }
         }
 
@@ -62,7 +62,7 @@ class SupplySheet implements FromCollection, WithColumnFormatting, WithColumnWid
 
         foreach ($this->columns() as $field) {
             if ($field->type === 'selectdinamic') {
-                $row[] = data_get($this->related[$field->model]->get($supply->id)?->first(), $field->path ?? 'name');
+                $row[] = data_get($this->related[$field->model]->get($supply->id)?->first(), app(SupplyService::class)->exportPath($field));
 
                 continue;
             }

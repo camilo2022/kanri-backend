@@ -2,6 +2,8 @@
 
 namespace App\Imports;
 
+use App\Exports\RelationSheet;
+use App\Models\Color;
 use App\Models\SupplyType;
 use App\Services\SupplyService;
 use Illuminate\Support\Collection;
@@ -16,6 +18,14 @@ class SupplyImportBuilder
     public array $relations = [];
 
     public array $duplicates = [];
+
+    /** Errores por insumo de lo que el Excel escribió y no existe en su catálogo: ['supplies.N.class.campo' => [mensajes]] */
+    public array $missing = [];
+
+    /** Errores de las hojas de listas que no son de un insumo en particular */
+    public array $relation_errors = [];
+
+    protected array $found = [];
 
     public function __construct(protected SupplyType $supplyType)
     {
@@ -63,20 +73,44 @@ class SupplyImportBuilder
         $this->supplies[$name] = $supply;
     }
 
-    public function addRelation(string $relation, string $supply, mixed $value): void
+    public function addRelation(string $relation, ?string $supply, mixed $value, int $row = 0): void
     {
-        $this->relations[$relation][$supply][] = $value;
+        $this->relations[$relation][] = ['supply' => $supply, 'value' => $value, 'row' => $row];
     }
 
     public function build(): array
     {
-        return collect($this->supplies)
-            ->map(fn ($supply) => $this->buildSupply($supply))
-            ->values()
-            ->all();
+        $items = [];
+        $index = 0;
+
+        foreach ($this->supplies as $supply) {
+            $items[] = $this->buildSupply($supply, $index++);
+        }
+
+        $this->checkRelationSheets();
+
+        return $items;
     }
 
-    private function buildSupply(array $supply): array
+    /**
+     * Las filas de las hojas de listas deben traer un insumo que esté en la hoja INSUMOS.
+     */
+    private function checkRelationSheets(): void
+    {
+        foreach ($this->relations as $field => $rows) {
+            $title = RelationSheet::titleFor($this->form->firstWhere('field', $field) ?? (object) ['field' => $field]);
+
+            foreach ($rows as $row) {
+                if (blank($row['supply'])) {
+                    $this->relation_errors[] = "Hoja {$title}, fila {$row['row']}: falta el insumo.";
+                } elseif (! array_key_exists($row['supply'], $this->supplies)) {
+                    $this->relation_errors[] = "Hoja {$title}, fila {$row['row']}: el insumo {$row['supply']} no está en la hoja INSUMOS.";
+                }
+            }
+        }
+    }
+
+    private function buildSupply(array $supply, int $index): array
     {
         $item = [];
 
@@ -99,28 +133,40 @@ class SupplyImportBuilder
             }
 
             if ($config->type === 'selectdinamic') {
-                $item['class'][$field.'_id'] = $this->relationId(
-                    $config,
-                    $value
-                );
+                [$id, $error] = $this->relationId($config, $value);
+
+                if ($error) {
+                    $this->missing["supplies.$index.class.{$field}_id"][] = $error;
+                } else {
+                    $item['class'][$field.'_id'] = $id;
+                }
             } else {
                 $item['settings']['values'][$field] = $value;
             }
         }
 
-        foreach ($this->relations as $field => $supplies) {
+        foreach ($this->relations as $field => $rows) {
 
-            if (! isset($supplies[$supply['name']])) {
+            $config = $this->fieldConfig($field);
+            $values = collect($rows)->where('supply', $supply['name'] ?? null)->pluck('value')->filter(fn ($value) => ! blank($value) && $value !== '-');
+
+            if ($values->isEmpty()) {
                 continue;
             }
 
-            $config = $this->fieldConfig($field);
+            $ids = [];
 
-            $item['class'][$field] = collect($supplies[$supply['name']])
-                ->map(fn ($value) => $this->relationId($config, $value))
-                ->filter()
-                ->values()
-                ->all();
+            foreach ($values as $value) {
+                [$id, $error] = $this->relationId($config, $value);
+
+                if ($error) {
+                    $this->missing["supplies.$index.class.$field"][] = $error;
+                } else {
+                    $ids[] = $id;
+                }
+            }
+
+            $item['class'][$field] = array_values(array_unique($ids));
         }
 
         return $item;
@@ -145,13 +191,40 @@ class SupplyImportBuilder
         });
     }
 
-    private function relationId(object $field, mixed $value): mixed
+    /**
+     * Id del registro del catálogo que nombra la celda, o el mensaje de por qué no se pudo: [id, error]. El color se
+     * busca por nombre y, si no hay, por código; si el nombre corresponde a varios colores se pide el código.
+     */
+    private function relationId(object $field, mixed $value): array
     {
-        if (blank($value) || $value === '-') {
-            return null;
+        $key = $field->model.'|'.$value;
+
+        if (! array_key_exists($key, $this->found)) {
+            $this->found[$key] = $this->lookup($field, $value);
         }
 
+        $found = $this->found[$key];
+
+        if ($found === 'many') {
+            return [null, "El nombre {$value} corresponde a varios colores en ".($field->label ?? $field->field).': escribe el código.'];
+        }
+
+        return $found ? [$found, null] : [null, 'No existe en '.($field->label ?? $field->field).": {$value}"];
+    }
+
+    private function lookup(object $field, mixed $value): int|string|null
+    {
         $model = $field->model;
+
+        if ($model === Color::class) {
+            $ids = $model::query()->where('name', $value)->limit(2)->pluck('subitems.id');
+
+            if ($ids->count() > 1) {
+                return 'many';
+            }
+
+            return $ids->first() ?? $model::query()->where('settings->code', (string) $value)->value('id');
+        }
 
         $path = $field->path ?? 'name';
 

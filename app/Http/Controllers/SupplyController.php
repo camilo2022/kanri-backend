@@ -603,6 +603,8 @@ class SupplyController extends Controller
             );
 
             $formRequest->duplicates = $duplicates;
+            $formRequest->missing = $import->builder()->missing;
+            $formRequest->relation_errors = $import->builder()->relation_errors;
 
             $formRequest->setContainer(app());
 

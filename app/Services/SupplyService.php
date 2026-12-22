@@ -44,25 +44,37 @@ class SupplyService
     }
 
     /**
-     * Registros de un catálogo asociados a varios insumos, en pocas consultas: [id del insumo => registros]. Es lo mismo
-     * que `$supply->related($model)->get()` sin una consulta por insumo.
+     * Dato que se escribe en el Excel de cada registro del campo: su `path`, salvo el color, que va con su nombre como en la pantalla.
      */
-    public function relatedBySupply(string $model, iterable $supply_ids): Collection
+    public function exportPath(object $field): string
+    {
+        return ($field->model ?? null) === Color::class ? 'name' : ($field->path ?? 'name');
+    }
+
+    /**
+     * Registros de un catálogo asociados a varios insumos: [id del insumo => registros]. Es lo mismo que
+     * `$supply->related($model)->get()` sin una consulta ni un modelo por insumo: lee solo los pares (insumo, registro)
+     * de `model_has_subitems` y carga una sola vez cada registro distinto, con las columnas que se muestran (`$paths`).
+     */
+    public function relatedBySupply(string $model, iterable $supply_ids, array $paths = ['name']): Collection
     {
         $instance = new $model;
-        $grouped = collect();
+        $pairs = [];
 
         foreach (collect($supply_ids)->chunk(5000) as $chunk) {
-            $model::query()
-                ->join('model_has_subitems as pivot', 'pivot.model_id', '=', $instance->getQualifiedKeyName())
-                ->where('pivot.model_type', $instance->getMorphClass())
-                ->whereIn('pivot.subitem_id', $chunk->all())
-                ->select($instance->qualifyColumn('*'), 'pivot.subitem_id as supply_id')
-                ->get()
-                ->each(fn ($record) => $grouped->put($record->supply_id, $grouped->get($record->supply_id, collect())->push($record)));
+            (new Supply)->related($model)->newPivotStatement()
+                ->where('model_type', $instance->getMorphClass())
+                ->whereIn('subitem_id', $chunk->all())
+                ->get(['subitem_id', 'model_id'])
+                ->each(function ($pair) use (&$pairs) {
+                    $pairs[$pair->subitem_id][] = $pair->model_id;
+                });
         }
 
-        return $grouped;
+        $columns = collect($paths)->map(fn ($path) => explode('.', $path)[0])->push('id')->unique()->map(fn ($column) => $instance->qualifyColumn($column))->all();
+        $records = $model::query()->whereKey(collect($pairs)->flatten()->unique()->all())->get($columns)->keyBy->getKey();
+
+        return collect($pairs)->map(fn ($ids) => collect($ids)->map(fn ($id) => $records->get($id))->filter()->values());
     }
 
     /**

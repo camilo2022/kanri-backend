@@ -2,20 +2,22 @@
 
 namespace App\Exports;
 
-use App\Models\SupplyType;
 use App\Models\Supply;
+use App\Models\SupplyType;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 class SupplyExport implements WithMultipleSheets
 {
     protected $supply_type;
+
     protected $supplies;
 
     public function __construct($supply_type_id)
     {
         $this->supply_type = SupplyType::findOrFail($supply_type_id);
-        $this->supplies = Supply::with('supply_type')
-            ->whereHas('supply_type', fn($r) => $r->where('id', $this->supply_type->id))
+        $this->supplies = Supply::query()
+            ->select(['subitems.id', 'subitems.name', 'subitems.description', 'subitems.settings'])
+            ->whereHas('supply_type', fn ($r) => $r->where('id', $this->supply_type->id))
             ->get();
     }
 

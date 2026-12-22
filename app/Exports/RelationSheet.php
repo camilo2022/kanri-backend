@@ -37,7 +37,8 @@ class RelationSheet implements FromCollection, WithColumnWidths, WithHeadings, W
 
     public function collection()
     {
-        $related = app(SupplyService::class)->relatedBySupply($this->field->model, $this->supplies->pluck('id'));
+        $service = app(SupplyService::class);
+        $related = $service->relatedBySupply($this->field->model, $this->supplies->pluck('id'), [$service->exportPath($this->field)]);
         $rows = collect();
 
         foreach ($this->supplies as $supply) {
@@ -51,10 +52,7 @@ class RelationSheet implements FromCollection, WithColumnWidths, WithHeadings, W
 
     protected function optionValue($model): ?string
     {
-        return collect($this->field->path ?? ['name'])
-            ->map(fn ($path) => data_get($model, $path))
-            ->filter()
-            ->first();
+        return data_get($model, app(SupplyService::class)->exportPath($this->field));
     }
 
     public function map($row): array
