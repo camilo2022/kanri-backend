@@ -35,11 +35,13 @@ class SupplierTest extends TestCase
     {
         \App\Models\FileSubtype::find(11)->file_type()->sync([2]);
         $this->account_type_id = $this->catalog('AccountType', 'ZTEST TIPO CUENTA');
-        $this->bank_id = $this->make('Bank', [
+        $bank = $this->make('Bank', [
             'name' => 'ZTEST BANCO',
             'description' => 'ZTEST BANCO',
             'settings' => ['validations' => [['account_type_id' => $this->account_type_id, 'regex' => '/^\d{10}$/', 'message' => 'La cuenta debe tener 10 dígitos.']]],
-        ])->id;
+        ]);
+        $bank->account_types()->sync([$this->account_type_id]);
+        $this->bank_id = $bank->id;
     }
 
     /**

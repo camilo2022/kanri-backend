@@ -271,7 +271,7 @@ class SupplierController extends Controller
     public function find(SupplierFindRequest $request, $id)
     {
         try {
-            $supplier = Supplier::with(['supplier_type', 'person' => ['document_type' => ['person_type'], 'phone_country'], 'bank_account' => ['bank_certificate']])
+            $supplier = Supplier::with(['supplier_type', 'person' => ['document_type' => ['person_type'], 'phone_country'], 'bank_account' => ['bank_certificate', 'bank', 'account_type']])
                 ->findOrFail($id);
             $supplier->person->loadMorph('location', [City::class => ['department' => ['country']], Department::class => ['country']]);
 

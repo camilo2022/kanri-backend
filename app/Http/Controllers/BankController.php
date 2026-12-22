@@ -443,6 +443,7 @@ class BankController extends Controller
             $bank = Bank::findOrFail($id);
             $bank->settings = $request->input('settings');
             $bank->save();
+            $bank->auditSync('account_types', collect($request->input('settings.validations'))->pluck('account_type_id')->all());
 
             return $this->successResponse(
                 new BankResource($bank),

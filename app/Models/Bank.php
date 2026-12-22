@@ -6,6 +6,7 @@ use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -58,6 +59,11 @@ class Bank extends Model implements Auditable
     public function item(): BelongsTo
     {
         return $this->belongsTo(Item::class);
+    }
+
+    public function account_types(): MorphToMany
+    {
+        return $this->morphedByMany(AccountType::class, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder
