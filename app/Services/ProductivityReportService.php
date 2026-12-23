@@ -135,7 +135,7 @@ class ProductivityReportService
             ->whereHas('movement_detail', fn ($query) => $query->where('model_type', ProductivityDetail::class)->where('model_id', $detail->id))
             ->sum('quantity');
         $summary = $this->service->summary($detail, $detail->end ?? now(), $registered ?: null);
-        $by_units = $this->service->measuredByUnits($detail->model);
+        $by_units = $this->service->detailMeasuredByUnits($detail);
         $goal = $detail->settings->scheduled->units ?? null;
         $units = $by_units ? (int) $summary['units'] : ($goal ?? $this->service->lotUnitsIn($detail->production_order, $detail->productivity->model));
 

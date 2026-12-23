@@ -38,7 +38,7 @@ class StopStoreRequest extends FormRequest
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Stop::ITEM_ID],
             'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.Stop::ITEM_ID],
             'settings' => ['sometimes', 'array'],
-            'settings.range_time' => ['nullable', 'numeric', 'min:1'],
+            'settings.range_time' => ['nullable', 'integer', 'min:1', 'max:480'],
         ];
     }
 
@@ -48,6 +48,7 @@ class StopStoreRequest extends FormRequest
             'stop_type_id' => 'Tipo de parada',
             'name' => 'Nombre',
             'description' => 'Descripción',
+            'settings.range_time' => 'Rango de tiempo',
         ];
     }
 

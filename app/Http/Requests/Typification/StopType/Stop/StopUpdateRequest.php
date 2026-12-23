@@ -37,7 +37,7 @@ class StopUpdateRequest extends FormRequest
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Stop::ITEM_ID],
             'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Stop::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.range_time' => ['nullable', 'numeric', 'min:1'],
+            'settings.range_time' => ['nullable', 'integer', 'min:1', 'max:480'],
         ];
     }
 
@@ -47,6 +47,7 @@ class StopUpdateRequest extends FormRequest
             'id' => 'Identificador de la parada',
             'name' => 'Nombre',
             'description' => 'Descripción',
+            'settings.range_time' => 'Rango de tiempo',
         ];
     }
 

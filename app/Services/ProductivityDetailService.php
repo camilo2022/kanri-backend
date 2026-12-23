@@ -1907,7 +1907,7 @@ class ProductivityDetailService
 
         // Por unidades la regla es lo que tarda una unidad: el estándar se multiplica por lo que hizo el registro (con
         // el +1, o la curva que se registra al finalizar en ETIQUETADO)
-        $by_units = $detail->model && $this->measuredByUnits($detail->model);
+        $by_units = $this->detailMeasuredByUnits($detail);
         $units = $by_units ? ($units ?? $this->producedBy($detail)) : null;
 
         $duration = $this->minutes($start, $end);
@@ -2116,6 +2116,17 @@ class ProductivityDetailService
         $multiplier = $this->multiplierOf($workstation);
 
         return $multiplier ? array_merge($multiplier, ['factor' => $this->factor($production_order, $workstation, $manual)]) : null;
+    }
+
+    /**
+     * Si el registro se mide por unidades: la medición congelada en el trabajo (`settings.standard.measurement`) y, si no la
+     * tiene, la del puesto hoy. Así cambiar la configuración del proceso no cambia la eficiencia de los registros viejos.
+     */
+    public function detailMeasuredByUnits(ProductivityDetail $detail): bool
+    {
+        $stored = $detail->settings->standard->measurement ?? null;
+
+        return $stored !== null ? $stored === 'units' : (bool) ($detail->model && $this->measuredByUnits($detail->model));
     }
 
     public function measuredByUnits(Model $workstation): bool

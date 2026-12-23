@@ -36,6 +36,15 @@ class StopTypeDeleteRequest extends FormRequest
         ];
     }
 
+    public function withValidator($validator)
+    {
+        $validator->after(function ($validator) {
+            if (! $validator->errors()->has('id') && StopType::find($this->route('id'))?->stops()->where('subitems.settings->waiting_units', true)->exists()) {
+                $validator->errors()->add('id', 'Este tipo tiene la parada que el sistema usa para la espera automática de unidades: no se puede desactivar.');
+            }
+        });
+    }
+
     public function attributes(): array
     {
         return [
