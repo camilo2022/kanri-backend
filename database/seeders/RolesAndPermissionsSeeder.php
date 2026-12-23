@@ -469,7 +469,7 @@ class RolesAndPermissionsSeeder extends Seeder
             [
                 'role' => ['name' => 'typologies', 'title' => 'Tipologías', 'description' => 'Gestión de tipologías.'],
                 'permissions' => [
-                    ['name' => 'typologies.all', 'title' => 'Listar Tipologias', 'description' => 'Permite listar tipologias.'],
+                    ['name' => 'typologies.all', 'title' => 'Listar Tipologías', 'description' => 'Permite listar tipologias.'],
                     ['name' => 'typologies.audit', 'title' => 'Ver historial de cambios de tipologias', 'description' => 'Permite ver el historial de cambios de tipologias.'],
                     ['name' => 'typologies.find', 'title' => 'Consultar tipologias', 'description' => 'Permite consultar tipologias'],
                     ['name' => 'typologies.store', 'title' => 'Crear tipologias', 'description' => 'Permite crear tipologias'],

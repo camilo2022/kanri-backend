@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\TechnicalSheetDetail;
+use App\Models\Typology;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CatalogService
@@ -25,5 +27,35 @@ class CatalogService
                 $validator->errors()->add($attribute, __('validation.exists'));
             }
         }
+    }
+
+    /**
+     * En una ficha existente, cada detalle acepta la tipología que ya tenía guardada aunque esté desactivada; otra desactivada se
+     * rechaza.
+     */
+    public function rejectDeactivatedTypologies($validator, $technical_sheet_id, string $key = 'technical_sheet_details'): void
+    {
+        $details = data_get($validator->getData(), $key);
+
+        if (! $technical_sheet_id || ! is_array($details)) {
+            return;
+        }
+
+        $stored_details = TechnicalSheetDetail::where('technical_sheet_id', $technical_sheet_id)->get();
+        $pairs = (new TechnicalSheetDetail)->typology()->newPivotStatement()
+            ->where('model_type', (new TechnicalSheetDetail)->getMorphClass())
+            ->whereIn('model_id', $stored_details->modelKeys())
+            ->pluck('subitem_id', 'model_id');
+        $stored = $stored_details->mapWithKeys(fn ($detail) => [$detail->model_type.':'.$detail->model_id => $pairs[$detail->id] ?? null]);
+
+        $fields = [];
+
+        foreach ($details as $i => $detail) {
+            if (is_array($detail) && is_scalar($detail['model_type'] ?? null) && is_scalar($detail['model_id'] ?? null)) {
+                $fields["$key.$i.typology"] = [Typology::class, $stored[$detail['model_type'].':'.$detail['model_id']] ?? null];
+            }
+        }
+
+        $this->rejectDeactivated($validator, $fields);
     }
 }

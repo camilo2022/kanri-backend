@@ -53,7 +53,7 @@ class TechnicalSheetDetail extends Model implements Auditable
 
     public function typology(): MorphToMany
     {
-        return $this->morphToMany(Typology::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+        return $this->morphToMany(Typology::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id')->withTrashed();
     }
 
     public static function statuses()

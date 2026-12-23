@@ -20,6 +20,7 @@ use App\Models\Typology;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
+use App\Services\CatalogService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use App\Services\TechnicalSheetDetailSettingsService;
@@ -82,7 +83,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'technical_sheet_details.*.model_type' => ['required'],
             'technical_sheet_details.*.model_id' => ['required'],
             'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
-            'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID],
             'technical_sheet_details.*.settings' => ['sometimes', 'array'],
             'technical_sheet_details.*.settings.dinamic' => ['sometimes', 'array'],
             'technical_sheet_details.*.settings.dinamic.values' => ['sometimes', 'array'],
@@ -175,6 +176,8 @@ class TechnicalSheetUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            app(CatalogService::class)->rejectDeactivatedTypologies($validator, $this->route('id'));
+
             // La edición es parcial, pero debe llegar al menos un campo de la ficha (el id lo pone la ruta)
             $fields = collect($this->rules())->keys()->reject(fn ($field) => $field === 'id' || str_contains($field, '.'))->all();
 

@@ -38,7 +38,7 @@ class TypologyUpdateRequest extends FormRequest
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Typology::ITEM_ID],
             'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Typology::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
+            'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5', 'unique:subitems,settings->code,'.$this->route('id').',id,item_id,'.Typology::ITEM_ID],
             'processes' => ['sometimes', 'required', 'array'],
             'processes.*' => ['required', 'integer', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
         ];
