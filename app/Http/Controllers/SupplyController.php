@@ -101,7 +101,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *     schema="SupplyRequest",
  *     type="object",
  *     required={"supply_type_id", "name", "description"},
- *     description="Se envía como `multipart/form-data`. Además de los campos fijos, se validan los del formulario del tipo de insumo (`settings.form`) con sus propias reglas: los campos simples en `values.<campo>`, los `selectdinamic` en `class.<campo>` (un id, o una lista si son `multiple`), las listas «asociado a» en `values.<campo>` como `[{origin_id, ids[]}]` (el `origin_id` debe estar elegido en el campo de origen) y las fotos en `photos.<campo>[]` (foto general) o `photos.<campo>.<origin_id>[]` (foto asociada), JPG o PNG de máximo 2 MB. Con «una sola foto», la nueva reemplaza la anterior.",
+ *     description="Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. Las fotos solo viajan por multipart. Además de los campos fijos, se validan los del formulario del tipo de insumo (`settings.form`) con sus propias reglas: los campos simples en `values.<campo>`, los `selectdinamic` en `class.<campo>` (un id, o una lista si son `multiple`), las listas «asociado a» en `values.<campo>` como `[{origin_id, ids[]}]` (el `origin_id` debe estar elegido en el campo de origen) y las fotos en `photos.<campo>[]` (foto general) o `photos.<campo>.<origin_id>[]` (foto asociada), JPG o PNG de máximo 2 MB. Con «una sola foto», la nueva reemplaza la anterior.",
  *     @OA\Property(property="supply_type_id", type="integer", description="Tipo de insumo. Al crear se asocia; al editar no es obligatorio, pero sin él no se validan los campos del formulario.", example=218),
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre los insumos.", example="DENIM STRETCH 12 OZ"),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="DENIM AZUL ÍNDIGO CON ELASTANO"),
@@ -254,6 +254,7 @@ class SupplyController extends Controller
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplyRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(ref="#/components/schemas/SupplyRequest")
@@ -332,6 +333,7 @@ class SupplyController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplyRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(ref="#/components/schemas/SupplyRequest")

@@ -72,6 +72,7 @@ class ProductionOrderCurveService
 
         return array_values(array_unique($errors));
     }
+
     /**
      * Lotes de los que ya no se puede reasignar curva: tienen movimientos o están en una programación de productividad,
      * así que sus unidades ya entraron a trazabilidad o están reservadas para trabajarse.
@@ -357,15 +358,17 @@ class ProductionOrderCurveService
 
         return true;
     }
+
     /**
      * Calcula una reasignación de curva sin escribir nada: pasa unidades de una o varias órdenes (los orígenes) a otra.
      * Por origen y talla descuenta lo pedido de sus destinos marcados, en ese orden. Si lo pedido supera lo disponible, el
-     * origen es la misma orden, está cancelado o está repetido, no hay plan para ese origen y queda su error.
+     * origen es la misma orden, está cancelado o está repetido, sus cantidades no son válidas (sizeErrors) o no pide ninguna
+     * unidad, no hay plan para ese origen y queda su error; sin unidades tampoco queda como origen.
      *
      * @param  array<int, array{production_order_id: int, selected_rows: array<int, string>, reassigned_details: array<int, array>}>  $origins
      * @return array{updates: array<int, int>, origins: array<int, int>, errors: array<int, array<int, string>>}
-     *         updates: cantidad nueva por id de ProductionOrderDetailQuantities; origins: ids de los lotes de origen;
-     *         errors: mensajes por posición del origen en la lista.
+     *                                                                                                           updates: cantidad nueva por id de ProductionOrderDetailQuantities; origins: ids de los lotes de origen;
+     *                                                                                                           errors: mensajes por posición del origen en la lista.
      */
     public function planReassignment(array $origins, ?int $production_order_id): array
     {
@@ -414,6 +417,17 @@ class ProductionOrderCurveService
 
             $seen[$origin_id] = true;
             $requested = [];
+            $size_errors = [];
+
+            foreach ((array) ($origin['reassigned_details'] ?? []) as $detail) {
+                $size_errors = [...$size_errors, ...$this->sizeErrors(is_array($detail) ? ($detail['sizes'] ?? null) : null, false)];
+            }
+
+            if ($size_errors) {
+                $errors[$index] = array_values(array_unique($size_errors));
+
+                continue;
+            }
 
             foreach ((array) ($origin['reassigned_details'] ?? []) as $detail) {
                 foreach ((array) ($detail['sizes'] ?? []) as $size) {
@@ -428,6 +442,12 @@ class ProductionOrderCurveService
                         $requested[$size_id] = ($requested[$size_id] ?? 0) + $quantity;
                     }
                 }
+            }
+
+            if (! $requested) {
+                $errors[$index][] = 'Este lote no entrega ninguna unidad: indica al menos una talla con cantidad.';
+
+                continue;
             }
 
             $origin_details = $details_by_origin->get($origin_id, collect());

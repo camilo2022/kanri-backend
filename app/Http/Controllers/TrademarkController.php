@@ -103,7 +103,7 @@ use App\Traits\ApiResponser;
  *     schema="TrademarkRequest",
  *     type="object",
  *     required={"group_id", "name", "description", "logo"},
- *     description="Se envía como `multipart/form-data` (`logo[file]`, `logo[photo_type_id]`…).",
+ *     description="Se envía como `multipart/form-data` (`logo[file]`, `logo[photo_type_id]`…). Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos.",
  *     @OA\Property(property="group_id", type="integer", description="Grupo de la marca.", example=66),
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre las marcas.", example="LUNA MÍA"),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="LÍNEA DE JEANS PARA DAMA"),
@@ -320,6 +320,7 @@ class TrademarkController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TrademarkRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(

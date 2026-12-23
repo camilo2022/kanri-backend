@@ -111,7 +111,7 @@ use App\Traits\ApiResponser;
  *     schema="PersonRequest",
  *     type="object",
  *     required={"document_type_id", "document", "names", "last_names", "gender_id", "birth_date", "blood_type_id", "address", "phone"},
- *     description="Se envía como `multipart/form-data` para poder adjuntar la foto. Las reglas de `document` y `phone` difieren entre crear y editar (ver cada operación).",
+ *     description="Se envía como `multipart/form-data` para poder adjuntar la foto. Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos. Las reglas de `document` y `phone` difieren entre crear y editar (ver cada operación).",
  *     @OA\Property(property="document_type_id", type="integer", description="Tipo de documento activo.", example=422),
  *     @OA\Property(property="document", type="string", description="Único. Además debe cumplir alguna de las reglas (`settings.validations`) del tipo de documento; si no cumple ninguna, el error lista los mensajes de esas reglas.", example="1037612458"),
  *     @OA\Property(property="names", type="string", pattern="^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$", description="Solo letras y espacios.", example="VALENTINA"),
@@ -364,6 +364,7 @@ class PersonController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/PersonRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(

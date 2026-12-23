@@ -63,6 +63,19 @@ class TransformationStatusTest extends TestCase
         }
     }
 
+    public function test_a_badly_shaped_body_answers_validation_errors(): void
+    {
+        $send = fn (array $data) => $this->postJson('/api/technical_sheets/transformations/store', $data)->assertStatus(422);
+
+        $send(['product_stara' => 'abc'])->assertJsonValidationErrors(['product_stara']);
+        $send(['technical_sheet' => ['technical_sheet_details' => 'abc']])->assertJsonValidationErrors(['technical_sheet.technical_sheet_details']);
+        $send(['technical_sheet' => ['supplies' => 'abc']])->assertJsonValidationErrors(['technical_sheet.supplies']);
+        $send(['technical_sheet' => ['supplies' => [['abc']]]])->assertJsonMissingValidationErrors(['technical_sheet.supplies']);
+        $send(['production_order' => ['production_order_details' => 'abc']])->assertJsonValidationErrors(['production_order.production_order_details']);
+        $send(['production_order' => ['production_order_details' => ['abc', ['destination' => 'NACIONAL'], ['model_type' => ['abc']]]]])
+            ->assertJsonValidationErrors(['production_order.production_order_details.1.model_type', 'production_order.production_order_details.2.model_type']);
+    }
+
     public function test_every_process_brings_a_valid_status(): void
     {
         $this->send(TechnicalSheet::REVIEW, ['Otro', TechnicalSheetDetail::REVIEW])

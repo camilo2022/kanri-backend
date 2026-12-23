@@ -265,6 +265,44 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame('No se puede reasignar curva a un lote Cancelado.', $this->errorOf($this->save($reassignment)->assertStatus(422), 'reassigned_origins'));
     }
 
+    public function test_reassigned_quantities_are_validated_and_an_origin_without_units_is_rejected(): void
+    {
+        $origin = $this->order($this->sheet, 'Y', ProductionOrder::APPROVED);
+        $origin_curve = $this->make('ProductionOrderDetail', ['production_order_id' => $origin->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL']);
+        $origin_quantity = $this->make('ProductionOrderDetailQuantities', ['production_order_detail_id' => $origin_curve->id, 'size_id' => $this->sizes[1]->id, 'quantity' => 5]);
+        $reassignment = fn ($quantity) => ['id' => $this->order->id, 'reasigned_curve' => true, 'reassigned_origins' => [[
+            'production_order_id' => $origin->id, 'selected_rows' => ['NACIONAL'], 'reassigned_details' => [['location' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => $quantity]]]],
+        ]]];
+        $key = 'reassigned_origins.0.reassigned_details';
+
+        foreach ([-5, 0.5, 'abc', 100001] as $quantity) {
+            $this->assertSame('La cantidad debe ser un número entero de 0 a 100.000.', $this->errorOf($this->save($reassignment($quantity))->assertStatus(422), $key));
+        }
+
+        $this->assertSame('Este lote no entrega ninguna unidad: indica al menos una talla con cantidad.', $this->errorOf($this->save($reassignment(0))->assertStatus(422), $key));
+        $this->assertStringContainsString('se piden 6 y hay 5', $this->errorOf($this->save($reassignment(6))->assertStatus(422), $key));
+
+        $this->assertSame(5, (int) $origin_quantity->fresh()->quantity);
+        $this->assertSame(0, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', ProductionOrder::class)->count());
+
+        $this->save($reassignment(3))->assertStatus(200);
+        $this->assertSame(2, (int) $origin_quantity->fresh()->quantity);
+        $this->assertSame(1, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', ProductionOrder::class)->count());
+    }
+
+    public function test_lot_details_without_a_text_type_answer_validation_errors_when_creating_and_editing(): void
+    {
+        $data = ['production_order_details' => ['abc', ['destination' => 'NACIONAL'], ['model_type' => ['abc']]]];
+        $keys = ['production_order_details.1.model_type', 'production_order_details.2.model_type'];
+
+        $this->actingAs($this->makeUser(['technical_sheets.production_orders.store']), 'sanctum')
+            ->postJson('/api/technical_sheets/production_orders/store', $data)->assertStatus(422)->assertJsonValidationErrors($keys);
+        $this->actingAs($this->makeUser(['technical_sheets.production_orders.update']), 'sanctum')
+            ->putJson('/api/technical_sheets/production_orders/update/'.$this->order->id, $data)->assertStatus(422)->assertJsonValidationErrors($keys);
+        $this->actingAs($this->makeUser(['technical_sheets.production_orders.store']), 'sanctum')
+            ->postJson('/api/technical_sheets/production_orders/store', ['production_order_details' => 'abc'])->assertStatus(422)->assertJsonValidationErrors(['production_order_details']);
+    }
+
     public function test_only_one_date_changed_is_a_change(): void
     {
         $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);

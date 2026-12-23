@@ -312,7 +312,7 @@ class TransformationStoreRequest extends FormRequest
                 }
             }
 
-            $product_stara = $this->input('product_stara');
+            $product_stara = is_array($this->input('product_stara')) ? $this->input('product_stara') : [];
 
             if (!empty($product_stara) && filled($product_stara['code'] ?? null) && is_string($product_stara['code'])) {
                 $validations = collect(Trademark::find($product_stara['trademark_id'] ?? null)?->settings?->validations ?? [])->reject(fn ($item) => ! empty($item->deleted_at));
@@ -373,7 +373,11 @@ class TransformationStoreRequest extends FormRequest
 
             $supply_type_ids = [];
 
-            foreach ($this->input('technical_sheet.supplies', []) as $key => $supply_id) {
+            foreach (is_array($this->input('technical_sheet.supplies')) ? $this->input('technical_sheet.supplies') : [] as $key => $supply_id) {
+                if (! is_scalar($supply_id)) {
+                    continue;
+                }
+
                 $supply_type_id = Supply::with('supply_type')->find($supply_id)?->supply_type->first()?->id;
 
                 if ($supply_type_id && in_array($supply_type_id, $supply_type_ids)) {
@@ -408,7 +412,7 @@ class TransformationStoreRequest extends FormRequest
                 }
             }
 
-            foreach ($this->input('technical_sheet.technical_sheet_details', []) as $detail) {
+            foreach (is_array($this->input('technical_sheet.technical_sheet_details')) ? $this->input('technical_sheet.technical_sheet_details') : [] as $detail) {
 
                 $settings = $detail['settings'] ?? [];
                 $id = $detail['model_id'] ?? null;
@@ -660,7 +664,12 @@ class TransformationStoreRequest extends FormRequest
             $without_units = [];
             $with_units = false;
 
-            foreach ($this->input('production_order.production_order_details', []) as $index => $detail) {
+            foreach (is_array($this->input('production_order.production_order_details')) ? $this->input('production_order.production_order_details') : [] as $index => $detail) {
+                // Lo que no es un detalle con su tipo en texto lo responden las reglas (array, required, in)
+                if (! is_array($detail) || ! is_string($detail['model_type'] ?? null)) {
+                    continue;
+                }
+
                 $model = $detail['model_type'];
                 $destination = $detail['destination'] ?? null;
 
@@ -730,7 +739,7 @@ class TransformationStoreRequest extends FormRequest
     {
         $technical_sheet = $this->input('technical_sheet');
 
-        foreach ($technical_sheet['technical_sheet_details'] ?? [] as $index => $detail) {
+        foreach (is_array($technical_sheet['technical_sheet_details'] ?? null) ? $technical_sheet['technical_sheet_details'] : [] as $index => $detail) {
             if (isset($detail['settings']['dinamic']['insert_values'])) {
                 $technical_sheet['technical_sheet_details'][$index]['settings']['dinamic']['insert_values']
                     = filter_var(
@@ -752,7 +761,7 @@ class TransformationStoreRequest extends FormRequest
         $this->merge(['reasigned_curve' => $this->boolean('reasigned_curve')]);
 
         // El producto STARA de una transformación siempre es de la marca STARA DENIM
-        if (filled($this->input('product_stara'))) {
+        if (is_array($this->input('product_stara')) && filled($this->input('product_stara'))) {
             $this->merge(['product_stara' => array_merge($this->input('product_stara'), [
                 'trademark_id' => Trademark::where('name', 'STARA DENIM')->value('id'),
             ])]);

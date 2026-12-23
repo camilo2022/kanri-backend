@@ -108,7 +108,7 @@ use Illuminate\Support\Str;
  *     schema="TechnicalSheetRequest",
  *     type="object",
  *     required={"date", "code", "product_id", "collection_id", "garment_type_id", "subgroup_id", "wash_tone_id", "color_id", "waistband_type_id", "measure_of_waistband", "boot_type_id", "yoke_type_id", "back_type_id", "pattern_maker_id", "physical_sample", "number_of_buttons", "photo_d", "photo_t", "supplies"},
- *     description="Se envía como `multipart/form-data` para adjuntar las fotos. Los ids de catálogo deben ser de su catálogo y estar activos.",
+ *     description="Se envía como `multipart/form-data` para adjuntar las fotos. Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos. Los ids de catálogo deben ser de su catálogo y estar activos.",
  *     @OA\Property(property="date", type="string", format="date", description="Formato `Y-m-d`, no posterior a hoy.", example="2026-05-14"),
  *     @OA\Property(property="code", type="string", maxLength=11, description="Único entre las fichas.", example="FT-2026-014"),
  *     @OA\Property(property="product_id", type="integer", description="Producto de la ficha. Cada producto tiene una sola ficha.", example=312),
@@ -162,7 +162,7 @@ use Illuminate\Support\Str;
  * @OA\Schema(
  *     schema="TechnicalSheetUpdateRequest",
  *     type="object",
- *     description="Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan (cada uno exige `model_type`, `model_id` y `status`; si no se envía `settings` se conservan los guardados y si se envía, aunque vacío, se reemplazan), los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
+ *     description="Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan (cada uno exige `model_type`, `model_id` y `status`; si no se envía `settings` se conservan los guardados y si se envía, aunque vacío, se reemplazan), los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado", "Cancelado"}, example="En revision")
  * )
  */
@@ -368,6 +368,7 @@ class TechnicalSheetController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TechnicalSheetUpdateRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(

@@ -62,7 +62,7 @@ use App\Traits\ModelTypes;
  *     schema="TransformationRequest",
  *     type="object",
  *     required={"technical_sheet_id", "product", "technical_sheet", "production_order"},
- *     description="Crea, a partir de una ficha técnica original, una referencia nueva: producto, ficha, producto STARA opcional y lote con su curva. Se envía como `multipart/form-data` (las fotos son opcionales: si no se sube `file`, se copia la foto de la ficha original con `photo_d.id` / `photo_t.id`).",
+ *     description="Crea, a partir de una ficha técnica original, una referencia nueva: producto, ficha, producto STARA opcional y lote con su curva. Se envía como `multipart/form-data` (las fotos son opcionales: si no se sube `file`, se copia la foto de la ficha original con `photo_d.id` / `photo_t.id`). Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos.",
  *     @OA\Property(property="technical_sheet_id", type="integer", description="Ficha técnica original de la que se deriva la nueva (queda en `model_id` de la ficha nueva).", example=905),
  *     @OA\Property(property="reasigned_curve", type="boolean", description="Si es verdadero, `reassigned_origins` es obligatorio y se reasigna curva de esos lotes al lote nuevo. Ojo: el nombre del campo lleva una sola `s` (`reasigned`).", example=false),
  *     @OA\Property(
@@ -261,6 +261,7 @@ class TransformationController extends Controller
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TransformationRequest")),
      *         @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/TransformationRequest"))
      *     ),
      *     @OA\Response(
@@ -424,6 +425,7 @@ class TransformationController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TechnicalSheetUpdateRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(

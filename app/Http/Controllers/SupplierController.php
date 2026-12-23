@@ -124,7 +124,7 @@ use Illuminate\Support\Arr;
  *     schema="SupplierRequest",
  *     type="object",
  *     required={"supplier_type_id", "name", "description", "settings"},
- *     description="Se envía como `multipart/form-data` con claves anidadas (`settings[code]`, `person[names]`, `account_bank[bank_certificate][file]`…). `person` se exige si el tipo de proveedor tiene `has_person`; `account_bank`, si tiene `has_account_bank`.",
+ *     description="Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. El certificado bancario (obligatorio si el tipo de proveedor tiene `has_account_bank`) solo viaja por multipart. Se envía como `multipart/form-data` con claves anidadas (`settings[code]`, `person[names]`, `account_bank[bank_certificate][file]`…). `person` se exige si el tipo de proveedor tiene `has_person`; `account_bank`, si tiene `has_account_bank`.",
  *     @OA\Property(property="supplier_type_id", type="integer", description="Tipo de proveedor. Decide qué bloques se piden. Al editar no cambia el tipo asociado.", example=423),
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre los proveedores.", example="CONFECCIONES LA ESTRELLA S.A.S."),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="TALLER SATÉLITE DE CONFECCIÓN DE JEAN"),
@@ -300,6 +300,7 @@ class SupplierController extends Controller
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplierRequest")),
      *         @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/SupplierRequest"))
      *     ),
      *     @OA\Response(
@@ -422,6 +423,7 @@ class SupplierController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplierRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(
