@@ -509,6 +509,12 @@ class ProductionOrderTest extends TestCase
         $this->assertSame(3, $this->order->production_order_details()->where('model_id', $other_piece->id)->first()->settings->quantity);
         $this->assertTrue($this->order->production_order_details()->where('model_id', $roll->id)->exists());
 
+        // NACIONAL es el único destino con unidades: quitarlo dejaría el lote en 0
+        $this->edit(['removed_details' => [['model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL']]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['production_order_details.'.Product::class.'.NACIONAL.model_id' => 'El lote no puede quedar sin unidades: al menos un destino debe tener curva.']);
+        $this->edit(['production_order_details' => [$this->curve('MEDELLIN', 5, 6)]])->assertOk();
+
         $this->edit(['removed_details' => [
             ['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id],
             ['model_type' => Supply::class, 'model_id' => $roll->id],
@@ -518,9 +524,28 @@ class ProductionOrderTest extends TestCase
         $this->assertFalse($this->order->production_order_details()->where('model_id', $piece->id)->exists());
         $this->assertFalse($this->order->production_order_details()->where('model_id', $roll->id)->exists());
         $this->assertTrue($this->order->production_order_details()->where('model_id', $other_piece->id)->exists());
-        $curve = $this->order->production_order_details()->where('model_type', Product::class)->first();
+        $curve = $this->order->production_order_details()->where('model_type', Product::class)->where('destination', 'NACIONAL')->first();
         $this->assertSame(0, (int) $curve->production_order_detail_quantities()->sum('quantity'));
         $this->assertSame([$this->sizes[1]->id => 10], $this->fabricQuantities());
+
+        $this->edit(['removed_details' => [['model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'MEDELLIN']]])->assertStatus(422);
+    }
+
+    public function test_a_cancelled_lot_does_not_receive_reassigned_curve(): void
+    {
+        $this->actingAsUpdater('ProductionOrder');
+        $origin = $this->order($this->sheet, 'Y', 'ZT7770001');
+        $reassignment = ['reasigned_curve' => true, 'reassigned_origins' => [[
+            'production_order_id' => $origin->id, 'selected_rows' => ['NACIONAL'], 'reassigned_details' => [['location' => 'NACIONAL', 'sizes' => []]],
+        ]]];
+
+        $this->edit($reassignment)->assertJsonMissingValidationErrors(['reassigned_origins']);
+        $this->edit($reassignment + ['status' => ProductionOrder::CANCELLED])->assertStatus(422)->assertJsonValidationErrors(['reassigned_origins' => 'No se puede reasignar curva a un lote Cancelado.']);
+
+        $this->order->status = ProductionOrder::CANCELLED;
+        $this->order->save();
+
+        $this->edit($reassignment)->assertStatus(422)->assertJsonValidationErrors(['reassigned_origins' => 'No se puede reasignar curva a un lote Cancelado.']);
     }
 
     public function test_what_cannot_be_removed_is_rejected(): void

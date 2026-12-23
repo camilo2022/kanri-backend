@@ -100,6 +100,10 @@ class ProductionOrderStoreRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             if ($this->boolean('reasigned_curve')) {
+                if ($receiver_error = app(ProductionOrderCurveService::class)->receiverError($this->input('status'))) {
+                    $validator->errors()->add('reassigned_origins', $receiver_error);
+                }
+
                 $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
 
                 $reassign_origins = $this->input('reassigned_origins');

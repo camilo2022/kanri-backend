@@ -255,6 +255,52 @@ class ProductionOrderCurveService
     }
 
     /**
+     * Error si una edición de la curva deja el lote sin unidades. El total es lo guardado por destino, con las tallas que llegan
+     * encima y en 0 los destinos que se quitan ($zeroed_ids, de removalPlan). Un destino puede quedar en 0; el lote entero, no.
+     *
+     * @param  array<int, mixed>  $details
+     * @param  array<int, int>  $zeroed_ids
+     */
+    public function emptyCurveError(int $production_order_id, array $details, array $zeroed_ids = []): ?string
+    {
+        $sent = collect($details)->filter(fn ($detail) => is_array($detail) && ($detail['model_type'] ?? null) === Product::class);
+        $stored = ProductionOrderDetail::with('production_order_detail_quantities')
+            ->where('production_order_id', $production_order_id)
+            ->where('model_type', Product::class)
+            ->get();
+        $total = 0;
+
+        foreach ($stored as $stored_detail) {
+            if (in_array($stored_detail->id, $zeroed_ids)) {
+                continue;
+            }
+
+            $sizes = $stored_detail->production_order_detail_quantities
+                ->mapWithKeys(fn ($row) => [(int) $row->size_id => (int) $row->quantity])
+                ->all();
+
+            foreach ($sent->where('destination', $stored_detail->destination) as $detail) {
+                foreach ((array) ($detail['sizes'] ?? []) as $size) {
+                    if (is_array($size) && isset($size['size_id'])) {
+                        $sizes[(int) $size['size_id']] = (int) ($size['quantity'] ?? 0);
+                    }
+                }
+            }
+
+            $total += array_sum($sizes);
+        }
+
+        // Los destinos que la edición agrega
+        foreach ($sent as $detail) {
+            if (! $stored->contains('destination', $detail['destination'] ?? null)) {
+                $total += (int) collect((array) ($detail['sizes'] ?? []))->sum(fn ($size) => is_array($size) ? (int) ($size['quantity'] ?? 0) : 0);
+            }
+        }
+
+        return $total > 0 ? null : 'El lote no puede quedar sin unidades: al menos un destino debe tener curva.';
+    }
+
+    /**
      * Si los elementos de `production_order_details` que llegan son iguales a lo guardado: la curva de cada destino (producto y
      * unidades por talla), las cantidades de la tela por talla (sin importar en qué fila están) y la cantidad de cada pieza o
      * rollo. Un elemento que no existe aún cuenta como cambio.
@@ -427,6 +473,15 @@ class ProductionOrderCurveService
         }
 
         return ['updates' => $updates, 'origins' => $links, 'errors' => $errors];
+    }
+
+    /**
+     * Error si el lote que recibe la curva está o queda Cancelado ($status es el que llega o, si no llega, el guardado): un lote
+     * cancelado no puede ser origen, así que las unidades que recibiera no se podrían sacar.
+     */
+    public function receiverError(?string $status): ?string
+    {
+        return $status === ProductionOrder::CANCELLED ? 'No se puede reasignar curva a un lote Cancelado.' : null;
     }
 
     /**

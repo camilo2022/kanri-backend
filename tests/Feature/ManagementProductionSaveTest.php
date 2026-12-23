@@ -235,6 +235,36 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame([$this->sizes[1]->id => 15, $this->sizes[2]->id => 8], $this->curveQuantities());
     }
 
+    public function test_editing_the_curve_does_not_leave_the_lot_without_units(): void
+    {
+        $curve = fn (string $destination, ?int $id, int $first, int $second) => ['id' => $id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => $destination, 'sizes' => [
+            ['size_id' => $this->sizes[1]->id, 'quantity' => $first], ['size_id' => $this->sizes[2]->id, 'quantity' => $second],
+        ]];
+
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$curve('NACIONAL', $this->curve->id, 0, 0)]])->assertStatus(422);
+        $this->assertSame('El lote no puede quedar sin unidades: al menos un destino debe tener curva.', $this->errorOf($response, 'curve'));
+        $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 8], $this->curveQuantities());
+
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$curve('NACIONAL', $this->curve->id, 0, 0), $curve('MEDELLIN', null, 5, 0)]])->assertStatus(200);
+        $this->assertSame([$this->sizes[1]->id => 0, $this->sizes[2]->id => 0], $this->curveQuantities(), 'un destino sí puede quedar en 0');
+    }
+
+    public function test_a_cancelled_lot_does_not_receive_reassigned_curve(): void
+    {
+        $origin = $this->order($this->sheet, 'Y', ProductionOrder::APPROVED);
+        $reassignment = ['id' => $this->order->id, 'reasigned_curve' => true, 'reassigned_origins' => [[
+            'production_order_id' => $origin->id, 'selected_rows' => ['NACIONAL'], 'reassigned_details' => [['location' => 'NACIONAL', 'sizes' => []]],
+        ]]];
+
+        $this->assertNull($this->errorOf($this->save($reassignment), 'reassigned_origins'));
+        $this->assertSame('No se puede reasignar curva a un lote Cancelado.', $this->errorOf($this->save($reassignment + ['status' => ProductionOrder::CANCELLED])->assertStatus(422), 'reassigned_origins'));
+
+        $this->order->status = ProductionOrder::CANCELLED;
+        $this->order->save();
+
+        $this->assertSame('No se puede reasignar curva a un lote Cancelado.', $this->errorOf($this->save($reassignment)->assertStatus(422), 'reassigned_origins'));
+    }
+
     public function test_only_one_date_changed_is_a_change(): void
     {
         $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
@@ -517,6 +547,9 @@ class ManagementProductionSaveTest extends TestCase
         foreach (['technical_sheet_id', 'cut', 'status', 'production_place', 'priority', 'color_id', 'production_order_details'] as $field) {
             $this->assertContains($field, $this->errorKeys($response), "al crear, {$field} es obligatorio");
         }
+
+        $this->assertSame('Debes ingresar la tela y la curva del lote.', $this->errorOf($response, 'production_order_details'));
+        $this->assertSame('Debes ingresar la tela y la curva del lote.', $this->errorOf($this->save(['production_order_details' => []]), 'production_order_details'));
 
         $new_product = $this->make('Product', ['code' => 'ZTMN'.random_int(100, 999), 'trademark_id' => $this->product->trademark_id, 'subcategory_id' => $this->product->subcategory_id]);
         $new_sheet = $this->sheet($new_product);

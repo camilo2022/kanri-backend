@@ -81,6 +81,8 @@ class ProductionOrderSaveRequest extends FormRequest
         return [
             'date.before_or_equal' => 'No puede ser posterior a :date.',
             'cut.regex' => 'Debe ser una sola letra de la A a la Z.',
+            'production_order_details.required' => 'Debes ingresar la tela y la curva del lote.',
+            'production_order_details.min' => 'Debes ingresar la tela y la curva del lote.',
         ];
     }
 
@@ -312,6 +314,10 @@ class ProductionOrderSaveRequest extends FormRequest
             $stored_dates = $this->storedDates($order);
 
             if ($this->boolean('reasigned_curve')) {
+                if ($receiver_error = app(ProductionOrderCurveService::class)->receiverError($status)) {
+                    $validator->errors()->add('reassigned_origins', $receiver_error);
+                }
+
                 $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
 
                 $reassign_origins = $this->input('reassigned_origins');
@@ -403,6 +409,13 @@ class ProductionOrderSaveRequest extends FormRequest
                 if (! collect($details)->contains(fn ($detail) => ($detail['model_type'] ?? null) === Product::class)) {
                     $validator->errors()->add('curve', 'Es obligatorio.');
                 }
+            }
+
+            // Editar la curva no deja el lote sin unidades (si además recibe curva de otro lote, esas unidades entran después)
+            if ($editing && ! $this->boolean('reasigned_curve') && ! $validator->errors()->has('curve')
+                && collect($details)->contains(fn ($detail) => is_array($detail) && ($detail['model_type'] ?? null) === Product::class)
+                && $empty_error = $curve_service->emptyCurveError($order->id, $details)) {
+                $validator->errors()->add('curve', $empty_error);
             }
 
             // Lugar y proveedor van en pareja: el satélite exige proveedor

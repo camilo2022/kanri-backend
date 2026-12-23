@@ -147,6 +147,10 @@ class ProductionOrderUpdateRequest extends FormRequest
             }
 
             if ($this->boolean('reasigned_curve')) {
+                if ($receiver_error = app(ProductionOrderCurveService::class)->receiverError($this->has('status') ? $this->input('status') : $order->status)) {
+                    $validator->errors()->add('reassigned_origins', $receiver_error);
+                }
+
                 $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
 
                 $reassign_origins = $this->input('reassigned_origins');
@@ -230,6 +234,13 @@ class ProductionOrderUpdateRequest extends FormRequest
                 foreach ($removed_input as $index => $item) {
                     if ($sent_keys->contains(($item['model_type'] ?? '').':'.($item['model_id'] ?? '').':'.($item['destination'] ?? ''))) {
                         $validator->errors()->add("removed_details.$index", 'No se puede quitar y cambiar el mismo elemento en la misma edición.');
+                    }
+                }
+
+                // Quitar destinos no deja el lote sin unidades (si además recibe curva de otro lote, esas unidades entran después)
+                if ($plan['zero_products'] && ! $this->boolean('reasigned_curve') && $empty_error = $curve_service->emptyCurveError($order->id, $details, $plan['zero_products'])) {
+                    foreach (ProductionOrderDetail::whereIn('id', $plan['zero_products'])->pluck('destination') as $destination) {
+                        $validator->errors()->add('production_order_details.'.Product::class.".$destination.model_id", $empty_error);
                     }
                 }
 
