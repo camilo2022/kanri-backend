@@ -31,6 +31,14 @@ class ProductionOrderSheetService
     }
 
     /**
+     * Error del estado de una ficha que nace con su lote (una transformación), o null si ese estado admite lotes.
+     */
+    public function newSheetError(mixed $status): ?string
+    {
+        return in_array($status, self::ALLOWED, true) ? null : 'La ficha nace con su lote: debe quedar En revisión o Aprobado.';
+    }
+
+    /**
      * Error al pasar un lote a Aprobado, o null si su ficha lo admite.
      */
     public function approvalError(mixed $sheet_id): ?string

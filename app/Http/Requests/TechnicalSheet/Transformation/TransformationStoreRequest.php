@@ -15,15 +15,18 @@ use App\Models\Subgroup;
 use App\Models\Supply;
 use App\Models\SupplyType;
 use App\Models\TechnicalSheet;
+use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
+use App\Services\ProductionOrderSheetService;
 use App\Services\ProductivityDetailService;
 use App\Services\TechnicalSheetContentService;
 use App\Services\TechnicalSheetDetailSettingsService;
+use App\Services\TechnicalSheetStatusService;
 use App\Services\ProductionOrderCurveService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -64,12 +67,12 @@ class TransformationStoreRequest extends FormRequest
             'reassigned_origins.*.reassigned_details' => ['required', 'array', 'min:1'],
             'product' => ['required', 'array'],
             'product.code' => ['required', 'string', 'max:20', 'unique:products,code'],
-            'product.trademark_id' => ['required', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID],
-            'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID],
+            'product.trademark_id' => ['required', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID . ',deleted_at,NULL'],
+            'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID . ',deleted_at,NULL'],
             'product_stara' => ['nullable', 'array'],
             'product_stara.code' => ['required_with:product_stara', 'string', 'max:20', 'unique:products,code'],
-            'product_stara.trademark_id' => ['required_with:product_stara', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID],
-            'product_stara.subcategory_id' => ['required_with:product_stara', 'same:product.subcategory_id', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID],
+            'product_stara.trademark_id' => ['required_with:product_stara', 'exists:subitems,id,item_id,' . Trademark::ITEM_ID . ',deleted_at,NULL'],
+            'product_stara.subcategory_id' => ['required_with:product_stara', 'same:product.subcategory_id', 'exists:subitems,id,item_id,' . Subcategory::ITEM_ID . ',deleted_at,NULL'],
             'technical_sheet' => ['required', 'array'],
             'technical_sheet.date' => ['required', 'date_format:Y-m-d', 'before_or_equal:now'],
             'technical_sheet.status' =>  ['required', 'in:' . implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
@@ -96,6 +99,7 @@ class TransformationStoreRequest extends FormRequest
             'technical_sheet.supplies' => ['required', 'array'],
             'technical_sheet.technical_sheet_details' => ['required', 'array'],
             'technical_sheet.technical_sheet_details.*' => ['sometimes', 'array'],
+            'technical_sheet.technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
             'technical_sheet.technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet.technical_sheet_details.*.settings' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.settings.dinamic' => ['sometimes', 'array'],
@@ -105,7 +109,7 @@ class TransformationStoreRequest extends FormRequest
             'technical_sheet.technical_sheet_details.*.settings.static.values' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.settings.static.insert_values' => ['required_with:technical_sheet_details.*.settings.static', 'boolean'],
             'production_order.cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
-            'production_order.status' =>  ['required', 'in:' . implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
+            'production_order.status' =>  ['required', 'in:' . implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED])],
             'production_order.production_order_details' => ['required', 'array', 'min:1', 'max:5'],
             'production_order.production_order_details.*.model_type' => ['required',  'in:' . Product::class],
             'production_order.production_order_details.*.model_id' => ['nullable', 'numeric'],
@@ -180,6 +184,21 @@ class TransformationStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // La ficha nace con su lote: queda En revisión o Aprobado, y Aprobado solo con todos sus procesos Aprobado
+            if (! $validator->errors()->has('technical_sheet.status')) {
+                $status_error = app(ProductionOrderSheetService::class)->newSheetError($this->input('technical_sheet.status'));
+
+                if (! $status_error && $this->input('technical_sheet.status') === TechnicalSheet::APPROVED) {
+                    $status_error = app(TechnicalSheetStatusService::class)->approvedError(
+                        collect($this->input('technical_sheet.technical_sheet_details'))->map(fn ($detail) => is_array($detail) ? ($detail['status'] ?? null) : null)
+                    );
+                }
+
+                if ($status_error) {
+                    $validator->errors()->add('technical_sheet.status', $status_error);
+                }
+            }
+
             // Una foto que llega por su id (sin archivo nuevo) se copia a la ficha nueva: solo puede ser la de la ficha de origen
             $origin = TechnicalSheet::with(['photo_d', 'photo_t'])->find($this->input('technical_sheet_id'));
 
@@ -355,11 +374,13 @@ class TransformationStoreRequest extends FormRequest
             $supply_type_ids = [];
 
             foreach ($this->input('technical_sheet.supplies', []) as $key => $supply_id) {
-                $supply = Supply::with('supply_type')->find($supply_id);
+                $supply_type_id = Supply::with('supply_type')->find($supply_id)?->supply_type->first()?->id;
 
-                if (in_array($supply?->supply_type->first()?->id, $supply_type_ids)) {
-                    $validator->errors()->add("supplies.$key", 'Solo se permite un insumo por tipo de insumo.');
+                if ($supply_type_id && in_array($supply_type_id, $supply_type_ids)) {
+                    $validator->errors()->add("supply.$supply_type_id", 'Solo se permite un insumo por tipo de insumo.');
                 }
+
+                $supply_type_ids[] = $supply_type_id;
             }
 
             $aux = [

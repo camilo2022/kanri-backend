@@ -82,4 +82,45 @@ class TechnicalSheetContentTest extends TestCase
         $this->putJson('/api/products/update/'.$product->id, ['trademark_id' => $own->id, 'subcategory_id' => $new_subcategory->id])->assertSuccessful();
         $this->assertSame($new_subcategory->id, $product->fresh()->subcategory_id);
     }
+
+    public function test_a_transformation_takes_one_supply_per_supply_type(): void
+    {
+        $this->actingAs($this->makeUser(['technical_sheets.transformations.store']), 'sanctum');
+        $type = $this->make('SupplyType', ['name' => 'ZTEST TIPO', 'description' => 'ZTEST', 'settings' => ['in_technical_sheet' => false]]);
+        $other_type = $this->make('SupplyType', ['name' => 'ZTEST TIPO DOS', 'description' => 'ZTEST DOS', 'settings' => ['in_technical_sheet' => false]]);
+        $supplies = collect(['UNO' => $type, 'DOS' => $type, 'TRES' => $other_type])->map(function ($supply_type, $name) {
+            $supply = $this->make('Supply', ['name' => 'ZTEST INSUMO '.$name, 'description' => 'ZTEST '.$name, 'settings' => ['values' => []]]);
+            $supply->supply_type()->attach($supply_type->id);
+
+            return $supply->id;
+        });
+
+        $send = fn (array $ids) => $this->postJson('/api/technical_sheets/transformations/store', ['technical_sheet' => ['supplies' => $ids]])->assertStatus(422);
+
+        $send([$supplies['UNO'], $supplies['TRES'], $supplies['DOS']])
+            ->assertJsonValidationErrors(['supply.'.$type->id => 'Solo se permite un insumo por tipo de insumo.'])
+            ->assertJsonMissingValidationErrors(['supply.'.$other_type->id]);
+
+        $send([$supplies['UNO'], $supplies['TRES']])->assertJsonMissingValidationErrors(['supply.'.$type->id, 'supply.'.$other_type->id]);
+    }
+
+    public function test_a_transformation_does_not_take_a_deactivated_trademark_or_subcategory(): void
+    {
+        $this->actingAs($this->makeUser(['technical_sheets.transformations.store']), 'sanctum');
+        $trademark = $this->make('Trademark', ['name' => 'ZTEST MARCA', 'description' => 'ZTEST A', 'settings' => ['validations' => []]]);
+        $gone_trademark = $this->make('Trademark', ['name' => 'ZTEST MARCA OTRA', 'description' => 'ZTEST B', 'settings' => ['validations' => []]]);
+        $subcategory = $this->make('Subcategory', ['name' => 'ZTEST SUBCATEGORIA', 'description' => 'ZTEST']);
+        $gone_subcategory = $this->make('Subcategory', ['name' => 'ZTEST SUBCATEGORIA DOS', 'description' => 'ZTEST DOS']);
+
+        $gone_trademark->delete();
+        $gone_subcategory->delete();
+
+        $send = fn ($trademark_id, $subcategory_id) => $this->postJson('/api/technical_sheets/transformations/store', [
+            'product' => ['code' => 'ZTC3', 'trademark_id' => $trademark_id, 'subcategory_id' => $subcategory_id],
+            'product_stara' => ['code' => 'ZTC4', 'subcategory_id' => $subcategory_id],
+        ])->assertStatus(422);
+
+        $send($gone_trademark->id, $gone_subcategory->id)->assertJsonValidationErrors(['product.trademark_id', 'product.subcategory_id', 'product_stara.subcategory_id']);
+        $send($trademark->id, $subcategory->id)->assertJsonMissingValidationErrors(['product.trademark_id', 'product.subcategory_id', 'product_stara.subcategory_id']);
+    }
 }

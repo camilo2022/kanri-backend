@@ -271,6 +271,11 @@ class ProductionOrderSaveRequest extends FormRequest
             $editing = $this->editing();
             $order = $this->order();
 
+            // Aquí settings solo lleva la prioridad: las líneas del trazo (largo y cantidad) tienen sus reglas en la orden de producción
+            if (collect($this->input('settings'))->contains(fn ($item) => is_array($item) && array_key_exists('large', $item))) {
+                $validator->errors()->add('settings', 'Las líneas del trazo se editan desde la orden de producción.');
+            }
+
             // Un id que no existe (o de un lote eliminado) no se edita
             if ($editing && ! $order) {
                 if (! $validator->errors()->has('id')) {

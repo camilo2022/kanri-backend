@@ -290,6 +290,17 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame(ProductionOrder::PENDING, $pending->fresh()->status, 'programarla no la aprueba');
     }
 
+    public function test_the_trace_lines_are_not_edited_from_here(): void
+    {
+        $this->order->settings = [['large' => '4.64', 'quantity' => '8']];
+        $this->order->save();
+
+        $response = $this->save(['id' => $this->order->id, 'settings' => [['large' => '900', 'quantity' => '1'], 'priority_checks' => ['sale' => true]]])->assertStatus(422);
+
+        $this->assertSame('Las líneas del trazo se editan desde la orden de producción.', $this->errorOf($response, 'settings'));
+        $this->assertSame([['large' => '4.64', 'quantity' => '8']], ProductionOrder::find($this->order->id)->traceLines());
+    }
+
     public function test_the_priority_and_the_trace_lines_of_a_lot_do_not_erase_each_other(): void
     {
         $this->order->settings = [['large' => '4.64', 'quantity' => '8'], ['large' => '3.47', 'quantity' => '21']];
