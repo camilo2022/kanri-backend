@@ -61,7 +61,7 @@ class ModulesAndSubmodulesSeeder extends Seeder
                     ['name' => 'Tipos de Persona', 'url' => '/person_types', 'icon' => 'FaUsers', 'permission' => 'person_types.all'],
                     ['name' => 'Bancos', 'url' => '/banks', 'icon' => 'FaLandmark', 'permission' => 'banks.all'],
                     ['name' => 'Tipos de Cuenta', 'url' => '/account_types', 'icon' => 'FaCcMastercard', 'permission' => 'account_types.all'],
-                    ['name' => 'Tipologia', 'url' => '/typologies', 'icon' => 'FaTypo3', 'permission' => 'typologies.all'],
+                    ['name' => 'Tipologías', 'url' => '/typologies', 'icon' => 'FaTypo3', 'permission' => 'typologies.all'],
                     ['name' => 'Tipos de Parada', 'url' => '/stop_types', 'icon' => 'FaStopCircle', 'permission' => 'stop_types.all'],
                     ['name' => 'Reglas', 'url' => '/rules', 'icon' => 'FaRuler', 'permission' => 'rules.all'],
                 ],
