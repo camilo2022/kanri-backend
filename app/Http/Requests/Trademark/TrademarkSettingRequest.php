@@ -73,10 +73,13 @@ class TrademarkSettingRequest extends FormRequest
         $validator->after(function ($validator) {
             foreach ($this->input('settings.validations', []) as $i => $v) {
                 $regex = $v['regex'] ?? null;
+                if (blank($regex)) {
+                    continue;
+                }
                 if (! is_string($regex) || @preg_match($regex, '') === false) {
                     $validator->errors()->add(
                         "settings.validations.$i.regex",
-                        'Debe ser una expresión regular válida.'
+                        'Debe ser una expresión regular válida, entre barras. Ej: /^[0-9]+$/'
                     );
                 }
             }

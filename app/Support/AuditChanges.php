@@ -43,6 +43,17 @@ class AuditChanges
 
     /** Campos que no son columna de su tabla: relaciones que se asocian o sincronizan. */
     public const FIELD_LABELS = [
+        'collection' => 'Colección',
+        'subgroup' => 'Subgrupo',
+        'garment_type' => 'Tipo de prenda',
+        'boot_type' => 'Tipo de bota',
+        'back_type' => 'Tipo de trasero',
+        'waistband_type' => 'Tipo de pretina',
+        'category' => 'Categoría',
+        'subcategory' => 'Subcategoría',
+        'wash_tone' => 'Tono de lavado',
+        'yoke_type' => 'Tipo de cotilla',
+        'operation' => 'Operación',
         'account_types' => 'Tipos de cuenta',
         'after_processes' => 'Procesos siguientes',
         'after_subprocesses' => 'Subprocesos siguientes',

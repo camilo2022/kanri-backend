@@ -5,6 +5,7 @@ namespace App\Http\Resources\Rule;
 use App\Traits\ModelTypes;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 
@@ -24,7 +25,9 @@ class RuleResource extends JsonResource
             ->mapWithKeys(function ($row) use ($class_to_key) {
                 $model_class = Relation::getMorphedModel($row->model_type) ?? $row->model_type;
                 $key = $class_to_key[$model_class] ?? null;
-                $model = $key ? $model_class::find($row->model_id) : null;
+                // Una condición desactivada se sigue mostrando con su nombre: la regla la conserva
+                $query = in_array(SoftDeletes::class, class_uses_recursive($model_class), true) ? $model_class::withTrashed() : $model_class::query();
+                $model = $key ? $query->find($row->model_id) : null;
 
                 return $model ? [$key => $model] : [];
             });

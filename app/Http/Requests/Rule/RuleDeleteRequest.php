@@ -39,7 +39,7 @@ class RuleDeleteRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador del tipo de trasero',
+            'id' => 'Identificador de la regla',
         ];
     }
 
