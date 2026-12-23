@@ -9183,8 +9183,8 @@
                                         "health_entity_id": "Entidad de Salud",
                                         "pension_fund_id": "Fondo de pensión",
                                         "compensation_fund_id": "Caja de compensación",
-                                        "start_date": "Fecha inicio",
-                                        "end_date": "Fecha fin"
+                                        "start_date": "Fecha Inicio de Contrato",
+                                        "end_date": "Fecha Fin de Contrato"
                                     },
                                     "errors": {
                                         "person_id": [
@@ -9306,12 +9306,12 @@
                                         "health_entity_id": "Entidad de Salud",
                                         "pension_fund_id": "Fondo de pensión",
                                         "compensation_fund_id": "Caja de compensación",
-                                        "start_date": "Fecha inicio",
-                                        "end_date": "Fecha fin"
+                                        "start_date": "Fecha Inicio de Contrato",
+                                        "end_date": "Fecha Fin de Contrato"
                                     },
                                     "errors": {
                                         "end_date": [
-                                            "Debe ser una fecha posterior a Fecha inicio."
+                                            "La fecha fin debe ser posterior a la fecha de inicio."
                                         ]
                                     }
                                 }
@@ -15273,6 +15273,16 @@
                         }
                     },
                     {
+                        "name": "for_employee",
+                        "in": "query",
+                        "description": "`true`/`1`: solo personas que pueden ser empleados: NATURALES y sin proveedor asociado. No excluye a quienes ya son empleados (para eso, `with_employee=false`). Si no se envía, todas.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": true
+                        }
+                    },
+                    {
                         "name": "column",
                         "in": "query",
                         "description": "Columna para ordenar. Solo se aplica junto con `dir`.",
@@ -15442,7 +15452,7 @@
                                     },
                                     "errors": {
                                         "document": [
-                                            "Debe de tener 10 digitos unicamente"
+                                            "Debe tener entre 6 y 10 dígitos."
                                         ],
                                         "phone": [
                                             "Debe tener 10 números"
@@ -15542,7 +15552,7 @@
                                     },
                                     "errors": {
                                         "names": [
-                                            "Formato inválido:\\n- Solo letras."
+                                            "Usa solo letras y espacios; no se permiten números ni símbolos."
                                         ],
                                         "photo": [
                                             "Extensión inválida. Permitidas jpg, jpeg, png."
@@ -17243,7 +17253,7 @@
                     "Workflow › Processes"
                 ],
                 "summary": "Editar un proceso",
-                "description": "Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
+                "description": "Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso sigue con subprocesos pero sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos; si se quita la marca de subprocesos el orden se conserva. No se puede quitar la marca de subprocesos mientras tenga subprocesos activos (422 en `settings.subprocesses`). Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
                 "operationId": "d3561e92c84dbb92a27ab3b7ef16c706",
                 "parameters": [
                     {
@@ -21006,6 +21016,25 @@
                                             },
                                             "type": "object"
                                         }
+                                    },
+                                    "rolls": {
+                                        "description": "Solo el puesto que registra la curva: metros realmente utilizados de cada rollo de la orden (todos sus rollos). Lo que no se utilizó queda disponible para otra orden de la misma tela.",
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "production_order_detail_id": {
+                                                    "description": "Detalle de rollo de la orden",
+                                                    "type": "integer",
+                                                    "example": 138772
+                                                },
+                                                "used": {
+                                                    "description": "Metros utilizados; máximo lo asignado o lo que el rollo tenga libre",
+                                                    "type": "number",
+                                                    "example": 40
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -22253,7 +22282,7 @@
                     "Authorization › Roles"
                 ],
                 "summary": "Editar un rol",
-                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. Cambiar el nombre no renombra los permisos que empiezan con el nombre anterior, y el nombre de los roles que el código busca por nombre (`assistant`) no se puede cambiar. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
+                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. El nombre técnico de un rol no se puede cambiar (es el prefijo de los nombres de sus permisos): enviar uno distinto del guardado responde 422 en `name`; si hay que renombrarlo, se hace por migración. Se puede enviar el mismo nombre. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "b1f8d6bb57415fda3fc006985628c510",
                 "parameters": [
                     {
@@ -27853,7 +27882,7 @@
                     "Typification › Supplies"
                 ],
                 "summary": "Importar insumos desde Excel",
-                "description": "Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte en texto (`file`, ruta en el disco `public`). El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
+                "description": "Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte (`file`, ruta en el disco `public`): el mismo Excel con las celdas con error en rojo y su motivo como comentario. El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
                 "operationId": "b64672328e5dd740837b458ddc1572f2",
                 "parameters": [
                     {
@@ -27941,7 +27970,7 @@
                                         "file": {
                                             "description": "Reporte de errores en el disco `public`.",
                                             "type": "string",
-                                            "example": "imports/errors_20260514_101500.txt"
+                                            "example": "imports/errors_20260514_101500.xlsx"
                                         }
                                     },
                                     "type": "object"
@@ -28497,7 +28526,7 @@
                                             "El nombre visible del campo ya ha sido tomado."
                                         ],
                                         "settings.form.0.rules.min": [
-                                            "El mínimo no puede ser mayor o igual al maximo."
+                                            "El mínimo no puede ser mayor o igual al máximo."
                                         ]
                                     }
                                 }
@@ -28751,7 +28780,7 @@
                                 "example": {
                                     "message": "Error de validación.",
                                     "attributes": {
-                                        "date": "Fecha de aporbación del producto",
+                                        "date": "Fecha de aprobación del producto",
                                         "technical_sheet_details": "Detalles de la ficha tecnica"
                                     },
                                     "errors": {
@@ -29516,7 +29545,7 @@
                                     },
                                     "errors": {
                                         "settings.validations.1.regex": [
-                                            "Ya ha sido tomado en la validación n° 1."
+                                            "Ya está registrado."
                                         ]
                                     }
                                 }
@@ -29853,7 +29882,7 @@
                                         "product.code": "Código de la Referencia del Producto",
                                         "product.trademark_id": "Marca",
                                         "product.subcategory_id": "Subcategoría",
-                                        "technical_sheet.date": "Fecha de aporbación del producto"
+                                        "technical_sheet.date": "Fecha de aprobación del producto"
                                     },
                                     "errors": {
                                         "product.code": [
@@ -29941,7 +29970,7 @@
                                 "example": {
                                     "message": "Error de validación.",
                                     "attributes": {
-                                        "date": "Fecha de aporbación del producto",
+                                        "date": "Fecha de aprobación del producto",
                                         "removed_details": "Subprocesos y operaciones quitados de la ficha"
                                     },
                                     "errors": {
@@ -31441,14 +31470,19 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "required": [
-                                    "permission_id"
-                                ],
                                 "properties": {
                                     "permission_id": {
-                                        "description": "Identificador del Permiso",
+                                        "description": "Identificador del Permiso. Obligatorio si no se envía permission_ids",
                                         "type": "integer",
                                         "example": 1
+                                    },
+                                    "permission_ids": {
+                                        "description": "Varios permisos en una sola acción (una sola entrada en el historial). Obligatorio si no se envía permission_id",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "example": 1
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -31585,14 +31619,19 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "required": [
-                                    "permission_id"
-                                ],
                                 "properties": {
                                     "permission_id": {
-                                        "description": "Identificador del Permiso",
+                                        "description": "Identificador del Permiso. Obligatorio si no se envía permission_ids",
                                         "type": "integer",
                                         "example": 1
+                                    },
+                                    "permission_ids": {
+                                        "description": "Varios permisos en una sola acción (una sola entrada en el historial). Obligatorio si no se envía permission_id",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "example": 1
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -36904,7 +36943,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "example": "Tipos de Documentos"
+                                "example": "Tipos de Documento"
                             },
                             "description": {
                                 "type": "string",
@@ -40428,7 +40467,7 @@
                     },
                     "item_id": {
                         "type": "integer",
-                        "example": 45
+                        "example": 46
                     },
                     "name": {
                         "type": "string",
@@ -41836,7 +41875,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "example": "Tipos de Personas"
+                                "example": "Tipos de Persona"
                             },
                             "description": {
                                 "type": "string",
