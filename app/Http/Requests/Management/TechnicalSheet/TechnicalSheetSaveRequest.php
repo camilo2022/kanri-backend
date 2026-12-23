@@ -18,7 +18,6 @@ use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\WashTone;
-use App\Services\CatalogService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use App\Services\TechnicalSheetDetailSettingsService;
@@ -139,8 +138,6 @@ class TechnicalSheetSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            app(CatalogService::class)->rejectDeactivatedTypologies($validator, $this->input('id'));
-
             if (! is_array($this->input('technical_sheet_details', [])) || ! is_array($this->input('supplies', []))) {
                 return;
             }

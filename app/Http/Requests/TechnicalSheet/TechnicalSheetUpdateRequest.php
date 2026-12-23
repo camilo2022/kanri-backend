@@ -20,7 +20,6 @@ use App\Models\Typology;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
-use App\Services\CatalogService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use App\Services\TechnicalSheetDetailSettingsService;
@@ -176,8 +175,6 @@ class TechnicalSheetUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            app(CatalogService::class)->rejectDeactivatedTypologies($validator, $this->route('id'));
-
             // La edición es parcial, pero debe llegar al menos un campo de la ficha (el id lo pone la ruta)
             $fields = collect($this->rules())->keys()->reject(fn ($field) => $field === 'id' || str_contains($field, '.'))->all();
 
