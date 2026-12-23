@@ -44,6 +44,8 @@ class AuditChanges
     /** Campos que no son columna de su tabla: relaciones que se asocian o sincronizan. */
     public const FIELD_LABELS = [
         'collection' => 'Colección',
+        'color' => 'Color',
+        'trademark' => 'Marca',
         'subgroup' => 'Subgrupo',
         'garment_type' => 'Tipo de prenda',
         'boot_type' => 'Tipo de bota',
