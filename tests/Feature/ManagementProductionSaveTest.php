@@ -290,6 +290,45 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame(ProductionOrder::PENDING, $pending->fresh()->status, 'programarla no la aprueba');
     }
 
+    public function test_the_priority_and_the_trace_lines_of_a_lot_do_not_erase_each_other(): void
+    {
+        $this->order->settings = [['large' => '4.64', 'quantity' => '8'], ['large' => '3.47', 'quantity' => '21']];
+        $this->order->save();
+
+        $this->save(['id' => $this->order->id, 'settings' => ['priority_checks' => ['sale' => true]]])->assertStatus(200);
+
+        $order = ProductionOrder::find($this->order->id);
+        $this->assertSame([['large' => '4.64', 'quantity' => '8'], ['large' => '3.47', 'quantity' => '21']], $order->traceLines(), 'guardar la prioridad conserva los trazos');
+        $this->assertTrue((bool) data_get($order->settings, 'priority_checks.sale'));
+
+        $order->settings = $order->mergedSettings([['large' => '5', 'quantity' => '3']]);
+        $order->save();
+
+        $order = ProductionOrder::find($this->order->id);
+        $this->assertSame([['large' => '5', 'quantity' => '3']], $order->traceLines(), 'los trazos nuevos reemplazan a los guardados');
+        $this->assertTrue((bool) data_get($order->settings, 'priority_checks.sale'), 'guardar los trazos conserva la prioridad');
+
+        $plain = new ProductionOrder;
+        $this->assertSame([['large' => '2', 'quantity' => '1']], $plain->mergedSettings([['large' => '2', 'quantity' => '1']]), 'sin prioridad sigue siendo la lista');
+    }
+
+    public function test_a_cancelled_sheet_admits_no_new_orders_nor_approvals_but_its_orders_can_still_be_cancelled(): void
+    {
+        $pending = $this->order($this->sheet, 'B', ProductionOrder::PENDING);
+        $this->sheet->status = TechnicalSheet::CANCELLED;
+        $this->sheet->save();
+
+        $this->assertContains('status', $this->errorKeys($this->save(['id' => $pending->id, 'status' => ProductionOrder::APPROVED])));
+        $this->assertSame(
+            'No se puede aprobar el lote: su ficha técnica está Cancelado. Debe estar En revisión o Aprobado.',
+            $this->errorOf($this->save(['id' => $pending->id, 'status' => ProductionOrder::APPROVED]), 'status')
+        );
+        $this->assertContains('technical_sheet_id', $this->errorKeys($this->save(['technical_sheet_id' => $this->sheet->id, 'cut' => 'C', 'status' => ProductionOrder::PENDING])));
+
+        $this->save(['id' => $pending->id, 'status' => ProductionOrder::CANCELLED])->assertStatus(200);
+        $this->assertSame(ProductionOrder::CANCELLED, $pending->fresh()->status);
+    }
+
     public function test_a_cancelled_order_is_not_reactivated_nor_scheduled_and_priority_still_edits(): void
     {
         $cancelled = $this->order($this->sheet, 'B', ProductionOrder::CANCELLED);

@@ -19,6 +19,7 @@ use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetContentService;
 use App\Services\TechnicalSheetDetailSettingsService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -50,7 +51,7 @@ class TechnicalSheetStoreRequest extends FormRequest
     {
         return [
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:now'],
-            'code' => ['required', 'string', 'max:11', 'unique:technical_sheets,code'],
+            'code' => ['required', 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code'],
             'product_id' => ['required', 'exists:products,id', 'unique:technical_sheets,product_id'],
             'collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
             'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
@@ -58,13 +59,13 @@ class TechnicalSheetStoreRequest extends FormRequest
             'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
             'waistband_type_id' => ['required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
-            'measure_of_waistband' => ['required', 'numeric', 'min:0'],
+            'measure_of_waistband' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:200'],
             'boot_type_id' => ['required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
             'yoke_type_id' => ['required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
             'back_type_id' => ['required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
             'pattern_maker_id' => ['required',  'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['required', 'boolean'],
-            'number_of_buttons' => ['required', 'integer', 'min:0'],
+            'number_of_buttons' => ['required', 'integer', 'min:0', 'max:50'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'description' => ['nullable', 'string', 'max:1000'],
             'photo_d' => ['required', 'array'],
@@ -112,7 +113,7 @@ class TechnicalSheetStoreRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'date' => 'Fecha de aporbación del producto',
+            'date' => 'Fecha de aprobación del producto',
             'product_id' => 'Identificador del producto',
             'collection_id' => 'Identificador de la colección',
             'garment_type_id' => 'Identificador del tipo de prenda',
@@ -168,6 +169,17 @@ class TechnicalSheetStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
+            $content_errors = app(TechnicalSheetContentService::class)->errors($this->input('technical_sheet_details'), $this->input('supplies'), null);
+
+            foreach ($content_errors as $key => $message) {
+                $validator->errors()->add($key, $message);
+            }
+
+            if ($content_errors) {
+                return;
+            }
+
             if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
                 return;
             }
@@ -205,7 +217,7 @@ class TechnicalSheetStoreRequest extends FormRequest
                     if ($filename !== $expectedName) {
                         $validator->errors()->add(
                             $field,
-                            "El nombre del archivo debe contener el código de referencia seguido del sufijo {$suffix}."
+                            "El archivo debe llamarse {$expectedName}."
                         );
                     }
                 }

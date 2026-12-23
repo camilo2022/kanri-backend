@@ -144,6 +144,38 @@ class ProductionOrder extends Model implements Auditable
         return $this->hasMany(ProductionOrderDetail::class);
     }
 
+    /**
+     * `settings` guarda dos cosas: las líneas del trazo (largo y cantidad; las pone la orden en Productos) y lo demás con
+     * nombre (`priority_checks`, de Gestión de producción). Sin lo demás es una lista; con ello, las líneas quedan con llave
+     * numérica junto a las llaves con nombre. Este método une lo que llega con lo guardado para que guardar una cosa no borre
+     * la otra: si llegan líneas reemplazan a las guardadas; si no, se conservan; las llaves con nombre que llegan pisan a
+     * las guardadas y las demás se conservan.
+     */
+    public function mergedSettings(mixed $sent): array|object
+    {
+        $stored = json_decode(json_encode($this->settings), true) ?: [];
+        $sent = is_array($sent) ? $sent : [];
+
+        $is_line = fn ($item) => is_array($item) && array_key_exists('large', $item);
+        $named = fn (array $settings) => array_filter($settings, fn ($key) => ! is_int($key) && ! ctype_digit((string) $key), ARRAY_FILTER_USE_KEY);
+
+        $lines = array_values(array_filter($sent, $is_line)) ?: array_values(array_filter($stored, $is_line));
+        $settings = $lines + array_merge($named($stored), $named($sent));
+
+        return $settings ?: (object) [];
+    }
+
+    /**
+     * Líneas del trazo, sin importar si `settings` es la lista sola o también trae llaves con nombre.
+     */
+    public function traceLines(): array
+    {
+        return array_values(array_filter(
+            json_decode(json_encode($this->settings), true) ?: [],
+            fn ($item) => is_array($item) && array_key_exists('large', $item)
+        ));
+    }
+
     public function rolls(): HasMany
     {
         return $this->hasMany(ProductionOrderDetail::class)

@@ -5,6 +5,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 use App\Services\PermissionService;
 use Carbon\Carbon;
 use App\Services\ProductivityDetailService;
+use App\Services\RollRedistributionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -50,6 +51,9 @@ class ProductivityDetailFinishRequest extends FormRequest
             'rolls' => ['nullable', 'array'],
             'rolls.*.production_order_detail_id' => ['required', 'integer', 'distinct'],
             'rolls.*.used' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'rolls.*.redistribute' => ['nullable', 'array'],
+            'rolls.*.redistribute.*.production_order_id' => ['required', 'integer'],
+            'rolls.*.redistribute.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
         ];
     }
 
@@ -119,6 +123,11 @@ class ProductivityDetailFinishRequest extends FormRequest
                     if ((float) $roll['used'] > $available) {
                         $validator->errors()->add("rolls.$i.used", sprintf('Del rollo %s solo hay %s m disponibles para esta orden.', $supply->name ?? '', $available));
                     }
+
+                    // Lo que sobró del rollo se puede pasar a otras órdenes de la misma tela
+                    foreach (app(RollRedistributionService::class)->errors($production_order_detail, (float) $roll['used'], $roll['redistribute'] ?? null) as $key => $message) {
+                        $validator->errors()->add("rolls.$i.$key", $message);
+                    }
                 }
 
                 if ($rolls->keys()->diff(collect($this->input('rolls'))->pluck('production_order_detail_id')->map(fn ($id) => (int) $id))->isNotEmpty()) {
@@ -182,6 +191,9 @@ class ProductivityDetailFinishRequest extends FormRequest
             'units' => 'Unidades hechas',
             'rolls' => 'Tela utilizada',
             'rolls.*.production_order_detail_id' => 'Rollo',
+            'rolls.*.redistribute' => 'Tela redistribuida',
+            'rolls.*.redistribute.*.production_order_id' => 'Orden que recibe',
+            'rolls.*.redistribute.*.quantity' => 'Metros redistribuidos',
             'rolls.*.used' => 'Metros utilizados',
         ];
     }

@@ -112,7 +112,7 @@ class AuditResolver
         'Variant' => 'Variante',
         'WaistbandType' => 'Tipo de Pretina',
         'WashTone' => 'Tono de Lavado',
-        'YokeType' => 'Tipo de Canesú',
+        'YokeType' => 'Tipo de Cotilla',
     ];
 
     /** Columnas que sirven de nombre legible, en orden de preferencia. */

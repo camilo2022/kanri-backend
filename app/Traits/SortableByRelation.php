@@ -28,6 +28,8 @@ use ReflectionMethod;
  *   'detail_955'   => 'technical_sheet.technical_sheet_details[model_type=App\Models\Process,model_id=955].status'
  *                                                                            filtros de un salto entre corchetes (columna=valor, separados por coma)
  *   'reference'    => ['…product.code', 'production_order_detail.…cut']      varias rutas: se ordena por la primera y desempata con las siguientes
+ *   'group'        => 'trademark.group.name:keyed'                           el primer salto es una llave de la lista hacia un catálogo pequeño:
+ *                                                                            el dato se calcula una vez por registro del catálogo (ver orderBySortKey)
  *
  * Relaciones que se pueden recorrer: BelongsTo, HasOne/HasMany, MorphTo (con tipo) y MorphToMany (directa o inversa). Se
  * resuelve en SQL con un subquery por relación, de la tabla de la lista hacia afuera, y no carga relaciones en PHP. Cada
@@ -98,6 +100,12 @@ trait SortableByRelation
                 continue;
             }
 
+            if (str_ends_with($path, ':keyed')) {
+                $this->orderBySortKey($query, substr($path, 0, -6), $dir);
+
+                continue;
+            }
+
             $subquery = $this->relationSortSubquery($path);
 
             $query->orderByRaw('('.$subquery->toSql().') is null', $subquery->getBindings())
@@ -112,13 +120,49 @@ trait SortableByRelation
         return $query;
     }
 
-    protected function relationSortSubquery(string $path, string $mode = 'text'): Builder
+    /**
+     * Ruta marcada con `:keyed`: el primer salto es una llave de la propia lista (BelongsTo: la marca del producto) y el dato
+     * depende solo de ella (el grupo de esa marca). Se calcula una vez por cada registro relacionado y se une a la lista, en
+     * vez de repetir el subquery por cada fila: 18.000 productos tienen 34 marcas. Solo conviene si la tabla relacionada es
+     * pequeña frente a la lista (un catálogo); con una tabla grande es más lento que el subquery por fila.
+     */
+    protected function orderBySortKey(Builder $query, string $path, string $dir): void
+    {
+        $segments = explode('.', $path);
+        $first = $segments[0];
+        $relation = count($segments) > 2 && method_exists($this, $first) ? $this->{$first}() : null;
+
+        if (! $relation instanceof BelongsTo || $relation instanceof MorphTo) {
+            throw new InvalidArgumentException("La ruta [{$path}:keyed] debe empezar por una relación BelongsTo y seguir con otra relación.");
+        }
+
+        $mode = 'text';
+
+        $related = $relation->getRelated();
+        $join = 'sort_join_'.(count($query->getQuery()->joins ?? []) + 1);
+
+        $values = (clone $related)->setTable('sort_base')->newQuery()
+            ->withoutGlobalScopes($relation->getQuery()->removedScopes())
+            ->from($related->getTable(), 'sort_base')
+            ->select('sort_base.'.$relation->getOwnerKeyName().' as sort_key')
+            ->selectSub($this->relationSortSubquery(implode('.', array_slice($segments, 1)), $mode, $related, 'sort_base'), 'sort_value');
+
+        if ($query->getQuery()->columns === null) {
+            $query->select($this->getTable().'.*');
+        }
+
+        $query->leftJoinSub($values, $join, $join.'.sort_key', '=', $this->qualifyColumn($relation->getForeignKeyName()))
+            ->orderByRaw($query->getQuery()->getGrammar()->wrap($join.'.sort_value').' is null')
+            ->orderBy($join.'.sort_value', $dir);
+    }
+
+    protected function relationSortSubquery(string $path, string $mode = 'text', ?Model $base = null, ?string $base_table = null): Builder
     {
         $segments = explode('.', $path);
         $column = array_pop($segments);
 
-        $parent = $this;
-        $parent_table = $this->getTable();
+        $parent = $base ?? $this;
+        $parent_table = $base_table ?? $this->getTable();
         $subquery = null;
 
         foreach ($segments as $hop => $segment) {

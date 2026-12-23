@@ -13,7 +13,7 @@ use Intervention\Image\ImageManager;
 
 class FileService
 {
-    public function save($model, $file, $file_type_id, $file_subtype_id, $disk = 'public', $folder = 'files')
+    public function save($model, $file, $file_type_id, $file_subtype_id, $disk = 'public', $folder = 'files', ?string $name_suffix = null)
     {
         $folder = $this->record_folder($model, $folder);
 
@@ -43,34 +43,36 @@ class FileService
         }
 
         // Un archivo por modelo/tipo/subtipo: al subir otro se reemplaza el anterior (si el nombre fuera parte de la
-        // identidad se crearía otro registro y la relación seguiría mostrando el viejo)
+        // identidad se crearía otro registro y la relación seguiría mostrando el viejo). Con $name_suffix es uno por cada
+        // final de nombre: la ficha técnica tiene dos fotos del mismo subtipo, la delantera (-D) y la trasera (-T)
+        $identity = [
+            'model_id' => $model->id,
+            'model_type' => get_class($model),
+            'file_type_id' => $file_type_id,
+            'file_subtype_id' => $file_subtype_id,
+        ];
+
         $previous = File::query()
-            ->where('model_id', $model->id)
-            ->where('model_type', get_class($model))
-            ->where('file_type_id', $file_type_id)
-            ->where('file_subtype_id', $file_subtype_id)
+            ->where($identity)
+            ->when($name_suffix, fn ($query) => $query->where('name', 'like', '%'.$name_suffix))
             ->first();
 
         if ($previous && $previous->path && $previous->path !== $path) {
             Storage::disk($disk)->delete($previous->path);
         }
 
-        return File::updateOrCreate(
-            [
-                'model_id' => $model->id,
-                'model_type' => get_class($model),
-                'file_type_id' => $file_type_id,
-                'file_subtype_id' => $file_subtype_id,
-            ],
-            [
-                'name' => pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
-                'path' => $path,
-                'mime' => $file->getMimeType(),
-                'extension' => $file->getClientOriginalExtension(),
-                'size' => $file->getSize(),
-                'metadata' => $metadata,
-            ]
-        );
+        $record = $previous ?? new File($identity);
+        $record->fill([
+            'name' => pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+            'path' => $path,
+            'mime' => $file->getMimeType(),
+            'extension' => $file->getClientOriginalExtension(),
+            'size' => $file->getSize(),
+            'metadata' => $metadata,
+        ]);
+        $record->save();
+
+        return $record;
     }
 
     // A diferencia de save, siempre crea un archivo nuevo: un registro puede tener varios del mismo subtipo y settings dice a qué pertenece cada uno

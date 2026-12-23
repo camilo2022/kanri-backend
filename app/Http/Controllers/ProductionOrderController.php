@@ -523,7 +523,7 @@ class ProductionOrderController extends Controller
     public function find(ProductionOrderFindRequest $request, $id)
     {
         try {
-            $production_order = ProductionOrder::with(['technical_sheet' => ['product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']], 'products', 'garment_type', 'subgroup', 'collection', 'photo_d', 'photo_t'], 'production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'pieces', 'rolls' => ['model' => ['supply_type', 'production_order_details']], 'reassignments' => ['model' => ['technical_sheet' => ['product']]], 'derivatives' => ['model' => ['technical_sheet' => ['product']]]])
+            $production_order = ProductionOrder::with(['technical_sheet' => ['product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']], 'products', 'garment_type', 'subgroup', 'collection', 'photo_d', 'photo_t'], 'production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'pieces', 'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status']]], 'reassignments' => ['model' => ['technical_sheet' => ['product']]], 'derivatives' => ['model' => ['technical_sheet' => ['product']]]])
                 ->findOrFail($id);
 
             return $this->successResponse(
@@ -587,7 +587,7 @@ class ProductionOrderController extends Controller
             $production_order->pocket_fabric = $request->boolean('pocket_fabric');
             $production_order->observation = $request->input('observation');
             $production_order->status = $request->input('status');
-            $production_order->settings = $request->input('settings');
+            $production_order->settings = $production_order->mergedSettings($request->input('settings'));
             $production_order->production_place = $request->input('production_place');
 
             $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
@@ -706,10 +706,15 @@ class ProductionOrderController extends Controller
         try {
             $production_order = ProductionOrder::findOrFail($id);
 
-            foreach (['efficiency', 'cut', 'width', 'observation', 'status', 'settings'] as $field) {
+            foreach (['efficiency', 'cut', 'width', 'observation', 'status'] as $field) {
                 if ($request->has($field)) {
                     $production_order->{$field} = $request->input($field);
                 }
+            }
+
+            // Las líneas del trazo reemplazan a las guardadas; lo demás de settings (prioridad) se conserva
+            if ($request->has('settings')) {
+                $production_order->settings = $production_order->mergedSettings($request->input('settings'));
             }
 
             if ($request->has('pocket_fabric')) {
@@ -857,12 +862,11 @@ class ProductionOrderController extends Controller
                         }
 
                     } else {
-                        // Lo realmente utilizado del rollo (`used`) lo registra el primer proceso al finalizar: editar lo
-                        // asignado en la orden no lo borra ni lo cambia
-                        $used = $production_order_detail->settings->used ?? null;
+                        // Lo realmente utilizado del rollo (`used`) lo registra el primer proceso al finalizar, y de qué orden
+                        // vino tela redistribuida (`from`) lo deja esa orden: editar lo asignado no los borra ni los cambia
                         $production_order_detail->settings = array_merge(
-                            collect($production_order_detail_item['settings'] ?? [])->except('used')->all(),
-                            $used !== null ? ['used' => $used] : []
+                            collect($production_order_detail_item['settings'] ?? [])->except(['used', 'from'])->all(),
+                            collect((array) $production_order_detail->settings)->only(['used', 'from'])->filter(fn ($value) => $value !== null)->all()
                         );
                         $production_order_detail->save();
                     }
@@ -1014,7 +1018,7 @@ class ProductionOrderController extends Controller
                 'production_order_details' => ['production_order_detail_quantities', 'model'],
                 'fabric' => ['model'],
                 'pieces',
-                'rolls' => ['model' => ['supply_type', 'production_order_details']],
+                'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status']]],
                 'derivatives' => ['production_order' => ['technical_sheet' => ['product']]],
                 'reassignments' => ['model' => ['technical_sheet' => ['product']]],
                 'supplier',

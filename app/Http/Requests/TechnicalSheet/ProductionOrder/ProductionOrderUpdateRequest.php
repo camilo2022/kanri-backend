@@ -15,6 +15,7 @@ use App\Models\TechnicalSheet;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductionOrderSheetService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -52,7 +53,7 @@ class ProductionOrderUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:production_orders,id'],
-            'efficiency' => ['sometimes', 'required', 'numeric', 'min:1'],
+            'efficiency' => ['sometimes', 'required', 'numeric', 'min:1', 'max:100'],
             'cut' => ['sometimes', 'required', 'string', 'regex:/^[A-Z]$/'],
             'fabric_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
@@ -77,8 +78,8 @@ class ProductionOrderUpdateRequest extends FormRequest
             'removed_details.*.model_id' => ['required', 'integer'],
             'removed_details.*.destination' => ['nullable', 'string', 'in:NACIONAL,MEDELLIN,STARA'],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.*.large' => ['required', 'numeric'],
-            'settings.*.quantity' => ['required', 'integer', 'min:1', 'distinct'],
+            'settings.*.large' => ['required', 'numeric', 'gt:0', 'max:100'],
+            'settings.*.quantity' => ['required', 'integer', 'min:1', 'max:100000', 'distinct'],
             'strokes_file' => ['nullable', 'array'],
             'strokes_file.file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
         ];
@@ -125,7 +126,7 @@ class ProductionOrderUpdateRequest extends FormRequest
     private function traceLines(mixed $lines): array
     {
         return collect(json_decode(json_encode($lines), true) ?? [])
-            ->filter(fn ($line) => is_array($line))
+            ->filter(fn ($line) => is_array($line) && array_key_exists('large', $line))
             ->map(fn ($line) => (float) ($line['large'] ?? 0).'|'.(int) ($line['quantity'] ?? 0))
             ->sort()
             ->values()
@@ -187,10 +188,10 @@ class ProductionOrderUpdateRequest extends FormRequest
                 $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
             }
 
-            // Un lote no pasa a Aprobado si su ficha técnica está Pendiente
+            // Un lote no pasa a Aprobado si su ficha técnica no está En revisión o Aprobado
             if ($this->has('status') && $this->input('status') === ProductionOrder::APPROVED && $order->status !== ProductionOrder::APPROVED
-                && TechnicalSheet::where('id', $order->technical_sheet_id)->where('status', TechnicalSheet::PENDING)->exists()) {
-                $validator->errors()->add('status', 'No se puede aprobar el lote: su ficha técnica está Pendiente. Debe estar En revisión o Aprobado.');
+                && $sheet_error = app(ProductionOrderSheetService::class)->approvalError($order->technical_sheet_id)) {
+                $validator->errors()->add('status', $sheet_error);
             }
 
             if ($curve_service->isStarted($order->id)) {
@@ -388,6 +389,10 @@ class ProductionOrderUpdateRequest extends FormRequest
                         );
                     }
 
+                    if ($product_error = app(ProductionOrderSheetService::class)->productError($order->technical_sheet, $destination, $detail['model_id'])) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $product_error);
+                    }
+
                     if (array_sum(array_column($detail['sizes'], 'quantity')) === 0) {
                         $validator->errors()->add(
                             "production_order_details.$model.$destination.model_id",
@@ -505,8 +510,8 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                 }
 
-                if ($model === Piece::class && (! is_numeric($quantity) || $quantity <= 0)) {
-                    $validator->errors()->add("production_order_details.$index.settings.quantity", 'La cantidad de la pieza debe ser un valor numérico mayor que cero.');
+                if ($model === Piece::class && $piece_error = app(ProductionOrderSheetService::class)->pieceQuantityError($quantity)) {
+                    $validator->errors()->add("production_order_details.$index.settings.quantity", $piece_error);
                 }
 
                 if ($model === Color::class) {

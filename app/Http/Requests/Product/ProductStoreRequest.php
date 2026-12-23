@@ -6,6 +6,7 @@ use App\Models\Subcategory;
 use App\Models\Trademark;
 use App\Services\PermissionService;
 use App\Services\ProductSetService;
+use App\Services\ReferenceFormatService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -35,8 +36,8 @@ class ProductStoreRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'max:20', 'unique:products,code'],
-            'trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
-            'subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID],
+            'trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
+            'subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
             'reference_relation' => ['nullable', 'boolean'],
             'technical_sheet_id' => ['nullable', 'exists:technical_sheets,id'],
             'products' => ['nullable', 'array'],
@@ -67,30 +68,10 @@ class ProductStoreRequest extends FormRequest
             }
 
             if (filled($this->input('trademark_id')) && filled($this->input('code'))) {
-                $trademark = Trademark::find($this->input('trademark_id'));
-                $code = $this->input('code');
-                $code = is_string($code) ? $code : '';
-                $isValid = false;
-                $messages = [];
+                $format_error = app(ReferenceFormatService::class)->error($this->input('trademark_id'), $this->input('code'));
 
-                foreach ($trademark?->settings?->validations ?? [] as $item) {
-                    if (! empty($item->deleted_at)) {
-                        continue;
-                    }
-
-                    if (@preg_match($item->regex, $code) === 1) {
-                        $isValid = true;
-                        break;
-                    }
-                    $messages[] = $item->message;
-                }
-
-                if (! $isValid) {
-                    $validator->errors()->add(
-                        'code',
-                        "No cumple con ninguna de las validaciones:\n• ".
-                            implode("\n• ", $messages)
-                    );
+                if ($format_error) {
+                    $validator->errors()->add('code', $format_error);
                 }
             }
         });

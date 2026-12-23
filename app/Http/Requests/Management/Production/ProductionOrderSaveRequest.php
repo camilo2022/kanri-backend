@@ -14,6 +14,7 @@ use App\Models\TechnicalSheet;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductionOrderSheetService;
 use App\Services\ProductionPlanService;
 use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
@@ -125,13 +126,6 @@ class ProductionOrderSaveRequest extends FormRequest
         $probe = (new ProductionOrder)->forceFill(['production_place' => $place, 'technical_sheet_id' => $sheet_id, 'cut' => $cut]);
 
         return app(ProductivityDetailService::class)->branchError($probe, $process);
-    }
-
-    private function getNextCut(string $cut): ?string
-    {
-        $cut = mb_strtoupper(trim($cut), 'UTF-8');
-
-        return preg_match('/^[A-Y]$/', $cut) ? chr(ord($cut) + 1) : null;
     }
 
     /**
@@ -361,10 +355,14 @@ class ProductionOrderSaveRequest extends FormRequest
                 $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
             }
 
-            // Un lote no pasa a Aprobado si su ficha técnica está Pendiente
-            if ($this->has('status') && $this->input('status') === ProductionOrder::APPROVED && $order?->status !== ProductionOrder::APPROVED
-                && TechnicalSheet::where('id', $sheet_id)->where('status', TechnicalSheet::PENDING)->exists()) {
-                $validator->errors()->add('status', 'No se puede aprobar el lote: su ficha técnica está Pendiente. Debe estar En revisión o Aprobado.');
+            // Solo una ficha En revisión o Aprobado admite lotes nuevos, y un lote no pasa a Aprobado si su ficha no lo está
+            $sheets = app(ProductionOrderSheetService::class);
+
+            if (! $editing && $sheet_error = $sheets->creationError($sheet_id)) {
+                $validator->errors()->add('technical_sheet_id', $sheet_error);
+            } elseif ($this->has('status') && $this->input('status') === ProductionOrder::APPROVED && $order?->status !== ProductionOrder::APPROVED
+                && $sheet_error = $sheets->approvalError($sheet_id)) {
+                $validator->errors()->add('status', $sheet_error);
             }
 
             if ($order && $curve_service->isStarted($order->id)) {
@@ -381,25 +379,13 @@ class ProductionOrderSaveRequest extends FormRequest
             $current_cut = $this->has('cut') ? mb_strtoupper(trim((string) $this->cut), 'UTF-8') : '';
 
             if ($sheet_id && $current_cut && ! $validator->errors()->has('cut')) {
-                // Los lotes borrados conservan su letra: cuentan igual que los demás
-                $same_sheet = ProductionOrder::withTrashed()->where('technical_sheet_id', $sheet_id);
-
-                if ((clone $same_sheet)->where('cut', $current_cut)->when($this->id, fn ($query) => $query->where('id', '!=', $this->id))->exists()) {
-                    $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
-                } elseif ($this->id === null) {
-                    $last_production_order = $same_sheet->orderByDesc('id')->first();
-
-                    if ($last_production_order) {
-                        $expectedCut = $this->getNextCut($last_production_order->cut);
-
-                        if ($expectedCut === null) {
-                            $validator->errors()->add('cut', 'No se pueden crear más lotes: el último lote de esta referencia es el Z.');
-                        } elseif ($current_cut !== $expectedCut) {
-                            $validator->errors()->add('cut', 'No es consecutivo.');
-                        }
-                    } elseif ($current_cut !== 'A') {
-                        $validator->errors()->add('cut', 'El primer corte de esta ficha técnica debe ser A.');
+                // Los lotes borrados conservan su letra: cuentan igual que los demás. Uno nuevo además es consecutivo
+                if ($this->id === null) {
+                    if ($cut_error = $sheets->newCutError($sheet_id, $current_cut)) {
+                        $validator->errors()->add('cut', $cut_error);
                     }
+                } elseif (ProductionOrder::withTrashed()->where('technical_sheet_id', $sheet_id)->where('cut', $current_cut)->where('id', '!=', $this->id)->exists()) {
+                    $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
                 }
             }
 
@@ -453,6 +439,12 @@ class ProductionOrderSaveRequest extends FormRequest
                     continue;
                 }
 
+                if ($model === Piece::class && $piece_error = $sheets->pieceQuantityError(data_get($detail, 'settings.quantity'))) {
+                    $validator->errors()->add("production_order_details.$index.settings.quantity", $piece_error);
+
+                    continue;
+                }
+
                 if ($model === Product::class) {
                     $size_errors = app(ProductionOrderCurveService::class)->sizeErrors($detail['sizes'] ?? null);
 
@@ -469,12 +461,8 @@ class ProductionOrderSaveRequest extends FormRequest
                     }
 
                     // NACIONAL y MEDELLIN llevan el producto de la ficha; STARA, uno de sus productos STARA
-                    $right_product = $destination === 'STARA'
-                        ? (bool) $technical_sheet?->products->contains('id', (int) $detail['model_id'])
-                        : (int) $detail['model_id'] === (int) $technical_sheet?->product_id;
-
-                    if ($destination && ! $right_product) {
-                        $validator->errors()->add($cell, "El producto no corresponde al destino $destination de la ficha técnica.");
+                    if ($product_error = $sheets->productError($technical_sheet, $destination, $detail['model_id'])) {
+                        $validator->errors()->add($cell, $product_error);
                     }
 
                     // Al editar, la curva de un destino que ya existe se cambia con su id: sin id se duplicaría la fila

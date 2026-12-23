@@ -28,6 +28,11 @@ class TechnicalSheet extends Model implements Auditable
 
     public const CANCELLED = 'Cancelado';
 
+    /** Tipo y subtipo de archivo de las fotos de la ficha (delantera y trasera): los únicos que la ficha lee. */
+    public const PHOTO_TYPE_ID = 3;
+
+    public const PHOTO_SUBTYPE_ID = 11;
+
     protected $fillable = [
         'model_id',
         'model_type',
@@ -174,16 +179,16 @@ class TechnicalSheet extends Model implements Auditable
     public function photo_d()
     {
         return $this->morphOne(File::class, 'model')
-            ->where('file_type_id', 3)
-            ->where('file_subtype_id', 11)
+            ->where('file_type_id', self::PHOTO_TYPE_ID)
+            ->where('file_subtype_id', self::PHOTO_SUBTYPE_ID)
             ->where('name', 'like', '%-D');
     }
 
     public function photo_t()
     {
         return $this->morphOne(File::class, 'model')
-            ->where('file_type_id', 3)
-            ->where('file_subtype_id', 11)
+            ->where('file_type_id', self::PHOTO_TYPE_ID)
+            ->where('file_subtype_id', self::PHOTO_SUBTYPE_ID)
             ->where('name', 'like', '%-T');
     }
 

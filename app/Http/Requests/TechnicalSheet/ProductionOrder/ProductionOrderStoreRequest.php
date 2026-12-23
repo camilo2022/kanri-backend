@@ -13,6 +13,7 @@ use App\Models\Supply;
 use App\Models\TechnicalSheet;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductionOrderSheetService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -42,7 +43,7 @@ class ProductionOrderStoreRequest extends FormRequest
     {
         return [
             'technical_sheet_id' => ['required', 'exists:technical_sheets,id'],
-            'efficiency' => ['required', 'numeric', 'min:1'],
+            'efficiency' => ['required', 'numeric', 'min:1', 'max:100'],
             'cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
             'fabric_id' => ['required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
@@ -63,8 +64,8 @@ class ProductionOrderStoreRequest extends FormRequest
             'production_order_details.*.model_id' => ['nullable', 'numeric'],
             'production_order_details.*.destination' => ['nullable', 'string', 'in:NACIONAL,MEDELLIN,STARA'],
             'settings' => ['required', 'array'],
-            'settings.*.large' => ['required', 'numeric'],
-            'settings.*.quantity' => ['required', 'integer', 'min:1', 'distinct'],
+            'settings.*.large' => ['required', 'numeric', 'gt:0', 'max:100'],
+            'settings.*.quantity' => ['required', 'integer', 'min:1', 'max:100000', 'distinct'],
             'strokes_file' => ['nullable', 'array'],
             'strokes_file.file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
             'strokes_file.strokes_file_id' => ['nullable', 'exists:files,id,model_type,'.ProductionOrder::class],
@@ -120,8 +121,8 @@ class ProductionOrderStoreRequest extends FormRequest
             }
 
             // Solo una ficha En revisión o Aprobado admite órdenes de producción
-            if (TechnicalSheet::where('id', $this->input('technical_sheet_id'))->where('status', TechnicalSheet::PENDING)->exists()) {
-                $validator->errors()->add('technical_sheet_id', 'No se pueden crear órdenes de producción para una ficha técnica Pendiente. Debe estar En revisión o Aprobado.');
+            if ($sheet_error = app(ProductionOrderSheetService::class)->creationError($this->input('technical_sheet_id'))) {
+                $validator->errors()->add('technical_sheet_id', $sheet_error);
             }
 
             // Si los datos básicos ya fallaron no hay nada coherente que validar a fondo (evita errores 500 con datos vacíos)
@@ -131,9 +132,9 @@ class ProductionOrderStoreRequest extends FormRequest
             $technical_sheet = TechnicalSheet::find($this->input('technical_sheet_id'));
             $product = Product::find($technical_sheet->product_id);
 
-            // Corte único por ficha, igual que al editar
-            if (ProductionOrder::withTrashed()->where('technical_sheet_id', $this->input('technical_sheet_id'))->where('cut', $this->input('cut'))->exists()) {
-                $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
+            // Corte único por ficha y consecutivo: el primero es A y cada lote nuevo sigue al último
+            if (! $validator->errors()->has('cut') && $cut_error = app(ProductionOrderSheetService::class)->newCutError($this->input('technical_sheet_id'), $this->input('cut'))) {
+                $validator->errors()->add('cut', $cut_error);
             }
 
             // Las filas de tela que llegan con id deben ser de esta orden (si no, se moverían de otra)
@@ -243,6 +244,10 @@ class ProductionOrderStoreRequest extends FormRequest
                         );
                     }
 
+                    if ($product_error = app(ProductionOrderSheetService::class)->productError($technical_sheet, $destination, $detail['model_id'])) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $product_error);
+                    }
+
                     if (array_sum(array_column($detail['sizes'], 'quantity')) === 0) {
                         $validator->errors()->add(
                             "production_order_details.$model.$destination.model_id",
@@ -265,6 +270,12 @@ class ProductionOrderStoreRequest extends FormRequest
                             "production_order_details.$index.settings.quantity",
                             'La cantidad de la pieza es obligatoria.'
                         );
+
+                        continue;
+                    }
+
+                    if ($piece_error = app(ProductionOrderSheetService::class)->pieceQuantityError($quantity)) {
+                        $validator->errors()->add("production_order_details.$index.settings.quantity", $piece_error);
 
                         continue;
                     }

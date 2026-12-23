@@ -4,6 +4,7 @@ namespace App\Http\Resources\Productivity\ProductivityDetail;
 
 use App\Models\Employee;
 use App\Services\ProductivityDetailService;
+use App\Services\RollRedistributionService;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
@@ -22,6 +23,11 @@ class ProductivityDetailResource extends JsonResource
         $workstation = $this->model;
         $process = $this->productivity->model;
         $creates_ingress = $service->createsIngress($process, $workstation);
+        // Rollos de la orden (con lo comprometido de cada rollo en todas las órdenes), para digitar al finalizar cuántos
+        // metros se utilizaron realmente
+        $rolls = $creates_ingress
+            ? $this->production_order->rolls()->with(['model' => ['production_order_details' => ['production_order:id,status']]])->get()
+            : collect();
         $counts_at_finish = $service->countsAtFinish($process, $workstation);
         $with_plus = $service->countsWithPlus($process, $workstation);
         $total_at_finish = $service->totalAtFinish($process, $workstation);
@@ -58,11 +64,9 @@ class ProductivityDetailResource extends JsonResource
                     'destinations' => $creates_ingress
                         ? ($counts_at_finish ? $service->pendingCurve($this->production_order, $workstation) : $service->destinations($this->production_order))
                         : [],
-                    // Rollos de la orden (con lo comprometido de cada rollo en todas las órdenes), para digitar al
-                    // finalizar cuántos metros se utilizaron realmente
-                    'rolls' => $creates_ingress
-                        ? $this->production_order->rolls()->with(['model' => ['production_order_details']])->get()
-                        : [],
+                    'rolls' => $rolls,
+                    // Órdenes que pueden recibir lo que sobre de cada rollo (misma tela, sin curva registrada), por detalle
+                    'roll_targets' => $rolls->mapWithKeys(fn ($roll) => [$roll->id => app(RollRedistributionService::class)->targets($roll)]),
                     // Medición del puesto (la suya o la heredada); con el +1, contadores del lote y lo que lleva el registro
                     'measurement' => $service->measurementOf($workstation),
                     'counts_at_finish' => $counts_at_finish,

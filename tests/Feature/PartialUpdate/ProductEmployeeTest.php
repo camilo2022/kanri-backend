@@ -39,6 +39,13 @@ class ProductEmployeeTest extends TestCase
         return array_keys(array_diff_assoc($this->attributes($record), $before));
     }
 
+    private function trademark(string $name): int
+    {
+        return $this->make('Trademark', ['name' => $name, 'description' => $name, 'settings' => ['validations' => [
+            ['id' => 1, 'regex' => '/^ZT/', 'message' => 'Debe iniciar con ZT', 'created_at' => now()->toDateString(), 'updated_at' => null, 'deleted_at' => null],
+        ]]])->id;
+    }
+
     private function product(array $attributes = []): Product
     {
         static $n = 0;
@@ -46,7 +53,7 @@ class ProductEmployeeTest extends TestCase
 
         return $this->make('Product', $attributes + [
             'code' => 'ZT'.$n.random_int(100, 999),
-            'trademark_id' => $this->catalog('Trademark', 'ZTEST MARCA '.$n.random_int(10, 99)),
+            'trademark_id' => $this->trademark('ZTEST MARCA '.$n.random_int(10, 99)),
             'subcategory_id' => $this->catalog('Subcategory', 'ZTEST SUBCATEGORIA '.$n.random_int(10, 99)),
         ]);
     }
@@ -57,7 +64,7 @@ class ProductEmployeeTest extends TestCase
         $this->actingAsUpdater('Product');
         $new = [
             'code' => 'ZTNUEVO1',
-            'trademark_id' => $this->catalog('Trademark', 'ZTEST MARCA DOS'),
+            'trademark_id' => $this->trademark('ZTEST MARCA DOS'),
             'subcategory_id' => $this->catalog('Subcategory', 'ZTEST SUBCATEGORIA DOS'),
         ];
 

@@ -365,10 +365,11 @@ class ManagementCollectionController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_d.file'),
-                    $request->integer('photo_d.photo_type_id'),
-                    $request->integer('photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             }
 
@@ -376,10 +377,11 @@ class ManagementCollectionController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_t.file'),
-                    $request->integer('photo_t.photo_type_id'),
-                    $request->integer('photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             }
 

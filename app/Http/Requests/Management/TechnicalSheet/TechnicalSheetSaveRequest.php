@@ -18,9 +18,13 @@ use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\WashTone;
+use App\Services\LotLockService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\ReferenceFormatService;
+use App\Services\TechnicalSheetContentService;
 use App\Services\TechnicalSheetDetailSettingsService;
+use App\Services\TechnicalSheetStatusService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -51,7 +55,7 @@ class TechnicalSheetSaveRequest extends FormRequest
 
         return [
             'id' => ['sometimes', 'exists:technical_sheets,id'],
-            'code' => ['nullable', 'required_unless:status,'.TechnicalSheetDetail::PENDING, 'string', 'max:11', 'unique:technical_sheets,code,'.$this->input('id').',id'],
+            'code' => ['nullable', 'required_unless:status,'.TechnicalSheetDetail::PENDING, 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code,'.$this->input('id').',id'],
             'collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID],
             'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID],
             'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID],
@@ -142,6 +146,17 @@ class TechnicalSheetSaveRequest extends FormRequest
                 return;
             }
 
+// Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
+            $content_errors = app(TechnicalSheetContentService::class)->errors($this->input('technical_sheet_details'), $this->input('supplies'), $this->filled('id') ? TechnicalSheet::find($this->input('id')) : null);
+
+            foreach ($content_errors as $key => $message) {
+                $validator->errors()->add($key, $message);
+            }
+
+            if ($content_errors) {
+                return;
+            }
+
             if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
                 return;
             }
@@ -168,6 +183,15 @@ class TechnicalSheetSaveRequest extends FormRequest
                 $validator->errors()->add('status', 'Una ficha técnica nueva siempre se crea en estado Pendiente.');
             }
 
+            // El estado de una ficha existente solo da los pasos permitidos
+            $status_service = app(TechnicalSheetStatusService::class);
+            $stored_statuses = TechnicalSheetDetail::where('technical_sheet_id', $this->input('id'))->get()->toBase()
+                ->mapWithKeys(fn ($detail) => [$detail->model_type.':'.$detail->model_id => $detail->status]);
+
+            if ($sheet && ! $validator->errors()->has('status') && $status_error = $status_service->transitionError($sheet, $this->input('status'))) {
+                $validator->errors()->add('status', $status_error);
+            }
+
             if (! $validator->errors()->hasAny(['id', 'product.id'])) {
                 if ($sheet && (int) $this->input('product.id') !== (int) $sheet->product_id) {
                     $validator->errors()->add('product.id', 'El producto no corresponde a esta ficha.');
@@ -176,23 +200,29 @@ class TechnicalSheetSaveRequest extends FormRequest
                 }
             }
 
-            // Con órdenes de producción el producto no cambia de marca (cambiarían las tallas), de subcategoría ni de referencia
-            if ($sheet && ! $validator->errors()->has('product.id') && $sheet->production_orders()->exists()) {
+            // Con lotes (no cancelados) el producto no cambia de marca (cambiarían las tallas), de subcategoría ni de referencia, ni la
+            // ficha de tipo de prenda
+            if ($sheet && ! $validator->errors()->has('product.id')) {
+                $lots = app(LotLockService::class);
                 $sheet_product = Product::find($sheet->product_id);
 
-                foreach (['trademark_id' => 'la marca', 'subcategory_id' => 'la subcategoría', 'code' => 'la referencia'] as $field => $label) {
-                    if ($sheet_product && (string) $sheet_product->{$field} !== (string) $this->input("product.$field")) {
-                        $validator->errors()->add("product.$field", "No se puede cambiar $label: el producto ya tiene órdenes de producción.");
+                if ($sheet_product) {
+                    $locked = [];
+                    foreach (['trademark_id' => 'la marca', 'subcategory_id' => 'la subcategoría', 'code' => 'la referencia'] as $field => $label) {
+                        $locked["product.$field"] = [$label, $this->input("product.$field"), $sheet_product->{$field}];
                     }
+                    $lots->rejectChanges($validator, $sheet_product, $locked);
                 }
+
+                $lots->rejectChanges($validator, $sheet, [
+                    'garment_type_id' => ['el tipo de prenda', $this->input('garment_type_id'), $sheet->garment_type_id],
+                ]);
             }
 
 
             $trademark = Trademark::find($this->input('product.trademark_id'));
             $code = $this->input('product.code');
             $code = is_string($code) ? $code : '';
-            $isValid = false;
-            $messages = [];
 
             // El formato se exige al crear o cambiar la referencia; las que ya existen y no cambian (las antiguas del Siver) se conservan
             $product = Product::find($this->input('product.id'));
@@ -202,13 +232,8 @@ class TechnicalSheetSaveRequest extends FormRequest
 
             if ($this->input('status') === TechnicalSheet::PENDING) {
                 // Una ficha Pendiente es una muestra: sus procesos no cambian de estado hasta que gerencia la pase a En revisión
-                foreach ($this->input('technical_sheet_details', []) as $index => $detail) {
-                    if (($detail['status'] ?? null) !== TechnicalSheetDetail::PENDING) {
-                        $validator->errors()->add(
-                            "technical_sheet_details.$index",
-                            'El proceso no puede cambiar de estado mientras la ficha esté Pendiente.'
-                        );
-                    }
+                foreach ($status_service->pendingErrors($stored_statuses, $this->input('technical_sheet_details', [])) as $index => $message) {
+                    $validator->errors()->add("technical_sheet_details.$index", $message);
                 }
 
                 $trademark_code = data_get($trademark, 'settings.code');
@@ -228,22 +253,10 @@ class TechnicalSheetSaveRequest extends FormRequest
                     );
                 }
             } elseif (! $code_unchanged) {
-                foreach ($trademark?->settings?->validations ?? [] as $item) {
-                    if (! empty($item->deleted_at)) {
-                        continue;
-                    }
-                    if (@preg_match($item->regex, $code) === 1) {
-                        $isValid = true;
-                        break;
-                    }
-                    $messages[] = $item->message;
-                }
+                $format_error = app(ReferenceFormatService::class)->error($this->input('product.trademark_id'), $code);
 
-                if (! $isValid) {
-                    $validator->errors()->add(
-                        'product.code',
-                        "El código del producto no cumple las siguientes validaciones:\n\n• ".implode("\n• ", $messages)
-                    );
+                if ($format_error) {
+                    $validator->errors()->add('product.code', $format_error);
                 }
             }
 
@@ -275,13 +288,11 @@ class TechnicalSheetSaveRequest extends FormRequest
 
             // Una ficha solo queda Aprobado si todos sus procesos están Aprobado (los que llegan y los que ya tenía)
             if ($this->input('status') === TechnicalSheet::APPROVED) {
-                $statuses = TechnicalSheetDetail::where('technical_sheet_id', $this->input('id'))->get()->toBase()
-                    ->mapWithKeys(fn ($detail) => [$detail->model_type.':'.$detail->model_id => $detail->status])
-                    ->merge($details
-                        ->mapWithKeys(fn ($detail) => [($detail['model_type'] ?? '').':'.($detail['model_id'] ?? '') => $detail['status'] ?? null]));
+                $statuses = $stored_statuses->merge($details
+                    ->mapWithKeys(fn ($detail) => [($detail['model_type'] ?? '').':'.($detail['model_id'] ?? '') => $detail['status'] ?? null]));
 
-                if ($statuses->contains(fn ($status) => $status !== TechnicalSheetDetail::APPROVED)) {
-                    $validator->errors()->add('status', 'La ficha solo puede quedar Aprobado si todos sus procesos están Aprobado.');
+                if ($approved_error = $status_service->approvedError($statuses)) {
+                    $validator->errors()->add('status', $approved_error);
                 }
             }
 

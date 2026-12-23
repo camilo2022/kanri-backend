@@ -170,7 +170,7 @@ class SupplyController extends Controller
     public function all(SupplyAllRequest $request, $supply_type_id)
     {
         try {
-            $supplies = Supply::with(['supply_type', 'production_order_details'])
+            $supplies = Supply::with(['supply_type', 'production_order_details' => ['production_order:id,status']])
                 ->whereHas('supply_type', fn ($r) => $r->where('id', $supply_type_id))
                 // Relacionados con otro insumo (los rollos de una tela): la fila de model_has_subitems va del insumo listado al otro
                 ->when($request->filled('supply_id'), fn ($query) => $query->whereIn('subitems.id', DB::table('model_has_subitems')

@@ -42,6 +42,7 @@ use App\Models\ProductivityDetail;
 use App\Models\Stop;
 use App\Models\Subprocess;
 use App\Services\ProductivityDetailService;
+use App\Services\RollRedistributionService;
 use App\Services\StandardRuleService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -1428,6 +1429,8 @@ class ProductivityDetailController extends Controller
                 $production_order_detail = $productivity_detail->production_order->rolls()->find($roll['production_order_detail_id']);
                 $production_order_detail->settings = array_merge((array) $production_order_detail->settings, ['used' => (float) $roll['used']]);
                 $production_order_detail->save();
+
+                app(RollRedistributionService::class)->apply($production_order_detail, $roll['redistribute'] ?? null);
             }
 
             foreach ($companions as $companion) {

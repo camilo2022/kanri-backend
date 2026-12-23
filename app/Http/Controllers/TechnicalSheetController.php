@@ -316,10 +316,11 @@ class TechnicalSheetController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_d.file'),
-                    $request->integer('photo_d.photo_type_id'),
-                    $request->integer('photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             }
 
@@ -327,10 +328,11 @@ class TechnicalSheetController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_t.file'),
-                    $request->integer('photo_t.photo_type_id'),
-                    $request->integer('photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             }
 
@@ -388,7 +390,7 @@ class TechnicalSheetController extends Controller
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"date": "Fecha de aporbación del producto", "technical_sheet_details": "Detalles de la ficha tecnica"},
+     *                 "attributes": {"date": "Fecha de aprobación del producto", "technical_sheet_details": "Detalles de la ficha tecnica"},
      *                 "errors": {"date": {"Debe ser una fecha anterior o igual a 2026-11-25."}}
      *             }
      *         )
@@ -430,10 +432,11 @@ class TechnicalSheetController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_d.file'),
-                    $request->integer('photo_d.photo_type_id'),
-                    $request->integer('photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             }
 
@@ -441,10 +444,11 @@ class TechnicalSheetController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_t.file'),
-                    $request->integer('photo_t.photo_type_id'),
-                    $request->integer('photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             }
 

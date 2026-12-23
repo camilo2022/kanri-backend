@@ -417,8 +417,9 @@ class ManagementProductionController extends Controller
                 }
             }
 
+            // Lo que llega de settings (prioridad) se une a lo guardado: las líneas del trazo del lote se conservan
             if ($request->has('settings') || $creating) {
-                $production_order->settings = $request->input('settings') ?: (object) [];
+                $production_order->settings = $production_order->mergedSettings($request->input('settings'));
             }
 
             // El proveedor solo existe en SATELITE: en BLESS queda vacío

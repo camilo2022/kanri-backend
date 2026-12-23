@@ -275,7 +275,7 @@ class TransformationController extends Controller
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"product.code": "Código de la Referencia del Producto", "product.trademark_id": "Marca", "product.subcategory_id": "Subcategoría", "technical_sheet.date": "Fecha de aporbación del producto"},
+     *                 "attributes": {"product.code": "Código de la Referencia del Producto", "product.trademark_id": "Marca", "product.subcategory_id": "Subcategoría", "technical_sheet.date": "Fecha de aprobación del producto"},
      *                 "errors": {"product.code": {"Ya está registrado."}}
      *             }
      *         )
@@ -331,10 +331,11 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('technical_sheet.photo_d.file'),
-                    $request->integer('technical_sheet.photo_d.photo_type_id'),
-                    $request->integer('technical_sheet.photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             } elseif ($request->input('technical_sheet.photo_d.id')) {
                 $original_file = File::find($request->input('technical_sheet.photo_d.id'));
@@ -348,10 +349,11 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('technical_sheet.photo_t.file'),
-                    $request->integer('technical_sheet.photo_t.photo_type_id'),
-                    $request->integer('technical_sheet.photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             } elseif ($request->input('technical_sheet.photo_t.id')) {
                 $original_file = File::find($request->input('technical_sheet.photo_t.id'));
@@ -444,7 +446,7 @@ class TransformationController extends Controller
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"date": "Fecha de aporbación del producto", "removed_details": "Subprocesos y operaciones quitados de la ficha"},
+     *                 "attributes": {"date": "Fecha de aprobación del producto", "removed_details": "Subprocesos y operaciones quitados de la ficha"},
      *                 "errors": {"date": {"Debe ser una fecha anterior o igual a 2026-11-25."}}
      *             }
      *         )
@@ -486,10 +488,11 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_d.file'),
-                    $request->integer('photo_d.photo_type_id'),
-                    $request->integer('photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             }
 
@@ -497,10 +500,11 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_t.file'),
-                    $request->integer('photo_t.photo_type_id'),
-                    $request->integer('photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             }
 

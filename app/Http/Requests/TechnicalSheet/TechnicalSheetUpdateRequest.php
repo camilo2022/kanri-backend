@@ -20,9 +20,13 @@ use App\Models\Typology;
 use App\Models\WaistbandType;
 use App\Models\WashTone;
 use App\Models\YokeType;
+use App\Services\LotLockService;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetContentService;
 use App\Services\TechnicalSheetDetailSettingsService;
+use App\Services\TechnicalSheetStatusService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -56,7 +60,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'id' => ['required', 'exists:technical_sheets,id'],
             'date' => ['sometimes', 'required', 'date_format:Y-m-d', 'before_or_equal:now'],
             'status' => ['sometimes', 'required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
-            'code' => ['sometimes', 'required', 'string', 'max:11', 'unique:technical_sheets,code,'.$this->input('id').',id'],
+            'code' => ['sometimes', 'required', 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code,'.$this->input('id').',id'],
             'product_id' => ['sometimes', 'required', 'exists:products,id', 'unique:technical_sheets,product_id,'.$this->route('id').',id'],
             'collection_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
             'garment_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
@@ -64,13 +68,13 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'wash_tone_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
             'waistband_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
-            'measure_of_waistband' => ['sometimes', 'required', 'numeric', 'min:0'],
+            'measure_of_waistband' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:0', 'max:200'],
             'boot_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
             'yoke_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
             'back_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
             'pattern_maker_id' => ['sometimes', 'required', 'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['sometimes', 'required', 'boolean'],
-            'number_of_buttons' => ['sometimes', 'required', 'integer', 'min:0'],
+            'number_of_buttons' => ['sometimes', 'required', 'integer', 'min:0', 'max:50'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'description' => ['nullable', 'string', 'max:1000'],
             'photo_d' => ['sometimes', 'required', 'array'],
@@ -119,7 +123,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'date' => 'Fecha de aporbación del producto',
+            'date' => 'Fecha de aprobación del producto',
             'product_id' => 'Identificador del producto',
             'collection_id' => 'Identificador de la colección',
             'garment_type_id' => 'Identificador del tipo de prenda',
@@ -184,6 +188,30 @@ class TechnicalSheetUpdateRequest extends FormRequest
                 return;
             }
 
+            $sheet = TechnicalSheet::find($this->route('id'));
+
+            // Una ficha no se mueve a otro producto (se llevaría sus procesos, fotos y lotes)
+            if ($sheet && $this->has('product_id') && ! $validator->errors()->has('product_id') && $this->integer('product_id') !== (int) $sheet->product_id) {
+                $validator->errors()->add('product_id', 'No se puede cambiar el producto de una ficha técnica.');
+            }
+
+            if ($sheet && $this->has('garment_type_id')) {
+                app(LotLockService::class)->rejectChanges($validator, $sheet, [
+                    'garment_type_id' => ['el tipo de prenda', $this->input('garment_type_id'), $sheet->garment_type_id],
+                ]);
+            }
+
+// Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
+            $content_errors = app(TechnicalSheetContentService::class)->errors($this->input('technical_sheet_details'), $this->input('supplies'), $sheet);
+
+            foreach ($content_errors as $key => $message) {
+                $validator->errors()->add($key, $message);
+            }
+
+            if ($content_errors) {
+                return;
+            }
+
             if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
                 return;
             }
@@ -242,6 +270,24 @@ class TechnicalSheetUpdateRequest extends FormRequest
                 }
             }
 
+            // Estado de la ficha de producto: da solo los pasos permitidos, sus procesos no se mueven mientras sea una muestra
+            // (Pendiente) y solo queda Aprobado con todos sus procesos Aprobado. Las transformaciones no pasan por aquí
+            if ($sheet && $this->is('api/technical_sheets/update/*')) {
+                $status_service = app(TechnicalSheetStatusService::class);
+                $status = $this->input('status', $sheet->status);
+
+                if ($this->has('status') && ! $validator->errors()->has('status') && $status_error = $status_service->transitionError($sheet, $status)) {
+                    $validator->errors()->add('status', $status_error);
+                } elseif ($status === TechnicalSheet::PENDING && $this->has('technical_sheet_details')) {
+                    foreach ($status_service->pendingErrors($stored, $this->input('technical_sheet_details')) as $index => $message) {
+                        $validator->errors()->add("technical_sheet_details.$index", $message);
+                    }
+                } elseif ($status === TechnicalSheet::APPROVED && $this->hasAny(['status', 'technical_sheet_details'])
+                    && $status_error = $status_service->approvedError($statuses->except($removed->all()))) {
+                    $validator->errors()->add('status', $status_error);
+                }
+            }
+
             // Lo que va en secuencia necesita en la ficha alguno de sus anteriores (contando lo que queda tras quitar)
             $keys = collect($this->input('technical_sheet_details', []))
                 ->map(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''))
@@ -283,7 +329,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
                     if ($filename !== $expectedName) {
                         $validator->errors()->add(
                             $field,
-                            "El nombre del archivo debe contener el código de referencia seguido del sufijo {$suffix}."
+                            "El archivo debe llamarse {$expectedName}."
                         );
                     }
                 }
@@ -531,6 +577,111 @@ class TechnicalSheetUpdateRequest extends FormRequest
                 }
             }
         });
+
+        // Guardar la ficha de producto sin cambiar nada se avisa, como en el producto y el lote
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty() || ! $this->is('api/technical_sheets/update/*')) {
+                return;
+            }
+
+            $sheet = TechnicalSheet::with(['supplies'])->find($this->route('id'));
+
+            if ($sheet && $this->unchanged($sheet)) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+            }
+        });
+    }
+
+    /**
+     * Lo enviado es igual a lo guardado: encabezado, insumos, fotos y procesos. Ante la duda se toma como cambio (se guarda).
+     */
+    private function unchanged(TechnicalSheet $sheet): bool
+    {
+        if ($this->hasFile('photo_d.file') || $this->hasFile('photo_t.file')) {
+            return false;
+        }
+
+        $header = $this->only(['date', 'status', 'code', 'collection_id', 'garment_type_id', 'subgroup_id', 'wash_tone_id', 'color_id', 'waistband_type_id', 'measure_of_waistband', 'boot_type_id', 'yoke_type_id', 'back_type_id', 'physical_sample', 'number_of_buttons', 'pattern_maker_id', 'description', 'observation']);
+
+        if ($header !== [] && ! app(PartialUpdateService::class)->unchanged($sheet, $header)) {
+            return false;
+        }
+
+        if ($this->has('supplies')) {
+            $sent = collect($this->input('supplies', []))->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+            if ($sent !== $sheet->supplies->pluck('id')->sort()->values()->all()) {
+                return false;
+            }
+        }
+
+        return ! $this->has('technical_sheet_details') || $this->detailsUnchanged($sheet->id, $this->input('technical_sheet_details', []));
+    }
+
+    /**
+     * Los procesos que llegan son los mismos guardados, con el mismo estado, tipología y valores de sus tablas.
+     */
+    private function detailsUnchanged(int $sheet_id, array $details): bool
+    {
+        $stored = TechnicalSheetDetail::with(['typology'])->where('technical_sheet_id', $sheet_id)->get()
+            ->keyBy(fn ($detail) => $detail->model_type.':'.$detail->model_id);
+        $sent = collect($details)->keyBy(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''));
+
+        if ($sent->count() !== count($details) || $sent->keys()->sort()->values()->all() !== $stored->keys()->sort()->values()->all()) {
+            return false;
+        }
+
+        foreach ($sent as $key => $detail) {
+            $saved = $stored[$key];
+
+            if (($detail['status'] ?? null) !== $saved->status || filter_var($detail['reopened'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                return false;
+            }
+
+            // Lo Aprobado que sigue Aprobado no se toca al guardar
+            if ($saved->status === TechnicalSheetDetail::APPROVED) {
+                continue;
+            }
+
+            if (filled($detail['typology'] ?? null) && (int) $detail['typology'] !== (int) $saved->typology->first()?->id) {
+                return false;
+            }
+
+            if (array_key_exists('settings', $detail) && $this->comparable($detail['settings']) !== $this->comparable($saved->settings)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Valor listo para comparar: llaves ordenadas, textos sin distinguir número de texto y sin vacíos (un formulario no envía
+     * los nulos ni las listas vacías).
+     */
+    private function comparable(mixed $value): mixed
+    {
+        if (is_object($value)) {
+            $value = json_decode(json_encode($value), true);
+        }
+
+        if (is_array($value)) {
+            $items = [];
+
+            foreach ($value as $key => $item) {
+                $item = $this->comparable($item);
+
+                if ($item !== null && $item !== [] && $item !== '') {
+                    $items[$key] = $item;
+                }
+            }
+
+            ksort($items);
+
+            return $items;
+        }
+
+        return is_bool($value) ? ($value ? 'true' : 'false') : ($value === null ? null : (string) $value);
     }
 
     protected function prepareForValidation()
