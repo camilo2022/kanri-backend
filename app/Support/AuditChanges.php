@@ -43,6 +43,7 @@ class AuditChanges
 
     /** Campos que no son columna de su tabla: relaciones que se asocian o sincronizan. */
     public const FIELD_LABELS = [
+        'account_types' => 'Tipos de cuenta',
         'after_processes' => 'Procesos siguientes',
         'after_subprocesses' => 'Subprocesos siguientes',
         'colors' => 'Colores',
