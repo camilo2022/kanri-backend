@@ -385,8 +385,9 @@ class ManagementProductionSaveTest extends TestCase
         $response = $this->save(['id' => $this->order->id, 'production_place' => 'SATELITE']);
 
         $response->assertStatus(422);
-        $this->assertContains('supplier_id', $this->errorKeys($response));
+        $this->assertSame('Debes elegir el satélite.', $this->errorOf($response, 'supplier_id'));
         $this->assertSame('BLESS', $this->order->fresh()->production_place);
+        $this->assertSame('Debes elegir el satélite.', $this->errorOf($this->save(['production_place' => 'SATELITE'])->assertStatus(422), 'supplier_id'));
     }
 
     public function test_the_supplier_is_kept_for_satellite_and_cleared_when_going_back_to_bless(): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature\PartialUpdate;
 
 use App\Models\Color;
+use App\Models\Piece;
 use App\Models\Process;
 use App\Models\Product;
 use App\Models\ProductionOrder;
@@ -12,9 +13,11 @@ use App\Models\Supplier;
 use App\Models\Supply;
 use App\Models\SupplyType;
 use App\Models\TechnicalSheet;
+use App\Services\ProductionOrderCurveService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\MakesPeople;
 use Tests\Support\MakesUsers;
 use Tests\TestCase;
@@ -100,7 +103,7 @@ class ProductionOrderTest extends TestCase
     private function order(TechnicalSheet $sheet, string $cut, string $consecutive): ProductionOrder
     {
         $order = $this->make('ProductionOrder', [
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'uuid' => (string) Str::uuid(),
             'technical_sheet_id' => $sheet->id,
             'consecutive' => $consecutive,
             'production_place' => 'BLESS',
@@ -222,7 +225,7 @@ class ProductionOrderTest extends TestCase
         $this->actingAsUpdater('ProductionOrder');
         $supplier = $this->supplier();
 
-        $this->edit(['production_place' => 'SATELITE'])->assertStatus(422)->assertJsonValidationErrors(['supplier_id']);
+        $this->edit(['production_place' => 'SATELITE'])->assertStatus(422)->assertJsonValidationErrors(['supplier_id' => 'Debes elegir el satélite.']);
         $this->edit(['supplier_id' => $supplier->id])->assertStatus(422)->assertJsonValidationErrors(['supplier_id']);
         $this->edit(['production_place' => 'BLESS', 'supplier_id' => $supplier->id])->assertStatus(422)->assertJsonValidationErrors(['supplier_id']);
 
@@ -289,7 +292,7 @@ class ProductionOrderTest extends TestCase
             ],
         ])->assertOk();
 
-        $fabric_details = app(\App\Services\ProductionOrderCurveService::class)->fabricDetails($this->order->id);
+        $fabric_details = app(ProductionOrderCurveService::class)->fabricDetails($this->order->id);
 
         $this->assertCount(1, $fabric_details);
         $this->assertSame($this->second_fabric->id, (int) $fabric_details->first()->model_id);
@@ -317,8 +320,9 @@ class ProductionOrderTest extends TestCase
         ])->assertOk();
 
         $this->assertSame((int) $this->fabric->id, (int) $detail->fresh()->model_id);
-        $this->assertCount(2, app(\App\Services\ProductionOrderCurveService::class)->fabricDetails($this->order->id));
+        $this->assertCount(2, app(ProductionOrderCurveService::class)->fabricDetails($this->order->id));
     }
+
     private function duplicatedFabric(ProductionOrder $order, bool $with_quantities = false): ProductionOrderDetail
     {
         $detail = $this->make('ProductionOrderDetail', ['production_order_id' => $order->id, 'model_type' => Supply::class, 'model_id' => $this->second_fabric->id]);
@@ -451,14 +455,14 @@ class ProductionOrderTest extends TestCase
         $this->assertSame(['observation'], array_keys($audit->new_values));
     }
 
-    private function piece(string $name): \App\Models\Piece
+    private function piece(string $name): Piece
     {
         return $this->make('Piece', ['name' => $name, 'description' => 'ZTEST']);
     }
 
-    private function pieceDetail(\App\Models\Piece $piece, int $quantity): ProductionOrderDetail
+    private function pieceDetail(Piece $piece, int $quantity): ProductionOrderDetail
     {
-        return $this->make('ProductionOrderDetail', ['production_order_id' => $this->order->id, 'model_type' => \App\Models\Piece::class, 'model_id' => $piece->id, 'settings' => ['quantity' => $quantity]]);
+        return $this->make('ProductionOrderDetail', ['production_order_id' => $this->order->id, 'model_type' => Piece::class, 'model_id' => $piece->id, 'settings' => ['quantity' => $quantity]]);
     }
 
     private function roll(string $name, int $meters = 100): Supply
@@ -478,7 +482,7 @@ class ProductionOrderTest extends TestCase
 
     private function fabricQuantities(): array
     {
-        return app(\App\Services\ProductionOrderCurveService::class)->fabricDetails($this->order->id)->first()->production_order_detail_quantities()->orderBy('size_id')->pluck('quantity', 'size_id')->all();
+        return app(ProductionOrderCurveService::class)->fabricDetails($this->order->id)->first()->production_order_detail_quantities()->orderBy('size_id')->pluck('quantity', 'size_id')->all();
     }
 
     public function test_a_single_destination_changes_without_touching_the_rest(): void
@@ -504,7 +508,7 @@ class ProductionOrderTest extends TestCase
         $this->pieceDetail($other_piece, 2);
         $this->rollDetail($roll, 30);
 
-        $this->edit(['production_order_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $other_piece->id, 'destination' => null, 'settings' => ['quantity' => 3]]]])->assertOk();
+        $this->edit(['production_order_details' => [['model_type' => Piece::class, 'model_id' => $other_piece->id, 'destination' => null, 'settings' => ['quantity' => 3]]]])->assertOk();
         $this->assertSame(4, $this->order->production_order_details()->where('model_id', $piece->id)->first()->settings->quantity);
         $this->assertSame(3, $this->order->production_order_details()->where('model_id', $other_piece->id)->first()->settings->quantity);
         $this->assertTrue($this->order->production_order_details()->where('model_id', $roll->id)->exists());
@@ -516,7 +520,7 @@ class ProductionOrderTest extends TestCase
         $this->edit(['production_order_details' => [$this->curve('MEDELLIN', 5, 6)]])->assertOk();
 
         $this->edit(['removed_details' => [
-            ['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id],
+            ['model_type' => Piece::class, 'model_id' => $piece->id],
             ['model_type' => Supply::class, 'model_id' => $roll->id],
             ['model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL'],
         ]])->assertOk();
@@ -555,11 +559,11 @@ class ProductionOrderTest extends TestCase
         $this->pieceDetail($piece, 4);
 
         $this->edit(['removed_details' => [['model_type' => Supply::class, 'model_id' => $this->fabric->id]]])->assertStatus(422)->assertJsonValidationErrors(['removed_details.0']);
-        $this->edit(['removed_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => 999999999]]])->assertStatus(422)->assertJsonValidationErrors(['removed_details.0']);
+        $this->edit(['removed_details' => [['model_type' => Piece::class, 'model_id' => 999999999]]])->assertStatus(422)->assertJsonValidationErrors(['removed_details.0']);
         $this->edit(['removed_details' => [['model_type' => Product::class, 'model_id' => $this->product->id]]])->assertStatus(422)->assertJsonValidationErrors(['removed_details.0']);
         $this->edit([
-            'production_order_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 9]]],
-            'removed_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id]],
+            'production_order_details' => [['model_type' => Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 9]]],
+            'removed_details' => [['model_type' => Piece::class, 'model_id' => $piece->id]],
         ])->assertStatus(422)->assertJsonValidationErrors(['removed_details.0']);
 
         $this->assertTrue($this->order->production_order_details()->where('model_id', $piece->id)->exists());
@@ -571,7 +575,7 @@ class ProductionOrderTest extends TestCase
         $piece = $this->piece('ZTEST PIEZA CERO');
         $roll = $this->roll('ZTEST ROLLO CERO', 10);
 
-        $this->edit(['production_order_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])->assertStatus(422);
+        $this->edit(['production_order_details' => [['model_type' => Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])->assertStatus(422);
         $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])->assertStatus(422);
         $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 11]]]])->assertStatus(422);
         $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 8]]]])->assertOk();
@@ -589,10 +593,10 @@ class ProductionOrderTest extends TestCase
         $this->make('Movement', ['model_type' => Process::class, 'model_id' => $process->id, 'production_order_detail_id' => $detail->id]);
 
         $this->edit(['production_order_details' => [$this->curve('NACIONAL', 13, 8)]])->assertStatus(422);
-        $this->edit(['removed_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id]]])->assertStatus(422)->assertJsonValidationErrors(['pieces']);
+        $this->edit(['removed_details' => [['model_type' => Piece::class, 'model_id' => $piece->id]]])->assertStatus(422)->assertJsonValidationErrors(['pieces']);
         $this->edit(['removed_details' => [['model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL']]])->assertStatus(422);
 
-        $this->edit(['production_order_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 5]]]])->assertOk();
+        $this->edit(['production_order_details' => [['model_type' => Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 5]]]])->assertOk();
         $this->assertTrue($this->order->production_order_details()->where('model_id', $piece->id)->exists());
         $this->assertSame(12, (int) $detail->production_order_detail_quantities()->where('size_id', $this->sizes[1]->id)->value('quantity'));
     }
@@ -638,11 +642,12 @@ class ProductionOrderTest extends TestCase
 
         $this->edit([
             'efficiency' => 91,
-            'production_order_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $kept->id, 'destination' => null, 'settings' => ['quantity' => 6]]],
-            'removed_details' => [['model_type' => \App\Models\Piece::class, 'model_id' => $gone->id]],
+            'production_order_details' => [['model_type' => Piece::class, 'model_id' => $kept->id, 'destination' => null, 'settings' => ['quantity' => 6]]],
+            'removed_details' => [['model_type' => Piece::class, 'model_id' => $gone->id]],
         ])->assertOk();
 
         $this->assertSame(6, $this->order->production_order_details()->where('model_id', $kept->id)->first()->settings->quantity);
         $this->assertFalse($this->order->production_order_details()->where('model_id', $gone->id)->exists());
         $this->assertEquals(91, $this->order->fresh()->efficiency);
-    }}
+    }
+}

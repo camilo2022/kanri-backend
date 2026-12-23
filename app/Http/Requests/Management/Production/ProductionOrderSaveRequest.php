@@ -81,6 +81,7 @@ class ProductionOrderSaveRequest extends FormRequest
         return [
             'date.before_or_equal' => 'No puede ser posterior a :date.',
             'cut.regex' => 'Debe ser una sola letra de la A a la Z.',
+            'supplier_id.required_if' => 'Debes elegir el satélite.',
             'production_order_details.required' => 'Debes ingresar la tela y la curva del lote.',
             'production_order_details.min' => 'Debes ingresar la tela y la curva del lote.',
         ];
@@ -420,7 +421,7 @@ class ProductionOrderSaveRequest extends FormRequest
 
             // Lugar y proveedor van en pareja: el satélite exige proveedor
             if ($editing && $place === ProductionOrder::SATELITE && empty($supplier_id)) {
-                $validator->errors()->add('supplier_id', 'Es obligatorio para la producción en satélite.');
+                $validator->errors()->add('supplier_id', 'Debes elegir el satélite.');
             }
 
             $technical_sheet = TechnicalSheet::with(['products'])->find($sheet_id);

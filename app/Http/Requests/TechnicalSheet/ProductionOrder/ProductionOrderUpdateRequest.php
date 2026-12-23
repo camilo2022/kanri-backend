@@ -11,7 +11,6 @@ use App\Models\ProductionOrderDetailQuantities;
 use App\Models\Size;
 use App\Models\Supplier;
 use App\Models\Supply;
-use App\Models\TechnicalSheet;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
@@ -278,7 +277,7 @@ class ProductionOrderUpdateRequest extends FormRequest
             // Lugar de producción y proveedor van en pareja: el satélite exige proveedor y en BLESS no aplica
             if ($this->has('production_place') || $this->has('supplier_id')) {
                 if ($place === ProductionOrder::SATELITE && empty($supplier_id)) {
-                    $validator->errors()->add('supplier_id', 'Es obligatorio para la producción en satélite.');
+                    $validator->errors()->add('supplier_id', 'Debes elegir el satélite.');
                 }
 
                 if ($place === ProductionOrder::BLESS && $this->has('supplier_id') && ! empty($this->input('supplier_id'))) {
@@ -440,7 +439,7 @@ class ProductionOrderUpdateRequest extends FormRequest
                             $rows = [];
 
                             if (collect($detail['rows'])->flatMap(fn ($row) => $row['sizes'] ?? [])->sum('quantity') <= 0) {
-                                $validator->errors()->add("production_order_details.fabric.rows", 'La tela debe tener cantidades por talla.');
+                                $validator->errors()->add('production_order_details.fabric.rows', 'La tela debe tener cantidades por talla.');
                             }
 
                             foreach ($detail['rows'] as $i => $row) {
@@ -479,7 +478,7 @@ class ProductionOrderUpdateRequest extends FormRequest
                             }
                         }
                     } elseif ((int) $detail['model_id'] === $fabric_id) {
-                        $validator->errors()->add("production_order_details.fabric.rows", 'La tela debe tener cantidades por talla.');
+                        $validator->errors()->add('production_order_details.fabric.rows', 'La tela debe tener cantidades por talla.');
                     } else {
                         $supply = Supply::find($detail['model_id']);
 
@@ -511,7 +510,7 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                         $available_quantity = round($supply_quantity - $supply->committedMeters($this->route('id') ? (int) $this->route('id') : null), 2);
 
-                       if ($quantity > $available_quantity) {
+                        if ($quantity > $available_quantity) {
                             $validator->errors()->add(
                                 "production_order_details.$index.settings.quantity",
                                 "La cantidad solicitada ({$quantity}) supera la cantidad disponible del rollo ({$available_quantity})."

@@ -6,7 +6,6 @@ use App\Models\Color;
 use App\Models\Piece;
 use App\Models\Product;
 use App\Models\ProductionOrder;
-use App\Models\ProductionOrderDetail;
 use App\Models\Size;
 use App\Models\Supplier;
 use App\Models\Supply;
@@ -77,6 +76,7 @@ class ProductionOrderStoreRequest extends FormRequest
         return [
             'production_order_details.max' => 'El valor debe ser menor o igual a :min',
             'cut.regex' => 'Debe ser una sola letra de la A a la Z.',
+            'supplier_id.required_if' => 'Debes elegir el satélite.',
         ];
     }
 
