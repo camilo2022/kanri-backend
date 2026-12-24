@@ -5,7 +5,9 @@ namespace App\Exports;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\Style;
 
 /**
  * Excel de los reportes con filas calculadas (settings.service: trazabilidad, productividad, inventario): el mismo formato de
@@ -48,12 +50,16 @@ class SourceReportExport extends ReportExport
             $sheet = $event->sheet->getDelegate();
             $last_column = Coordinate::stringFromColumnIndex(count($this->fields));
             $from = null;
+            $formats = [];
 
             // Un rango por cada tramo de filas seguidas con el mismo estilo
             foreach ([...array_values($this->styles), false] as $index => $style) {
                 if ($from !== null && $style !== $this->styles[$from]) {
                     if (! empty($this->styles[$from])) {
-                        $sheet->getStyle('A'.($from + 2).":{$last_column}".($index + 1))->applyFromArray($this->rowStyle($this->styles[$from]));
+                        // duplicateStyle con un estilo ya armado por color: applyFromArray recalcula el estilo de cada celda
+                        $key = json_encode($this->styles[$from]);
+                        $formats[$key] ??= (new Style)->applyFromArray($this->rowStyle($this->styles[$from]));
+                        $sheet->duplicateStyle($formats[$key], 'A'.($from + 2).":{$last_column}".($index + 1));
                     }
 
                     $from = null;
@@ -75,7 +81,8 @@ class SourceReportExport extends ReportExport
     }
 
     /**
-     * El mismo formato de celda de ReportExport: fondo, color del texto y centrado.
+     * El mismo formato de celda de ReportExport: centrado y con borde (el de todas las filas de datos), más el fondo y el
+     * color del texto de la fila.
      */
     protected function rowStyle(array $style): array
     {
@@ -83,6 +90,7 @@ class SourceReportExport extends ReportExport
             'fill' => empty($style['background']) ? null : ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => ltrim($style['background'], '#')]],
             'font' => empty($style['color']) ? null : ['color' => ['rgb' => ltrim($style['color'], '#')]],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
         ]);
     }
 }
