@@ -8,11 +8,11 @@ use App\Models\Process;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Filas del reporte de trazabilidad (settings.source = traceability en reports), igual que Movimientos: un bloque por
+ * Filas del reporte de trazabilidad (settings.service de su reporte apunta a esta clase), igual que Movimientos: un bloque por
  * referencia y destino (production_order_detail), con la referencia del producto de ese destino. Solo salen los destinos
  * con un ingreso aprobado: lo que importa son los movimientos; un lote a medias en Corte, que aún no lo tiene, se ve en el
  * reporte de productividad. Por cada proceso, una fila con la fecha, la curva del destino, lo recibido, lo despachado

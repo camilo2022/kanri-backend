@@ -11,7 +11,7 @@ use Closure;
 use Illuminate\Support\Collection;
 
 /**
- * Filas del reporte de productividad (settings.source = productivity en reports): un renglón por registro de trabajo
+ * Filas del reporte de productividad (settings.service de su reporte apunta a esta clase): un renglón por registro de trabajo
  * iniciado, agrupado por referencia (lote) y proceso, con tiempos, paradas, minutos-persona, unidades, minutos estándar,
  * eficiencia, meta programada y cumplimiento. Con los estilos de trazabilidad: franja con el último lugar donde se
  * trabajó, fila por proceso con su color en pastel (se despliega en sus registros) y total por referencia. Los tiempos y la eficiencia

@@ -5,14 +5,12 @@ namespace App\Services;
 use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\Process;
-use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use Closure;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Collection;
 
 /**
- * Filas del reporte de inventario (settings.source = inventory en reports): una fila por movimiento (referencia, destino y proceso) que todavía tiene
+ * Filas del reporte de inventario (settings.service de su reporte apunta a esta clase): una fila por movimiento (referencia, destino y proceso) que todavía tiene
  * unidades, los mismos de la lista de Movimientos con «Solo con inventario», con el mismo formato de filas que el de trazabilidad: fecha del último
  * ingreso, curva (lo recibido), lo despachado, el inventario y las tallas que quedan, con el color del proceso en pastel. Sin filas de detalle: el recorrido
  * de cada lote por los procesos está en el reporte de trazabilidad. Se muestran los procesos elegidos (sin elegir, todos los del usuario) y solo los que el

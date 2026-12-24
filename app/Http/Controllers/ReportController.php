@@ -16,9 +16,6 @@ use App\Http\Resources\Report\DataCollection;
 use App\Http\Resources\Report\ReportCollection;
 use App\Http\Resources\Report\ReportResource;
 use App\Models\Report;
-use App\Services\InventoryReportService;
-use App\Services\ProductivityReportService;
-use App\Services\TraceabilityReportService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use App\Traits\ModelTypes;
@@ -311,7 +308,8 @@ class ReportController extends Controller
     }
 
     /**
-     * Filas de un reporte con settings.source (trazabilidad, productividad), con la forma de DataCollection (data:
+     * Filas de un reporte con settings.service (la clase del servicio que las calcula: trazabilidad, productividad,
+     * inventario; null en los reportes que leen todo del modelo), con la forma de DataCollection (data:
      * [etiqueta => [value, style]], fields: etiquetas, levels, pagination). El servicio arma las filas y sus valores
      * calculados (sus COLUMNS y las tallas); las demás columnas se leen del registro de cada fila (model) por su data_key,
      * con el formato elegido, igual que en los reportes por modelo. Los filtros con calculated los aplica el servicio; los
@@ -319,11 +317,7 @@ class ReportController extends Controller
      */
     private function source_rows(Report $report, $request): array
     {
-        $service = match ($report->settings->source) {
-            'traceability' => app(TraceabilityReportService::class),
-            'productivity' => app(ProductivityReportService::class),
-            'inventory' => app(InventoryReportService::class),
-        };
+        $service = app($report->settings->service);
 
         $configured_fields = collect($report->settings->fields ?? [])
             ->flatMap(fn ($group) => collect(data_get($group, 'fields', []))->values())
@@ -549,8 +543,8 @@ class ReportController extends Controller
         try {
             $report = Report::findOrFail($id);
 
-            // Reporte con filas calculadas (settings.source): las arma su servicio con la misma forma (data y fields)
-            if ($report->settings->source ?? null) {
+            // Reporte con filas calculadas (settings.service): las arma su servicio con la misma forma (data y fields)
+            if ($report->settings->service ?? null) {
                 return $this->successResponse($this->source_rows($report, $request), $this->getMessage('Success'), 200);
             }
 
@@ -656,7 +650,7 @@ class ReportController extends Controller
 
             $report = Report::findOrFail($id);
 
-            if ($report->settings->source ?? null) {
+            if ($report->settings->service ?? null) {
                 $rows = $this->source_rows($report, $request);
 
                 if (count($rows['data']) > self::EXPORT_MAX_ROWS) {

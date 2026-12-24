@@ -1,0 +1,552 @@
+{
+    "name": "REPORTE PROCESOS TABLA ESTATICA",
+    "description": "REPORTE PROCESOS TABLA ESTATICA",
+    "permission": "reports.view.process_table_static",
+    "settings": {
+        "model": "App\\Models\\TechnicalSheetDetail",
+        "fields": {
+            "context": {
+                "label": null,
+                "source": {
+                    "fields": "settings.schema.static.body",
+                    "values": null
+                }
+            },
+            "product": {
+                "label": "Producto",
+                "fields": {
+                    "group": {
+                        "label": "Grupo",
+                        "data_key": "technical_sheet_details.technical_sheet.product.trademark.group.0.name"
+                    },
+                    "reference": {
+                        "label": "Referencia",
+                        "data_key": "technical_sheet_details.technical_sheet.product.code"
+                    },
+                    "category_id": {
+                        "label": "Categoría",
+                        "data_key": "technical_sheet_details.technical_sheet.product.subcategory.category.0.name"
+                    },
+                    "trademark_id": {
+                        "label": "Marca",
+                        "data_key": "technical_sheet_details.technical_sheet.product.trademark.name"
+                    },
+                    "subcategory_id": {
+                        "label": "Subcategoría",
+                        "data_key": "technical_sheet_details.technical_sheet.product.subcategory.name"
+                    }
+                }
+            },
+            "technical_sheet": {
+                "label": "Ficha Técnica",
+                "fields": {
+                    "code": {
+                        "label": "Código",
+                        "data_key": "technical_sheet_details.technical_sheet.code"
+                    },
+                    "date": {
+                        "label": "Fecha",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy",
+                                    "value": "d-m-Y"
+                                },
+                                {
+                                    "label": "yyyy-mm-dd",
+                                    "value": "Y-m-d"
+                                },
+                                {
+                                    "label": "dd/mm/yyyy",
+                                    "value": "d/m/Y"
+                                },
+                                {
+                                    "label": "yyyy/mm/dd",
+                                    "value": "Y/m/d"
+                                },
+                                {
+                                    "label": "dd-mm-yy",
+                                    "value": "d-m-y"
+                                },
+                                {
+                                    "label": "dd/mm/yy",
+                                    "value": "d/m/y"
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.date"
+                    },
+                    "color": {
+                        "label": "Color",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.color"
+                    },
+                    "status": {
+                        "label": "Estado",
+                        "display": {
+                            "type": "status",
+                            "styles": {
+                                "Aprobado": {
+                                    "color": "#166534",
+                                    "background": "#DCFCE7",
+                                    "borderLeft": "4px solid #22C55E"
+                                },
+                                "Cancelado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Pendiente": {
+                                    "color": "#92400E",
+                                    "background": "#FEF3C7",
+                                    "borderLeft": "4px solid #F59E0B"
+                                },
+                                "En revision": {
+                                    "color": "#1D4ED8",
+                                    "background": "#DBEAFE",
+                                    "borderLeft": "4px solid #3B82F6"
+                                }
+                            },
+                            "default": "badge"
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.status",
+                        "relations": {
+                            "style": {
+                                "property": "status",
+                                "relation": "technical_sheet_details.technical_sheet",
+                                "property_relation": null
+                            }
+                        }
+                    },
+                    "subgroup": {
+                        "label": "Subgrupo",
+                        "data_key": "technical_sheet_details.technical_sheet.subgroup.name"
+                    },
+                    "back_type": {
+                        "label": "Tipo de Trasero",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.back_type"
+                    },
+                    "boot_type": {
+                        "label": "Tipo de Bota",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.boot_type"
+                    },
+                    "wash_tone": {
+                        "label": "Tono de Lavado",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.wash_tone"
+                    },
+                    "yoke_type": {
+                        "label": "Tipo de Cotilla",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.yoke_type"
+                    },
+                    "collection": {
+                        "label": "Colección",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.collection"
+                    },
+                    "created_at": {
+                        "label": "Fecha Creación Ficha Tecnica",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                },
+                                {
+                                    "label": "yyyy-mm-dd hh:mm AM/PM",
+                                    "value": "Y-m-d h:i A"
+                                },
+                                {
+                                    "label": "dd/mm/yyyy hh:mm AM/PM",
+                                    "value": "d/m/Y h:i A"
+                                },
+                                {
+                                    "label": "yyyy/mm/dd hh:mm AM/PM",
+                                    "value": "Y/m/d h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.created_at"
+                    },
+                    "updated_at": {
+                        "label": "Fecha Actualización Ficha Tecnica",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                },
+                                {
+                                    "label": "yyyy-mm-dd hh:mm AM/PM",
+                                    "value": "Y-m-d h:i A"
+                                },
+                                {
+                                    "label": "dd/mm/yyyy hh:mm AM/PM",
+                                    "value": "d/m/Y h:i A"
+                                },
+                                {
+                                    "label": "yyyy/mm/dd hh:mm AM/PM",
+                                    "value": "Y/m/d h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.updated_at"
+                    },
+                    "description": {
+                        "label": "Descripción",
+                        "data_key": "technical_sheet_details.technical_sheet.description"
+                    },
+                    "observation": {
+                        "label": "Observación",
+                        "data_key": "technical_sheet_details.technical_sheet.observation"
+                    },
+                    "garment_type": {
+                        "label": "Tipo de Prenda",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.garment_type"
+                    },
+                    "waistband_type": {
+                        "label": "Tipo de Pretina",
+                        "display": {
+                            "type": "relation",
+                            "default": "name",
+                            "options": [
+                                {
+                                    "label": "Nombre",
+                                    "value": "name"
+                                },
+                                {
+                                    "label": "Código - Nombre",
+                                    "paths": [
+                                        "settings.code",
+                                        "name"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " - "
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.waistband_type"
+                    },
+                    "physical_sample": {
+                        "label": "Muestra Física",
+                        "display": {
+                            "type": "boolean",
+                            "default": "yes_no",
+                            "options": [
+                                {
+                                    "label": "Sí / No",
+                                    "value": "yes_no"
+                                },
+                                {
+                                    "label": "True / False",
+                                    "value": "true_false"
+                                }
+                            ]
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.physical_sample"
+                    },
+                    "number_of_buttons": {
+                        "label": "Número de Botones",
+                        "display": {
+                            "type": "number",
+                            "default": "integer"
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.number_of_buttons"
+                    },
+                    "measure_of_waistband": {
+                        "label": "Medida de Pretina",
+                        "display": {
+                            "type": "number",
+                            "default": "decimal"
+                        },
+                        "data_key": "technical_sheet_details.technical_sheet.measure_of_waistband"
+                    }
+                }
+            }
+        },
+        "context": {
+            "url": "/workflow/processes/all",
+            "label": "Proceso",
+            "model": "App\\Models\\Process",
+            "params": {
+                "in_technical_sheet": true
+            },
+            "source": {
+                "fields": "settings.schema.static.body",
+                "values": "settings.static.values",
+                "multiple": false
+            },
+            "hierarchy": [
+                {
+                    "key": "process",
+                    "data": "processes",
+                    "label": "Proceso"
+                },
+                {
+                    "key": "subprocess",
+                    "data": "subprocesses",
+                    "label": "Subproceso"
+                },
+                {
+                    "key": "operation",
+                    "data": "operations",
+                    "label": "Operación"
+                }
+            ]
+        },
+        "filters": {
+            "status": {
+                "data": "statusses",
+                "type": "select",
+                "label": "Estado",
+                "data_key": "technical_sheet.status",
+                "show_by_default": true
+            },
+            "created_at": {
+                "data": "created_at",
+                "type": "date_range",
+                "label": "Fecha de creación",
+                "data_key": "created_at",
+                "show_by_default": false
+            },
+            "App\\Models\\Color": {
+                "data": "colors",
+                "type": "select",
+                "label": "Color",
+                "data_key": "technical_sheet.color_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Group": {
+                "data": "groups",
+                "type": "select",
+                "label": "Grupo",
+                "data_key": "technical_sheet.product.trademark.group.id",
+                "show_by_default": false
+            },
+            "App\\Models\\BackType": {
+                "data": "back_types",
+                "type": "select",
+                "label": "Tipo de Trasero",
+                "data_key": "technical_sheet.back_type_id",
+                "show_by_default": false
+            },
+            "App\\Models\\BootType": {
+                "data": "boot_types",
+                "type": "select",
+                "label": "Tipo de Bota",
+                "data_key": "technical_sheet.boot_type_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Category": {
+                "data": "categories",
+                "type": "select",
+                "label": "Categoría",
+                "data_key": "technical_sheet.product.subcategory.category.id",
+                "show_by_default": true
+            },
+            "App\\Models\\Subgroup": {
+                "data": "subgroups",
+                "type": "select",
+                "label": "Subgrupo",
+                "data_key": "technical_sheet.subgroup_id",
+                "show_by_default": false
+            },
+            "App\\Models\\WashTone": {
+                "data": "wash_tones",
+                "type": "select",
+                "label": "Tono de Lavado",
+                "data_key": "technical_sheet.wash_tone_id",
+                "show_by_default": false
+            },
+            "App\\Models\\YokeType": {
+                "data": "yoke_types",
+                "type": "select",
+                "label": "Tipo de Cotilla",
+                "data_key": "technical_sheet.yoke_type_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Trademark": {
+                "data": "trademarks",
+                "type": "select",
+                "label": "Marca",
+                "data_key": "technical_sheet.product.trademark_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Collection": {
+                "data": "collections",
+                "type": "select",
+                "label": "Colección",
+                "data_key": "technical_sheet.collection_id",
+                "show_by_default": true
+            },
+            "App\\Models\\GarmentType": {
+                "data": "garment_types",
+                "type": "select",
+                "label": "Tipo de Prenda",
+                "data_key": "technical_sheet.garment_type_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Subcategory": {
+                "data": "subcategories",
+                "type": "select",
+                "label": "Subcategoría",
+                "data_key": "technical_sheet.product.subcategory_id",
+                "show_by_default": false
+            },
+            "App\\Models\\WaistbandType": {
+                "data": "waistband_types",
+                "type": "select",
+                "label": "Tipo de Pretina",
+                "data_key": "technical_sheet.waistband_type_id",
+                "show_by_default": false
+            }
+        },
+        "service": null,
+        "dynamic_filters": {
+            "model_id": {
+                "dynamic": true,
+                "operator": "="
+            },
+            "model_type": {
+                "dynamic": true,
+                "operator": "="
+            }
+        }
+    }
+}
