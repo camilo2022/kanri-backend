@@ -10,6 +10,7 @@ use App\Models\ProductionOrderDetailQuantities;
 use App\Models\ProductivityDetail;
 use App\Models\Size;
 use App\Models\Supply;
+use App\Models\Trademark;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -71,6 +72,37 @@ class ProductionOrderCurveService
         }
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * Error si la curva trae tallas que no son de la marca del producto, o null. Además de las tallas activas de la marca se
+     * aceptan las que ya tienen guardadas los lotes de $order_ids (el propio lote y los de origen de una reasignación): las
+     * tallas históricas se conservan. Se llama después de sizeErrors, con las tallas ya revisadas. Sin marca no se revisa.
+     *
+     * @param  array<int, int>  $order_ids
+     */
+    public function brandSizeError(mixed $sizes, mixed $trademark_id, array $order_ids = []): ?string
+    {
+        $trademark = is_numeric($trademark_id) ? Trademark::find((int) $trademark_id) : null;
+        $size_ids = collect(is_array($sizes) ? $sizes : [])
+            ->map(fn ($size) => (int) (is_array($size) ? ($size['size_id'] ?? 0) : 0))
+            ->filter()
+            ->unique();
+
+        if (! $trademark || $size_ids->isEmpty()) {
+            return null;
+        }
+
+        $outside = $size_ids->diff($trademark->sizes()->pluck('subitems.id')->map(fn ($id) => (int) $id));
+
+        if ($outside->isNotEmpty() && $order_ids) {
+            $outside = $outside->diff(ProductionOrderDetailQuantities::whereIn('size_id', $outside)
+                ->whereHas('production_order_detail', fn (Builder $query) => $query->whereIn('production_order_id', $order_ids)->where('model_type', Product::class))
+                ->pluck('size_id')
+                ->map(fn ($id) => (int) $id));
+        }
+
+        return $outside->isNotEmpty() ? 'Hay tallas que no son de la marca.' : null;
     }
 
     /**
@@ -502,6 +534,90 @@ class ProductionOrderCurveService
     public function receiverError(?string $status): ?string
     {
         return $status === ProductionOrder::CANCELLED ? 'No se puede reasignar curva a un lote Cancelado.' : null;
+    }
+
+    /**
+     * Error si, en una reasignación, la curva con la que queda el lote que recibe no es exactamente lo que le entregan los
+     * lotes de origen, o null. La reasignación es total: reemplaza toda la curva, así que por talla (sumando los destinos
+     * del lote) lo que queda debe ser igual a lo recibido, y una talla que no se recibe queda en 0. Lo que queda es lo que
+     * llega en $details y, para lo que no llega, lo guardado en $order_id; un destino de $removed queda en 0. Se revisa
+     * antes de escribir: sin esto el origen perdería unidades que nadie recibe.
+     */
+    public function receivedCurveError(array $origins, mixed $details, ?int $order_id, mixed $removed = null): ?string
+    {
+        $received = [];
+
+        foreach ($origins as $origin) {
+            foreach ((array) (is_array($origin) ? ($origin['reassigned_details'] ?? []) : []) as $detail) {
+                foreach ((array) (is_array($detail) ? ($detail['sizes'] ?? []) : []) as $size) {
+                    if (is_array($size) && is_numeric($size['size_id'] ?? null) && is_numeric($size['quantity'] ?? null)) {
+                        $received[(int) $size['size_id']] = ($received[(int) $size['size_id']] ?? 0) + (int) $size['quantity'];
+                    }
+                }
+            }
+        }
+
+        // Curva guardada: [destino => [talla => cantidad]]
+        $curve = [];
+        $destinations = [];
+
+        if ($order_id) {
+            $stored_details = ProductionOrderDetail::with(['production_order_detail_quantities'])
+                ->where('production_order_id', $order_id)
+                ->where('model_type', Product::class)
+                ->get();
+
+            foreach ($stored_details as $stored_detail) {
+                $destinations[(int) $stored_detail->id] = (string) $stored_detail->destination;
+
+                foreach ($stored_detail->production_order_detail_quantities as $stored_quantity) {
+                    $curve[(string) $stored_detail->destination][(int) $stored_quantity->size_id] = (int) $stored_quantity->quantity;
+                }
+            }
+        }
+
+        foreach (is_array($removed) ? $removed : [] as $removed_detail) {
+            if (is_array($removed_detail) && ($removed_detail['model_type'] ?? null) === Product::class && is_string($removed_detail['destination'] ?? null)) {
+                unset($curve[$removed_detail['destination']]);
+            }
+        }
+
+        foreach (is_array($details) ? $details : [] as $detail) {
+            if (! is_array($detail) || ($detail['model_type'] ?? null) !== Product::class) {
+                continue;
+            }
+
+            $destination = is_numeric($detail['id'] ?? null) && isset($destinations[(int) $detail['id']])
+                ? $destinations[(int) $detail['id']]
+                : (is_string($detail['destination'] ?? null) ? $detail['destination'] : '');
+
+            foreach ((array) ($detail['sizes'] ?? []) as $size) {
+                if (is_array($size) && is_numeric($size['size_id'] ?? null) && is_numeric($size['quantity'] ?? null)) {
+                    $curve[$destination][(int) $size['size_id']] = (int) $size['quantity'];
+                }
+            }
+        }
+
+        $final = [];
+
+        foreach ($curve as $quantities) {
+            foreach ($quantities as $size_id => $quantity) {
+                $final[$size_id] = ($final[$size_id] ?? 0) + $quantity;
+            }
+        }
+
+        foreach (array_unique([...array_keys($received), ...array_keys($final)]) as $size_id) {
+            if (($final[$size_id] ?? 0) !== ($received[$size_id] ?? 0)) {
+                return sprintf(
+                    'El lote queda con %d unidades de la talla %s y recibe %d de los lotes de origen: la reasignación reemplaza toda la curva.',
+                    $final[$size_id] ?? 0,
+                    Size::withTrashed()->find($size_id)?->name ?? $size_id,
+                    $received[$size_id] ?? 0
+                );
+            }
+        }
+
+        return null;
     }
 
     /**

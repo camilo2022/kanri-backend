@@ -12,6 +12,7 @@ use App\Models\Supply;
 use App\Models\SupplyType;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
+use App\Models\Trademark;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Arr;
@@ -82,6 +83,9 @@ class ManagementProductionSaveTest extends TestCase
             'subcategory_id' => $this->catalog('Subcategory', 'ZTEST SUBCATEGORIA GP'),
         ]);
         $this->sheet = $this->sheet($this->product);
+
+        // Las tallas 1 y 2 son de la marca; la 3 no
+        Trademark::find($this->product->trademark_id)->sizes()->sync([$this->sizes[1]->id, $this->sizes[2]->id]);
 
         $this->first_process = $this->process('ZTEST PRIMER PROCESO');
         $this->second_process = $this->process('ZTEST SEGUNDO PROCESO');
@@ -256,7 +260,7 @@ class ManagementProductionSaveTest extends TestCase
             'production_order_id' => $origin->id, 'selected_rows' => ['NACIONAL'], 'reassigned_details' => [['location' => 'NACIONAL', 'sizes' => []]],
         ]]];
 
-        $this->assertNull($this->errorOf($this->save($reassignment), 'reassigned_origins'));
+        $this->assertNotSame('No se puede reasignar curva a un lote Cancelado.', $this->errorOf($this->save($reassignment), 'reassigned_origins'));
         $this->assertSame('No se puede reasignar curva a un lote Cancelado.', $this->errorOf($this->save($reassignment + ['status' => ProductionOrder::CANCELLED])->assertStatus(422), 'reassigned_origins'));
 
         $this->order->status = ProductionOrder::CANCELLED;
@@ -285,8 +289,23 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame(5, (int) $origin_quantity->fresh()->quantity);
         $this->assertSame(0, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', ProductionOrder::class)->count());
 
-        $this->save($reassignment(3))->assertStatus(200);
+        // La reasignación es total: sin la curva del lote que recibe, o con una que no es exactamente lo recibido, no se
+        // guarda nada (el origen no pierde unidades que nadie recibe)
+        $curve = fn (array $quantities) => ['production_order_details' => [[
+            'id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL',
+            'sizes' => collect($quantities)->map(fn ($quantity, $n) => ['size_id' => $this->sizes[$n]->id, 'quantity' => $quantity])->values()->all(),
+        ]]];
+        $total = 'la reasignación reemplaza toda la curva';
+
+        $this->assertStringContainsString('queda con 12 unidades de la talla ZTEST TALLA 1 y recibe 3', $this->errorOf($this->save($reassignment(3))->assertStatus(422), 'reassigned_origins'));
+        $this->assertStringContainsString($total, $this->errorOf($this->save($reassignment(3) + $curve([1 => 3]))->assertStatus(422), 'reassigned_origins'), 'la talla 2 no se recibe y quedaría con 8');
+        $this->assertStringContainsString($total, $this->errorOf($this->save($reassignment(3) + $curve([1 => 5, 2 => 0]))->assertStatus(422), 'reassigned_origins'), 'quedaría con más de lo recibido');
+        $this->assertSame(5, (int) $origin_quantity->fresh()->quantity);
+        $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 8], $this->curveQuantities());
+
+        $this->save($reassignment(3) + $curve([1 => 3, 2 => 0]))->assertStatus(200);
         $this->assertSame(2, (int) $origin_quantity->fresh()->quantity);
+        $this->assertSame([$this->sizes[1]->id => 3, $this->sizes[2]->id => 0], $this->curveQuantities());
         $this->assertSame(1, ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', ProductionOrder::class)->count());
     }
 
@@ -453,7 +472,7 @@ class ManagementProductionSaveTest extends TestCase
 
         $after = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, '2037-06-22')]]);
         $after->assertStatus(422);
-        $this->assertNotEmpty($this->errorKeys($after), 'el primero no puede ir después del segundo guardado');
+        $this->assertContains('production_order_details.'.$this->first_process->id.'.settings.date', $this->errorKeys($after), 'el primero no puede ir después del segundo guardado, y el error va a la celda de ese proceso');
     }
 
     public function test_a_product_without_id_for_an_existing_destination_is_rejected(): void
@@ -575,6 +594,175 @@ class ManagementProductionSaveTest extends TestCase
 
         $this->save(['id' => $this->order->id, 'priority' => 1])->assertStatus(200);
         $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])->assertStatus(200);
+    }
+
+    public function test_nothing_is_repeated_inside_the_same_request(): void
+    {
+        $curve = fn (string $destination, int $quantity) => ['id' => null, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => $destination, 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => $quantity]]];
+        $details = fn () => ProductionOrderDetail::where('production_order_id', $this->order->id)->count();
+        $before = $details();
+
+        // Dos curvas del mismo destino
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$curve('MEDELLIN', 5), $curve('MEDELLIN', 8)]]);
+        $response->assertStatus(422);
+        $this->assertContains('curve.MEDELLIN', $this->errorKeys($response));
+        $this->assertSame($before, $details(), 'no se guarda la primera');
+
+        // La misma tela o dos telas
+        $fabric = fn (Supply $supply) => ['id' => $this->fabric_detail->id, 'model_type' => Supply::class, 'model_id' => $supply->id];
+        $response = $this->save(['id' => $this->order->id, 'color_id' => $this->colors[3]->id, 'production_order_details' => [$fabric($this->second_fabric), ['id' => null] + $fabric($this->second_fabric)]]);
+        $response->assertStatus(422);
+        $this->assertContains('fabric_id', $this->errorKeys($response));
+        $this->assertSame($this->fabric->id, (int) $this->order->fresh()->fabric->model_id);
+
+        $response = $this->save(['id' => $this->order->id, 'color_id' => $this->colors[3]->id, 'production_order_details' => [$fabric($this->second_fabric), ['id' => null] + $fabric($this->fabric)]]);
+        $response->assertStatus(422);
+        $this->assertContains('fabric_id', $this->errorKeys($response), 'dos telas distintas');
+        $this->assertSame($this->fabric->id, (int) $this->order->fresh()->fabric->model_id);
+
+        // El mismo proceso dos veces
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE), $this->processDetail($this->first_process, self::FUTURE)]]);
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.'.$this->first_process->id.'.settings.date', $this->errorKeys($response));
+        $this->assertSame($before, $details());
+
+        // El mismo detalle dos veces
+        $stored = ['id' => $this->curve->id] + $curve('NACIONAL', 7);
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$stored, ['destination' => 'MEDELLIN'] + $stored]]);
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.1.id', $this->errorKeys($response));
+
+        // Sin repetidos, dos destinos distintos se guardan
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$curve('MEDELLIN', 5)]])->assertStatus(200);
+        $this->assertSame($before + 1, $details());
+    }
+
+    public function test_a_stored_detail_keeps_its_type_its_destination_and_its_process(): void
+    {
+        $sizes = [['size_id' => $this->sizes[1]->id, 'quantity' => 5]];
+        $date = $this->storeDate($this->order, $this->first_process, self::FUTURE);
+        $save = fn (array $detail) => $this->save(['id' => $this->order->id, 'production_order_details' => [$detail]]);
+
+        // La fila de la tela no se vuelve una curva
+        $response = $save(['id' => $this->fabric_detail->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'MEDELLIN', 'sizes' => $sizes]);
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.0.id', $this->errorKeys($response));
+        $this->assertSame(Supply::class, $this->fabric_detail->fresh()->model_type);
+        $this->assertSame($this->fabric->id, (int) $this->order->fresh()->fabric->model_id);
+
+        // La curva de un destino no se muda a otro
+        $response = $save(['id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'MEDELLIN', 'sizes' => $sizes]);
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.0.id', $this->errorKeys($response));
+        $this->assertSame('NACIONAL', $this->curve->fresh()->destination);
+
+        // La fecha de un proceso no pasa a otro
+        $response = $save(['id' => $date->id, 'model_type' => Process::class, 'model_id' => $this->second_process->id, 'destination' => null, 'settings' => ['date' => self::FUTURE]]);
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.0.id', $this->errorKeys($response));
+        $this->assertSame($this->first_process->id, (int) $date->fresh()->model_id);
+
+        // La misma fila con su tipo y su destino sí se edita
+        $save(['id' => $this->curve->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => $sizes])->assertStatus(200);
+    }
+
+    public function test_a_lot_without_fabric_takes_only_one_fabric_in_the_same_request(): void
+    {
+        $this->fabric_detail->delete();
+        $this->assertNull($this->order->fresh()->fabric);
+
+        $fabric = fn (Supply $supply) => ['id' => null, 'model_type' => Supply::class, 'model_id' => $supply->id];
+        $rows = fn () => ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', Supply::class)->count();
+
+        foreach ([[$this->fabric, $this->second_fabric], [$this->fabric, $this->fabric]] as $pair) {
+            $response = $this->save(['id' => $this->order->id, 'production_order_details' => [$fabric($pair[0]), $fabric($pair[1])]]);
+            $response->assertStatus(422);
+            $this->assertContains('fabric_id', $this->errorKeys($response));
+            $this->assertSame(0, $rows());
+        }
+
+        // Al crear tampoco
+        $new_product = $this->make('Product', ['code' => 'ZTMN'.random_int(100, 999), 'trademark_id' => $this->product->trademark_id, 'subcategory_id' => $this->product->subcategory_id]);
+        $new_sheet = $this->sheet($new_product);
+        $response = $this->save(['id' => null, 'technical_sheet_id' => $new_sheet->id, 'cut' => 'A', 'status' => ProductionOrder::PENDING, 'production_place' => 'BLESS', 'priority' => 3, 'color_id' => $this->colors[1]->id, 'production_order_details' => [
+            $fabric($this->fabric),
+            $fabric($this->second_fabric),
+            ['id' => null, 'model_type' => Product::class, 'model_id' => $new_product->id, 'destination' => 'NACIONAL', 'sizes' => [['size_id' => $this->sizes[1]->id, 'quantity' => 10]]],
+        ]]);
+        $response->assertStatus(422);
+        $this->assertContains('fabric_id', $this->errorKeys($response));
+        $this->assertSame(0, ProductionOrder::where('technical_sheet_id', $new_sheet->id)->count());
+
+        // Una sola sí
+        $this->save(['id' => $this->order->id, 'production_order_details' => [$fabric($this->fabric)]])->assertStatus(200);
+        $this->assertSame(1, $rows());
+    }
+
+    public function test_the_curve_only_takes_sizes_of_the_trademark_or_the_ones_the_lot_already_has(): void
+    {
+        $curve = fn (ProductionOrderDetail $detail, array $sizes) => ['id' => $this->order->id, 'production_order_details' => [
+            ['id' => $detail->id, 'model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => $detail->destination, 'sizes' => $sizes],
+        ]];
+        $outside = ['size_id' => $this->sizes[3]->id, 'quantity' => 4];
+
+        // Una talla que no es de la marca
+        $response = $this->save($curve($this->curve, [$outside]));
+        $response->assertStatus(422);
+        $this->assertSame('Hay tallas que no son de la marca.', $this->errorOf($response, 'curve.NACIONAL'));
+        $this->assertArrayNotHasKey($this->sizes[3]->id, $this->curveQuantities());
+
+        // Al crear tampoco
+        $new_product = $this->make('Product', ['code' => 'ZTMN'.random_int(100, 999), 'trademark_id' => $this->product->trademark_id, 'subcategory_id' => $this->product->subcategory_id]);
+        $new_sheet = $this->sheet($new_product);
+        $response = $this->save(['id' => null, 'technical_sheet_id' => $new_sheet->id, 'cut' => 'A', 'status' => ProductionOrder::PENDING, 'production_place' => 'BLESS', 'priority' => 3, 'color_id' => $this->colors[1]->id, 'production_order_details' => [
+            ['id' => null, 'model_type' => Supply::class, 'model_id' => $this->fabric->id],
+            ['id' => null, 'model_type' => Product::class, 'model_id' => $new_product->id, 'destination' => 'NACIONAL', 'sizes' => [$outside]],
+        ]]);
+        $response->assertStatus(422);
+        $this->assertContains('curve.NACIONAL', $this->errorKeys($response));
+
+        // Editar un lote desde Fichas sigue la misma regla (crear desde Fichas y la transformación no revisan los detalles
+        // mientras falten los datos básicos, así que aquí no se ejercitan)
+        $key = 'production_order_details.'.Product::class.'.NACIONAL.model_id';
+        $update = fn (array $sizes) => $this->actingAs($this->makeUser(['technical_sheets.production_orders.update']), 'sanctum')
+            ->putJson('/api/technical_sheets/production_orders/update/'.$this->order->id, ['production_order_details' => [['model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL', 'sizes' => $sizes]]])
+            ->json('errors')[$key] ?? [];
+
+        $this->assertContains('Hay tallas que no son de la marca.', $update([$outside]));
+        $this->assertNotContains('Hay tallas que no son de la marca.', $update([['size_id' => $this->sizes[1]->id, 'quantity' => 4]]));
+
+        // La que el lote ya tiene se conserva y se edita, aunque la marca ya no la maneje
+        $this->make('ProductionOrderDetailQuantities', ['production_order_detail_id' => $this->curve->id, 'size_id' => $this->sizes[3]->id, 'quantity' => 2]);
+        $this->save($curve($this->curve, [['size_id' => $this->sizes[3]->id, 'quantity' => 6]]))->assertStatus(200);
+        $this->assertSame(6, $this->curveQuantities()[$this->sizes[3]->id]);
+    }
+
+    public function test_the_reassignment_link_is_not_accepted_as_a_detail(): void
+    {
+        $other = $this->order($this->sheet, 'Y', ProductionOrder::CANCELLED);
+        $links = fn () => ProductionOrderDetail::where('production_order_id', $this->order->id)->where('model_type', ProductionOrder::class)->count();
+
+        $response = $this->save(['id' => $this->order->id, 'production_order_details' => [
+            ['id' => null, 'model_type' => ProductionOrder::class, 'model_id' => $other->id, 'destination' => null],
+        ]]);
+
+        $response->assertStatus(422);
+        $this->assertContains('production_order_details.0.model_type', $this->errorKeys($response));
+        $this->assertSame(0, $links());
+    }
+
+    public function test_the_screens_receive_the_letter_of_the_next_lot(): void
+    {
+        $this->order($this->sheet, 'D', ProductionOrder::PENDING)->delete();
+
+        $list = $this->actingAs($this->makeUser(['technical_sheets.production_orders.all']), 'sanctum')
+            ->getJson('/api/technical_sheets/production_orders/all/'.$this->sheet->id)->assertStatus(200);
+        $this->assertSame('E', $list->json('data.meta.next_cut'), 'A guardado y D eliminado: toca E');
+
+        $management = $this->actingAs($this->makeUser(['management.production.find', 'management.collections.find', 'collections.find']), 'sanctum')
+            ->getJson('/api/management/production/find/'.$this->sheet->collection_id.'?trademark_id='.$this->product->trademark_id);
+        $management->assertStatus(200);
+        $this->assertSame('E', collect($management->json('data.collection.technical_sheets'))->firstWhere('id', $this->sheet->id)['next_cut'] ?? null);
     }
 
     public function test_creating_still_requires_everything(): void

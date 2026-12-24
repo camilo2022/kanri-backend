@@ -66,8 +66,44 @@ class ProductionOrderSheetService
     }
 
     /**
+     * Letra (corte) que le toca al próximo lote de cada ficha: [id de la ficha => letra]. Es la siguiente a la letra más alta
+     * usada en la ficha, contando los lotes eliminados (no importa en qué orden se crearon ni si hay huecos); A si la ficha no
+     * tiene lotes y null si ya usó la Z. Las pantallas muestran esta letra y newCutError valida con ella.
+     *
+     * @param  array<int, int>  $sheet_ids
+     * @return array<int, string|null>
+     */
+    public function nextCuts(array $sheet_ids): array
+    {
+        $highest = ProductionOrder::withTrashed()->whereIn('technical_sheet_id', $sheet_ids)->get()->toBase()
+            ->groupBy('technical_sheet_id')
+            ->map(fn ($orders) => $orders
+                ->map(fn ($order) => mb_strtoupper(trim((string) $order->cut), 'UTF-8'))
+                ->filter(fn ($cut) => preg_match('/^[A-Z]$/', $cut) === 1)
+                ->max());
+
+        $next = [];
+
+        foreach ($sheet_ids as $sheet_id) {
+            $cut = $highest->get($sheet_id);
+            $next[$sheet_id] = match (true) {
+                $cut === null => 'A',
+                $cut === 'Z' => null,
+                default => chr(ord($cut) + 1),
+            };
+        }
+
+        return $next;
+    }
+
+    public function nextCut(mixed $sheet_id): ?string
+    {
+        return $this->nextCuts([(int) $sheet_id])[(int) $sheet_id];
+    }
+
+    /**
      * Error de la letra (corte) de un lote nuevo: no se repite en la ficha (contando los eliminados), el primero es A y cada
-     * uno sigue al último creado.
+     * uno sigue a la letra más alta usada (nextCut).
      */
     public function newCutError(mixed $sheet_id, mixed $cut): ?string
     {
@@ -77,25 +113,21 @@ class ProductionOrderSheetService
             return null;
         }
 
-        $same_sheet = ProductionOrder::withTrashed()->where('technical_sheet_id', $sheet_id);
-
-        if ((clone $same_sheet)->where('cut', $cut)->exists()) {
+        if (ProductionOrder::withTrashed()->where('technical_sheet_id', $sheet_id)->where('cut', $cut)->exists()) {
             return 'Ya existe un lote con ese corte para esta referencia.';
         }
 
-        $last = $same_sheet->orderByDesc('id')->first();
+        $next_cut = $this->nextCut($sheet_id);
 
-        if (! $last) {
+        if ($next_cut === null) {
+            return 'No se pueden crear más lotes: esta referencia ya usó el lote Z.';
+        }
+
+        if ($next_cut === 'A') {
             return $cut === 'A' ? null : 'El primer corte de esta ficha técnica debe ser A.';
         }
 
-        $last_cut = mb_strtoupper(trim((string) $last->cut), 'UTF-8');
-
-        if (! preg_match('/^[A-Y]$/', $last_cut)) {
-            return 'No se pueden crear más lotes: el último lote de esta referencia es el Z.';
-        }
-
-        return $cut === chr(ord($last_cut) + 1) ? null : 'No es consecutivo.';
+        return $cut === $next_cut ? null : 'No es consecutivo.';
     }
 
     /**

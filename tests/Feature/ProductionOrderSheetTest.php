@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProductionOrder;
 use App\Models\TechnicalSheet;
 use App\Services\ProductionOrderSheetService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\Support\MakesUsers;
 use Tests\TestCase;
 
@@ -82,8 +84,8 @@ class ProductionOrderSheetTest extends TestCase
 
         $lot = function (string $cut) use ($sheet_id) {
             Schema::disableForeignKeyConstraints();
-            $order = new \App\Models\ProductionOrder;
-            $order->forceFill(['consecutive' => 'ZT'.random_int(100000, 999999), 'cut' => $cut, 'technical_sheet_id' => $sheet_id, 'uuid' => (string) \Illuminate\Support\Str::uuid(), 'status' => 'Pendiente'])->save();
+            $order = new ProductionOrder;
+            $order->forceFill(['consecutive' => 'ZT'.random_int(100000, 999999), 'cut' => $cut, 'technical_sheet_id' => $sheet_id, 'uuid' => (string) Str::uuid(), 'status' => 'Pendiente'])->save();
             Schema::enableForeignKeyConstraints();
 
             return $order;
@@ -100,6 +102,19 @@ class ProductionOrderSheetTest extends TestCase
         $lot('B')->delete();
         $this->assertSame('Ya existe un lote con ese corte para esta referencia.', $service->newCutError($sheet_id, 'B'), 'el eliminado conserva su letra');
         $this->assertNull($service->newCutError($sheet_id, 'C'));
+        $this->assertSame('C', $service->nextCut($sheet_id));
+
+        // Manda la letra más alta, no el último lote creado ni los huecos: con A, B, E y después D, toca F
+        $lot('E');
+        $lot('D');
+        $this->assertSame('F', $service->nextCut($sheet_id));
+        $this->assertSame('No es consecutivo.', $service->newCutError($sheet_id, 'C'), 'el hueco no se rellena');
+        $this->assertNull($service->newCutError($sheet_id, 'F'));
+
+        $lot('Z');
+        $this->assertNull($service->nextCut($sheet_id));
+        $this->assertSame('No se pueden crear más lotes: esta referencia ya usó el lote Z.', $service->newCutError($sheet_id, 'G'));
+        $this->assertSame('A', $service->nextCut(987659), 'una ficha sin lotes empieza en A');
 
         foreach ([-1, 0, 'abc', '', null] as $invalid) {
             $this->assertNotNull($service->pieceQuantityError($invalid));

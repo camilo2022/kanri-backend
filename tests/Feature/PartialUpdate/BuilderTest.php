@@ -190,6 +190,30 @@ class BuilderTest extends TestCase
         $this->assertSame($this->ids($this->trademarks, ['T3']), $this->stored($uuid)['trademark_ids']);
     }
 
+    public function test_creating_with_bad_data_answers_validation_errors(): void
+    {
+        $this->actingAs($this->makeUser(['cache.builders.store', 'cache.builders.update']), 'sanctum');
+
+        $store = fn (array $data) => $this->postJson('/api/cache/builders/store', $data + [
+            'trademark_id' => $this->ids($this->trademarks, ['T1']),
+            'category_id' => $this->ids($this->categories, ['C1']),
+            'percentages' => [$this->sizes['S1']->id => 60, $this->sizes['S2']->id => 40],
+        ]);
+
+        $store(['subcategory_id' => [999999999]])->assertStatus(422)->assertJsonValidationErrors(['subcategory_id.0']);
+        $store(['percentages' => 'abc'])->assertStatus(422)->assertJsonValidationErrors(['percentages']);
+        $store(['trademark_id' => [[$this->trademarks['T1']->id]]])->assertStatus(422)->assertJsonValidationErrors(['trademark_id.0']);
+
+        // Una subcategoría sin categoría asociada no es de las categorías elegidas
+        $orphan = $this->make('Subcategory', ['name' => 'ZTEST SUBCATEGORIA SIN CATEGORIA', 'description' => 'ZTEST']);
+        $store(['subcategory_id' => [$orphan->id]])->assertStatus(422)->assertJsonValidationErrors(['subcategory_ids']);
+
+        $uuid = $this->builder('ztest-uno', ['T1'], ['C1']);
+        $this->edit($uuid, ['trademark_id' => [[$this->trademarks['T1']->id]]])->assertStatus(422)->assertJsonValidationErrors(['trademark_id.0']);
+
+        $store(['subcategory_id' => $this->ids($this->subcategories, ['SC1'])])->assertSuccessful();
+    }
+
     public function test_the_subcategories_need_their_categories(): void
     {
         $uuid = $this->builder('ztest-uno', ['T1'], ['C1']);

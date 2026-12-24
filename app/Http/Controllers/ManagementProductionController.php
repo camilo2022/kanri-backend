@@ -15,6 +15,7 @@ use App\Models\ProductionOrderDetailQuantities;
 use App\Models\TechnicalSheet;
 use App\Services\ConsecutiveService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductionOrderSheetService;
 use App\Services\ProductionPlanService;
 use App\Support\Like;
 use App\Traits\ApiMessage;
@@ -301,7 +302,12 @@ class ManagementProductionController extends Controller
 
             $started_orders = app(ProductionOrderCurveService::class)->startedAmong($technical_sheets->flatMap(fn ($technical_sheet) => $technical_sheet->production_orders->pluck('id'))->all());
 
+            // Letra que le toca al próximo lote de cada ficha (cuenta los eliminados, que la pantalla no ve)
+            $next_cuts = app(ProductionOrderSheetService::class)->nextCuts($technical_sheets->pluck('id')->all());
+
             foreach ($technical_sheets as $technical_sheet) {
+                $technical_sheet->next_cut = $next_cuts[$technical_sheet->id] ?? null;
+
                 foreach ($technical_sheet->production_orders as $production_order) {
                     $production_order->in_traceability = in_array($production_order->id, $started_orders, true);
                 }

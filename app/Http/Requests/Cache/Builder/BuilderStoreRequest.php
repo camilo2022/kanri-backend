@@ -38,11 +38,11 @@ class BuilderStoreRequest extends FormRequest
     {
         return [
             'trademark_id' => ['required', 'array', 'min:1'],
-            'trademark_id.*' => ['exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
+            'trademark_id.*' => ['integer', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
             'category_id' => ['nullable', 'array'],
-            'category_id.*' => ['exists:subitems,id,item_id,'.Category::ITEM_ID.',deleted_at,NULL'],
+            'category_id.*' => ['integer', 'exists:subitems,id,item_id,'.Category::ITEM_ID.',deleted_at,NULL'],
             'subcategory_id' => ['nullable', 'array'],
-            'subcategory_id.*' => ['exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
+            'subcategory_id.*' => ['integer', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
             'percentages' => ['required', 'array'],
             'percentages.*' => ['required', 'numeric', 'min:0', 'max:100'],
         ];
@@ -61,6 +61,11 @@ class BuilderStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Si las reglas ya fallaron (una lista que llega como texto, un id que no existe) no hay datos coherentes que revisar
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
             $percentages = $this->input('percentages', []);
             $trademark_ids = $this->input('trademark_id', []);
             $category_ids = $this->input('category_id', []);
@@ -86,7 +91,7 @@ class BuilderStoreRequest extends FormRequest
             if (! empty($subcategory_ids) && ! empty($category_ids)) {
                 foreach ($subcategory_ids as $subcategory_id) {
                     $subcategory = Subcategory::with('category')->find($subcategory_id);
-                    if (! in_array($subcategory->category->first()->id, $category_ids)) {
+                    if (! $subcategory || ! in_array($subcategory->category->first()?->id, $category_ids)) {
                         $validator->errors()->add(
                             'subcategory_ids',
                             'Una o más subcategorías no pertenecen a las categorías seleccionadas.'

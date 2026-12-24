@@ -543,7 +543,7 @@ class ProductionOrderTest extends TestCase
             'production_order_id' => $origin->id, 'selected_rows' => ['NACIONAL'], 'reassigned_details' => [['location' => 'NACIONAL', 'sizes' => []]],
         ]]];
 
-        $this->edit($reassignment)->assertJsonMissingValidationErrors(['reassigned_origins']);
+        $this->assertNotContains('No se puede reasignar curva a un lote Cancelado.', $this->edit($reassignment)->json('errors.reassigned_origins') ?? []);
         $this->edit($reassignment + ['status' => ProductionOrder::CANCELLED])->assertStatus(422)->assertJsonValidationErrors(['reassigned_origins' => 'No se puede reasignar curva a un lote Cancelado.']);
 
         $this->order->status = ProductionOrder::CANCELLED;

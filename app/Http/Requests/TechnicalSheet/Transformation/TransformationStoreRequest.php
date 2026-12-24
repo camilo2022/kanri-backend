@@ -221,6 +221,11 @@ class TransformationStoreRequest extends FormRequest
                     }
                 }
 
+                // La reasignación es total: el lote queda exactamente con lo que recibe
+                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), null, $this->input('removed_details'))) {
+                    $validator->errors()->add('reassigned_origins', $curve_error);
+                }
+
                 $cancelled_orders = ProductionOrder::whereIn('id', collect($this->input('reassigned_origins'))->pluck('production_order_id')->filter(fn ($id) => is_numeric($id)))
                     ->where('status', ProductionOrder::CANCELLED)
                     ->pluck('id')
@@ -432,6 +437,13 @@ class TransformationStoreRequest extends FormRequest
                     }
 
                     if ($size_errors) {
+                        continue;
+                    }
+
+                    // Solo tallas de la marca del producto que se crea (la de STARA en su curva), más las de los lotes de origen
+                    if ($brand_error = app(ProductionOrderCurveService::class)->brandSizeError($detail['sizes'], $this->input($destination === 'STARA' ? 'product_stara.trademark_id' : 'product.trademark_id'), collect([])->merge(collect($this->input('reassigned_origins'))->pluck('production_order_id'))->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->all())) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $brand_error);
+
                         continue;
                     }
 

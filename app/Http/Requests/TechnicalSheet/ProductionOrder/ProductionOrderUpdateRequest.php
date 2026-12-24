@@ -160,6 +160,11 @@ class ProductionOrderUpdateRequest extends FormRequest
                     }
                 }
 
+                // La reasignación es total: el lote queda exactamente con lo que recibe
+                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), (int) $this->route('id'), $this->input('removed_details'))) {
+                    $validator->errors()->add('reassigned_origins', $curve_error);
+                }
+
                 foreach ($this->input('reassigned_origins') ?? [] as $index => $origin) {
                     if (in_array((int) ($origin['production_order_id'] ?? 0), $started_orders, true)) {
                         $validator->errors()->add(
@@ -389,6 +394,13 @@ class ProductionOrderUpdateRequest extends FormRequest
                     }
 
                     if ($size_errors) {
+                        continue;
+                    }
+
+                    // Solo tallas de la marca del producto, más las que ya tengan este lote o los lotes de origen
+                    if ($brand_error = app(ProductionOrderCurveService::class)->brandSizeError($detail['sizes'], Product::find($detail['model_id'])?->trademark_id, collect([$this->route('id')])->merge(collect($this->input('reassigned_origins'))->pluck('production_order_id'))->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->all())) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $brand_error);
+
                         continue;
                     }
 

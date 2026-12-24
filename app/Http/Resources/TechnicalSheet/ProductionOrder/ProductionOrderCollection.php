@@ -3,16 +3,18 @@
 namespace App\Http\Resources\TechnicalSheet\ProductionOrder;
 
 use App\Models\Process;
+use App\Models\ProductionOrder;
+use App\Services\ProductionOrderSheetService;
 use App\Services\ProductivityDetailService;
-use Carbon\Carbon;
 use App\Support\AuditResolver;
+use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class ProductionOrderCollection extends ResourceCollection
 {
     public function toArray($request)
     {
-        $audited = AuditResolver::auditedIds(\App\Models\ProductionOrder::class, $this->collection->pluck('id')->all());
+        $audited = AuditResolver::auditedIds(ProductionOrder::class, $this->collection->pluck('id')->all());
         // Programación del turno: con el proceso y el puesto, cada lote lleva su estimado en ese puesto
         $workstation = $request->filled('process_id') && $request->filled('model_type') ? $request->input('model_type')::find($request->integer('model_id')) : null;
         $process = $workstation ? Process::find($request->integer('process_id')) : null;
@@ -67,6 +69,8 @@ class ProductionOrderCollection extends ResourceCollection
             }),
             'meta' => [
                 'pagination' => $this->paginationMeta(),
+                // Al listar los lotes de una ficha, la letra que le toca al próximo
+                ...($request->route('technical_sheet_id') ? ['next_cut' => app(ProductionOrderSheetService::class)->nextCut($request->route('technical_sheet_id'))] : []),
             ],
         ];
     }
