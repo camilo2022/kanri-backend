@@ -362,6 +362,29 @@ class TechnicalSheetStatusTest extends TestCase
         $this->assertEquals($settings, json_decode(json_encode($this->detail->fresh()->settings), true));
     }
 
+    public function test_a_catalog_sent_as_a_list_is_a_validation_error(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store']), 'sanctum');
+
+        $catalogs = array_fill_keys(['collection_id', 'garment_type_id', 'wash_tone_id', 'boot_type_id'], [1]);
+        $product = ['product' => ['code' => 'ZTEST', 'trademark_id' => [1], 'subcategory_id' => [1]]];
+        $details = ['technical_sheet_details' => [['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING, 'typology' => [1]]]];
+        $catalog_keys = array_keys($catalogs);
+
+        $this->postJson('/api/management/collections/save', ['id' => $this->sheet->id, 'status' => TechnicalSheet::PENDING, 'supplies' => []] + $catalogs + $product + $details)
+            ->assertStatus(422)->assertJsonValidationErrors([...$catalog_keys, 'product.trademark_id', 'product.subcategory_id', 'technical_sheet_details.0.typology']);
+        $this->assertSame(1, (int) $this->sheet->fresh()->boot_type_id);
+
+        $this->putJson('/api/technical_sheets/update/'.$this->sheet->id, $catalogs + $details)
+            ->assertStatus(422)->assertJsonValidationErrors([...$catalog_keys, 'technical_sheet_details.0.typology']);
+
+        $this->postJson('/api/technical_sheets/store', ['product_id' => [1]] + $catalogs + $details)
+            ->assertStatus(422)->assertJsonValidationErrors(['product_id', ...$catalog_keys, 'technical_sheet_details.0.typology']);
+
+        $this->postJson('/api/technical_sheets/transformations/store', ['technical_sheet_id' => [$this->sheet->id], 'technical_sheet' => $catalogs + $details] + $product)
+            ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet_id', 'product.trademark_id', 'product.subcategory_id', 'technical_sheet.boot_type_id', 'technical_sheet.technical_sheet_details.0.typology']);
+    }
+
     public function test_the_code_must_be_uppercase(): void
     {
         $url = '/api/technical_sheets/update/'.$this->sheet->id;

@@ -51,18 +51,18 @@ class TechnicalSheetStoreRequest extends FormRequest
         return [
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:now'],
             'code' => ['required', 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code'],
-            'product_id' => ['required', 'exists:products,id', 'unique:technical_sheets,product_id'],
-            'collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
-            'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
-            'subgroup_id' => ['required', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
-            'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
-            'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
-            'waistband_type_id' => ['required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
+            'product_id' => ['required', 'integer', 'exists:products,id', 'unique:technical_sheets,product_id'],
+            'collection_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
+            'garment_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
+            'subgroup_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
+            'wash_tone_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
+            'color_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
+            'waistband_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
             'measure_of_waistband' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:200'],
-            'boot_type_id' => ['required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
-            'yoke_type_id' => ['required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
-            'back_type_id' => ['required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
-            'pattern_maker_id' => ['required',  'exists:employees,id,deleted_at,NULL'],
+            'boot_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
+            'yoke_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
+            'back_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
+            'pattern_maker_id' => ['required',  'integer', 'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['required', 'boolean'],
             'number_of_buttons' => ['required', 'integer', 'min:0', 'max:50'],
             'observation' => ['nullable', 'string', 'max:1000'],
@@ -76,7 +76,7 @@ class TechnicalSheetStoreRequest extends FormRequest
             'technical_sheet_details.*.model_type' => ['required'],
             'technical_sheet_details.*.model_id' => ['required'],
             'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
-            'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet_details.*.typology' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet_details.*.settings' => ['nullable', 'array'],
             'technical_sheet_details.*.settings.dinamic' => ['nullable', 'array'],
             'technical_sheet_details.*.settings.dinamic.values' => ['nullable', 'array'],
@@ -148,6 +148,11 @@ class TechnicalSheetStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error de la regla integer: lo que sigue espera un solo valor
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             // Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
             $content_errors = app(TechnicalSheetContentService::class)->errors($this->input('technical_sheet_details'), $this->input('supplies'), null);
 

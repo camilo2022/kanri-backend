@@ -56,7 +56,7 @@ class TransformationStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'technical_sheet_id' => ['required', 'exists:technical_sheets,id'],
+            'technical_sheet_id' => ['required', 'integer', 'exists:technical_sheets,id'],
             'reasigned_curve' => ['nullable', 'boolean'],
             'reassigned_origins' => ['nullable', 'required_if:reasigned_curve,true', 'array', 'min:1'],
             'reassigned_origins.*.production_order_id' => ['required', 'integer', 'exists:production_orders,id'],
@@ -65,27 +65,27 @@ class TransformationStoreRequest extends FormRequest
             'reassigned_origins.*.reassigned_details' => ['required', 'array', 'min:1'],
             'product' => ['required', 'array'],
             'product.code' => ['required', 'string', 'max:20', 'unique:products,code'],
-            'product.trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
-            'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
+            'product.trademark_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
+            'product.subcategory_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
             'product_stara' => ['nullable', 'array'],
             'product_stara.code' => ['required_with:product_stara', 'string', 'max:20', 'unique:products,code'],
-            'product_stara.trademark_id' => ['required_with:product_stara', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
-            'product_stara.subcategory_id' => ['required_with:product_stara', 'same:product.subcategory_id', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
+            'product_stara.trademark_id' => ['required_with:product_stara', 'integer', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
+            'product_stara.subcategory_id' => ['required_with:product_stara', 'same:product.subcategory_id', 'integer', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet' => ['required', 'array'],
             'technical_sheet.date' => ['required', 'date_format:Y-m-d', 'before_or_equal:now'],
             'technical_sheet.status' => ['required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
             'technical_sheet.code' => ['required', 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code'],
-            'technical_sheet.collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.subgroup_id' => ['required', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.waistband_type_id' => ['required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.collection_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.garment_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.subgroup_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.wash_tone_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.color_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.waistband_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet.measure_of_waistband' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:200'],
-            'technical_sheet.boot_type_id' => ['required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.yoke_type_id' => ['required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.back_type_id' => ['required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
-            'technical_sheet.pattern_maker_id' => ['required',  'exists:employees,id,deleted_at,NULL'],
+            'technical_sheet.boot_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.yoke_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.back_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.pattern_maker_id' => ['required',  'integer', 'exists:employees,id,deleted_at,NULL'],
             'technical_sheet.physical_sample' => ['required', 'boolean'],
             'technical_sheet.number_of_buttons' => ['required', 'integer', 'min:0', 'max:50'],
             'technical_sheet.observation' => ['nullable', 'string', 'max:1000'],
@@ -98,7 +98,7 @@ class TransformationStoreRequest extends FormRequest
             'technical_sheet.technical_sheet_details' => ['required', 'array'],
             'technical_sheet.technical_sheet_details.*' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
-            'technical_sheet.technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet.technical_sheet_details.*.typology' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet.technical_sheet_details.*.settings' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.settings.dinamic' => ['sometimes', 'array'],
             'technical_sheet.technical_sheet_details.*.settings.dinamic.values' => ['sometimes', 'array'],
@@ -162,6 +162,11 @@ class TransformationStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error de la regla integer: lo que sigue espera un solo valor
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             // La ficha nace con su lote: queda En revisión o Aprobado, y Aprobado solo con todos sus procesos Aprobado
             if (! $validator->errors()->has('technical_sheet.status')) {
                 $status_error = app(ProductionOrderSheetService::class)->newSheetError($this->input('technical_sheet.status'));

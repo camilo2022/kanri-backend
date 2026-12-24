@@ -56,22 +56,22 @@ class TechnicalSheetUpdateRequest extends FormRequest
     {
         return [
             // Se pueden enviar solo los campos que cambian: cada uno se valida únicamente si llega
-            'id' => ['required', 'exists:technical_sheets,id'],
+            'id' => ['required', 'integer', 'exists:technical_sheets,id'],
             'date' => ['sometimes', 'required', 'date_format:Y-m-d', 'before_or_equal:now'],
             'status' => ['sometimes', 'required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
             'code' => ['sometimes', 'required', 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code,'.$this->route('id').',id'],
-            'product_id' => ['sometimes', 'required', 'exists:products,id', 'unique:technical_sheets,product_id,'.$this->route('id').',id'],
-            'collection_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
-            'garment_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
-            'subgroup_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
-            'wash_tone_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
-            'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
-            'waistband_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
+            'product_id' => ['sometimes', 'required', 'integer', 'exists:products,id', 'unique:technical_sheets,product_id,'.$this->route('id').',id'],
+            'collection_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
+            'garment_type_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
+            'subgroup_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
+            'wash_tone_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
+            'color_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
+            'waistband_type_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
             'measure_of_waistband' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:0', 'max:200'],
-            'boot_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
-            'yoke_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
-            'back_type_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
-            'pattern_maker_id' => ['sometimes', 'required', 'exists:employees,id,deleted_at,NULL'],
+            'boot_type_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
+            'yoke_type_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
+            'back_type_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
+            'pattern_maker_id' => ['sometimes', 'required', 'integer', 'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['sometimes', 'required', 'boolean'],
             'number_of_buttons' => ['sometimes', 'required', 'integer', 'min:0', 'max:50'],
             'observation' => ['nullable', 'string', 'max:1000'],
@@ -85,7 +85,7 @@ class TechnicalSheetUpdateRequest extends FormRequest
             'technical_sheet_details.*.model_type' => ['required'],
             'technical_sheet_details.*.model_id' => ['required'],
             'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
-            'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID],
+            'technical_sheet_details.*.typology' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Typology::ITEM_ID],
             'technical_sheet_details.*.settings' => ['sometimes', 'array'],
             'technical_sheet_details.*.settings.dinamic' => ['sometimes', 'array'],
             'technical_sheet_details.*.settings.dinamic.values' => ['sometimes', 'array'],
@@ -158,6 +158,11 @@ class TechnicalSheetUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error de la regla integer: lo que sigue espera un solo valor
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             // La edición es parcial, pero debe llegar al menos un campo de la ficha (el id lo pone la ruta)
             $fields = collect($this->rules())->keys()->reject(fn ($field) => $field === 'id' || str_contains($field, '.'))->all();
 
@@ -376,6 +381,11 @@ class TechnicalSheetUpdateRequest extends FormRequest
 
         // Guardar la ficha de producto sin cambiar nada se avisa, como en el producto y el lote
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error de la regla integer: lo que sigue espera un solo valor
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             if ($validator->errors()->isNotEmpty() || ! $this->is('api/technical_sheets/update/*')) {
                 return;
             }

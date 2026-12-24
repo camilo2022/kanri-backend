@@ -60,23 +60,23 @@ class TechnicalSheetSaveRequest extends FormRequest
         return [
             'id' => ['sometimes', 'integer', 'exists:technical_sheets,id'],
             'code' => ['nullable', 'required_unless:status,'.TechnicalSheetDetail::PENDING, 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code,'.$sheet_id.',id'],
-            'collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID],
-            'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID],
-            'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID],
-            'boot_type_id' => ['required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID],
+            'collection_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Collection::ITEM_ID],
+            'garment_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID],
+            'wash_tone_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID],
+            'boot_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BootType::ITEM_ID],
             'observation' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
             'product' => ['required', 'array'],
             'product.id' => ['sometimes', 'integer', 'exists:products,id'],
             'product.code' => ['required', 'string', 'max:20', 'unique:products,code,'.$product_id.',id'],
-            'product.trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
-            'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID],
+            'product.trademark_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
+            'product.subcategory_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID],
             'technical_sheet_details' => ['required', 'array'],
             'technical_sheet_details.*' => ['required', 'array'],
-            'technical_sheet_details.*.id' => ['sometimes', 'exists:technical_sheet_details,id'],
+            'technical_sheet_details.*.id' => ['sometimes', 'integer', 'exists:technical_sheet_details,id'],
             'technical_sheet_details.*.model_type' => ['required', 'in:'.implode(',', [Process::class, Subprocess::class, Operation::class])],
-            'technical_sheet_details.*.model_id' => ['required', 'exists:subitems,id'],
-            'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID],
+            'technical_sheet_details.*.model_id' => ['required', 'integer', 'exists:subitems,id'],
+            'technical_sheet_details.*.typology' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Typology::ITEM_ID],
             'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
             'supplies' => ['required', 'array'],
             'supplies.*' => ['sometimes', 'numeric', 'exists:subitems,id,item_id,'.Supply::ITEM_ID],
@@ -156,6 +156,11 @@ class TechnicalSheetSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error de la regla integer: lo que sigue espera un solo valor
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             if (! is_array($this->input('technical_sheet_details', [])) || ! is_array($this->input('supplies', []))
                 || is_array($this->input('id')) || is_array($this->input('product.id'))) {
                 return;
