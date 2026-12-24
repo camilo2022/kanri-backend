@@ -3310,13 +3310,23 @@ class ProductivityDetailService
      */
     public function destinations(ProductionOrder $production_order): array
     {
+        return $this->destinationsOf($production_order->production_order_details_product()
+            ->with(['model' => ['trademark' => ['sizes']], 'production_order_detail_quantities' => fn ($query) => $query->with('size')->orderBy('id')])
+            ->get());
+    }
+
+    /**
+     * Los destinos de destinations() a partir de los detalles de producto ya cargados (con model.trademark.sizes y sus
+     * production_order_detail_quantities con size, en orden de id): quien arma muchos lotes a la vez (reporte de
+     * trazabilidad) los carga por bloques en vez de consultar lote por lote.
+     */
+    public function destinationsOf(Collection $details): array
+    {
         $order = array_flip(ProductionOrder::destinations());
         $active = fn ($detail) => $detail->production_order_detail_quantities
             ->filter(fn ($quantity) => ! $detail->model?->trademark || $detail->model->trademark->sizes->contains('id', $quantity->size_id));
 
-        return $production_order->production_order_details_product()
-            ->with(['model' => ['trademark' => ['sizes']], 'production_order_detail_quantities' => fn ($query) => $query->with('size')->orderBy('id')])
-            ->get()
+        return $details
             ->filter(fn ($detail) => $active($detail)->sum('quantity') > 0)
             ->sortBy(fn ($detail) => $order[$detail->destination] ?? 99)
             ->map(fn ($detail) => [

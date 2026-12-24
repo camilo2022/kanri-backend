@@ -795,6 +795,47 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame('E', collect($management->json('data.collection.technical_sheets'))->firstWhere('id', $this->sheet->id)['next_cut'] ?? null);
     }
 
+    public function test_the_schedule_receives_only_what_it_paints(): void
+    {
+        $this->actingAs($this->makeUser(['technical_sheets.production_orders.all']), 'sanctum');
+        $this->storeDate($this->order, $this->first_process, '2037-06-20');
+        $this->storeDate($this->order, $this->second_process, '2037-08-15');
+        $typology = $this->make('Typology', ['name' => 'ZTEST TIPOLOGIA CP', 'description' => 'ZTEST', 'settings' => ['code' => '1']]);
+        TechnicalSheetDetail::where('technical_sheet_id', $this->sheet->id)->where('model_id', $this->first_process->id)->first()->typology()->sync([$typology->id]);
+        $other = $this->order($this->sheet, 'B', ProductionOrder::APPROVED);
+        $this->storeDate($other, $this->first_process, '2037-09-01');
+        $cancelled = $this->order($this->sheet, 'C', ProductionOrder::CANCELLED);
+        $this->storeDate($cancelled, $this->first_process, '2037-06-21');
+
+        $schedule = fn (array $params) => $this->getJson('/api/technical_sheets/production_orders/all?'.http_build_query($params + ['with_typologies' => 1]));
+
+        $response = $schedule(['start_date' => '2037-06-01', 'end_date' => '2037-06-30'])->assertOk();
+        $lot = collect($response->json('data.production_orders'))->firstWhere('id', $this->order->id);
+
+        $this->assertNotNull($lot, 'el lote con un proceso en el rango');
+        $this->assertNull(collect($response->json('data.production_orders'))->firstWhere('id', $other->id), 'el lote programado fuera del rango no viene');
+        $this->assertNull(collect($response->json('data.production_orders'))->firstWhere('id', $cancelled->id), 'un lote cancelado con fecha en el rango no viene');
+        $this->assertEqualsCanonicalizing(['id', 'technical_sheet_id', 'cut', 'production_place', 'status', 'technical_sheet', 'production_order_details'], array_keys($lot));
+        $this->assertSame($this->product->code, $lot['technical_sheet']['product']['code']);
+        $this->assertSame($this->sheet->garment_type_id, $lot['technical_sheet']['garment_type']['id']);
+        $this->assertSame([[$this->first_process->id, $typology->id]], collect($lot['technical_sheet']['technical_sheet_details_processes'])->map(fn ($detail) => [$detail['model_id'], $detail['typology'][0]['id']])->all(), 'solo los procesos con tipología');
+
+        $details = collect($lot['production_order_details']);
+        $this->assertEqualsCanonicalizing(['2037-06-20', '2037-08-15'], $details->where('model_type', Process::class)->pluck('settings.date')->all(), 'todas las fechas del lote');
+        $this->assertSame(20, $details->where('model_type', Product::class)->flatMap(fn ($detail) => $detail['production_order_detail_quantities'])->sum('quantity'), 'la curva con sus cantidades');
+        $this->assertSame(0, $details->where('model_type', Supply::class)->count(), 'la tela no viene');
+
+        // Un rango de años responde, y el filtro de proceso se respeta
+        $this->assertCount(2, collect($schedule(['start_date' => '2037-01-01', 'end_date' => '2039-12-31'])->assertOk()->json('data.production_orders'))->whereIn('id', [$this->order->id, $other->id]));
+        $by_process = collect($schedule(['start_date' => '2037-01-01', 'end_date' => '2039-12-31', 'processes_id' => [$this->second_process->id]])->assertOk()->json('data.production_orders'));
+        $this->assertNotNull($by_process->firstWhere('id', $this->order->id));
+        $this->assertNull($by_process->firstWhere('id', $other->id));
+
+        // El listado normal sigue completo
+        $normal = $this->getJson('/api/technical_sheets/production_orders/all?'.http_build_query(['start_date' => '2037-06-01', 'end_date' => '2037-06-30']))->assertOk();
+        $this->assertArrayHasKey('fabric', collect($normal->json('data.production_orders'))->firstWhere('id', $this->order->id));
+    }
+
     public function test_creating_still_requires_everything(): void
     {
         $response = $this->save([]);

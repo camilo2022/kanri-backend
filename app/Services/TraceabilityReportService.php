@@ -113,7 +113,11 @@ class TraceabilityReportService
         // Por bloques de lotes: una consulta por tipo de dato para cada bloque (en vez de una por destino y proceso) y
         // se suelta antes del siguiente, para que el reporte completo (Excel) no se quede sin memoria
         foreach ($orders->chunk(self::CHUNK) as $chunk) {
-            $chunk->load(['production_order_details_product' => ['model' => ['trademark', 'subcategory' => ['category']]]]);
+            // Con lo que necesita destinationsOf (tallas de la marca y cantidades por talla): seis consultas por bloque en vez de seis por lote
+            $chunk->load(['production_order_details_product' => [
+                'model' => ['trademark' => ['sizes'], 'subcategory' => ['category']],
+                'production_order_detail_quantities' => fn ($query) => $query->with('size')->orderBy('id'),
+            ]]);
 
             $this->movements = Movement::with([
                 'movement_details_input' => fn ($query) => $query->where('status', MovementDetail::APPROVED)->with('movement_detail_quantities'),
@@ -125,7 +129,7 @@ class TraceabilityReportService
                 ->groupBy(fn (Movement $movement) => $movement->production_order_detail_id.'-'.$movement->model_id);
 
             foreach ($chunk as $order) {
-                foreach ($this->service->destinations($order) as $destination) {
+                foreach ($this->service->destinationsOf($order->production_order_details_product) as $destination) {
                     if ($allowed !== null && ! $allowed->has($destination['production_order_detail_id'])) {
                         continue;
                     }
@@ -278,19 +282,21 @@ class TraceabilityReportService
             return null;
         }
 
-        $left = $this->bySize($movements->flatMap->movement_details_output);
+        $outputs = $this->bySize($movements->flatMap->movement_details_output);
+        $left = $outputs;
         $entries = $inputs->map(function (MovementDetail $detail) use (&$left) {
             $sizes = [];
             $out = 0;
+            $received = $this->bySize([$detail]);
 
-            foreach ($this->bySize(collect([$detail])) as $size_id => $units) {
+            foreach ($received as $size_id => $units) {
                 $taken = min($left[$size_id] ?? 0, $units);
                 $left[$size_id] = ($left[$size_id] ?? 0) - $taken;
                 $out += $taken;
                 $sizes[$size_id] = $units - $taken;
             }
 
-            return ['date' => $detail->updated_at?->format('Y-m-d'), 'received' => array_sum($this->bySize(collect([$detail]))), 'dispatched' => $out, 'sizes' => $sizes];
+            return ['date' => $detail->updated_at?->format('Y-m-d'), 'received' => array_sum($received), 'dispatched' => $out, 'sizes' => $sizes];
         });
 
         $sizes = $entries->reduce(function ($total, $entry) {
@@ -305,7 +311,7 @@ class TraceabilityReportService
             'process' => $process,
             'entries' => $entries->all(),
             'received' => (int) $entries->sum('received'),
-            'dispatched' => array_sum($this->bySize($movements->flatMap->movement_details_output)),
+            'dispatched' => array_sum($outputs),
             'sizes' => $sizes,
         ];
     }
@@ -315,13 +321,20 @@ class TraceabilityReportService
      *
      * @return array<int, int>
      */
-    protected function bySize(Collection $details): array
+    protected function bySize(iterable $details): array
     {
-        return $details->flatMap->movement_detail_quantities
-            ->whereNotNull('size_id')
-            ->groupBy('size_id')
-            ->map(fn ($quantities) => (int) $quantities->sum('quantity'))
-            ->all();
+        $sizes = [];
+
+        // Con ciclos y no con colecciones: se llama varias veces por cada ingreso de cada proceso de cada destino
+        foreach ($details as $detail) {
+            foreach ($detail->movement_detail_quantities as $quantity) {
+                if ($quantity->size_id !== null) {
+                    $sizes[$quantity->size_id] = ($sizes[$quantity->size_id] ?? 0) + (int) $quantity->quantity;
+                }
+            }
+        }
+
+        return $sizes;
     }
 
     /**

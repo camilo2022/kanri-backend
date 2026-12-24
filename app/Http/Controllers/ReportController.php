@@ -689,6 +689,16 @@ class ReportController extends Controller
                     ], 422);
                 }
 
+                // El mismo tope de celdas de los reportes por modelo: sin él, un año completo agotaba la memoria (error 500)
+                $cells = count($rows['data']) * count($rows['fields']);
+
+                if ($cells > self::EXPORT_MAX_CELLS) {
+                    return response()->json([
+                        'message' => 'Error de validación.',
+                        'errors' => ['filters' => ['El reporte es demasiado grande para descargarlo en Excel ('.number_format($cells, 0, ',', '.').' celdas; el máximo es '.number_format(self::EXPORT_MAX_CELLS, 0, ',', '.').'). Acota las fechas o los filtros, o elige menos columnas.']],
+                    ], 422);
+                }
+
                 return Excel::download(new SourceReportExport($rows['data'], $rows['fields'], $rows['levels']), 'report.xlsx');
             }
 
