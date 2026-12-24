@@ -81,8 +81,10 @@ class TechnicalSheetSaveRequest extends FormRequest
             'supplies' => ['required', 'array'],
             'supplies.*' => ['sometimes', 'numeric', 'exists:subitems,id,item_id,'.Supply::ITEM_ID],
             'photo_d' => ['required', 'array'],
+            'photo_d.name' => ['nullable', 'string'],
             'photo_d.file' => ['required_without:id', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'photo_t' => ['required', 'array'],
+            'photo_t.name' => ['nullable', 'string'],
             'photo_t.file' => ['required_without:id', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
         ];
     }
@@ -377,13 +379,14 @@ class TechnicalSheetSaveRequest extends FormRequest
                 'T' => 'photo_t',
             ];
 
+            // El nombre de las fotos se compara solo si la referencia y el nombre son texto; si no, su regla ya lo dice
             foreach ($photos as $suffix => $photo_field) {
                 $file_field = "{$photo_field}.file";
 
-                if ($this->hasFile($file_field) && $this->filled('product.code')) {
+                if ($this->hasFile($file_field) && $code !== '') {
                     $photo = $this->file($file_field);
 
-                    $expected_name = $this->input('product.code').'-'.$suffix;
+                    $expected_name = $code.'-'.$suffix;
 
                     $filename = pathinfo(
                         $photo->getClientOriginalName(),
@@ -400,13 +403,13 @@ class TechnicalSheetSaveRequest extends FormRequest
                     continue;
                 }
 
-                if ($this->filled($photo_field) && $this->filled('product.code')) {
-                    $photo = $this->input($photo_field);
+                $photo_name = $this->input("{$photo_field}.name", '');
 
-                    $expected_name = $this->input('product.code').'-'.$suffix;
+                if ($this->filled($photo_field) && $code !== '' && (is_string($photo_name) || $photo_name === null)) {
+                    $expected_name = $code.'-'.$suffix;
 
                     $filename = pathinfo(
-                        data_get($photo, 'name', ''),
+                        (string) $photo_name,
                         PATHINFO_FILENAME
                     );
 

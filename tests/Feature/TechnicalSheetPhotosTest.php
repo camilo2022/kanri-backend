@@ -102,6 +102,27 @@ class TechnicalSheetPhotosTest extends TestCase
         $this->assertSame(['El archivo debe llamarse -T.'], $with_files->json('errors')['technical_sheet.photo_t.file']);
     }
 
+    public function test_a_code_or_a_photo_name_sent_as_a_list_is_a_validation_error(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save', 'technical_sheets.transformations.store']), 'sanctum');
+        $sheet = $this->sheet();
+
+        $this->postJson('/api/management/collections/save', ['id' => $sheet->id, 'product' => ['code' => ['ZT001']], 'photo_d' => ['name' => ['ZT001-D']], 'photo_t' => ['name' => 'ZT001-T']])
+            ->assertStatus(422)->assertJsonValidationErrors(['product.code', 'photo_d.name'])->assertJsonMissingValidationErrors(['photo_t.name']);
+
+        $this->post('/api/management/collections/save', ['product' => ['code' => ['ZT001']], 'photo_d' => ['file' => $this->photo('ZT001-D')], 'photo_t' => ['file' => $this->photo('ZT001-T')]], ['Accept' => 'application/json'])
+            ->assertStatus(422)->assertJsonValidationErrors(['product.code']);
+
+        $this->postJson('/api/management/collections/save', ['id' => $sheet->id, 'product' => ['code' => 'ZT001'], 'photo_d' => ['name' => ['ZT001-D']], 'photo_t' => ['name' => 'OTRO-T']])
+            ->assertStatus(422)->assertJsonValidationErrors(['photo_d.name', 'photo_t' => 'El nombre del archivo debe ser ZT001-T.']);
+
+        $this->post('/api/technical_sheets/transformations/store', [
+            'technical_sheet_id' => $sheet->id,
+            'product' => ['code' => ['ZT001']],
+            'technical_sheet' => ['photo_d' => ['file' => $this->photo('ZT001-D')], 'photo_t' => ['file' => $this->photo('ZT001-T')]],
+        ], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['product.code']);
+    }
+
     public function test_collection_management_asks_for_both_photos_only_on_a_new_sheet(): void
     {
         $this->actingAs($this->makeUser(['management.collections.save']), 'sanctum');

@@ -380,7 +380,8 @@ class TransformationStoreRequest extends FormRequest
             foreach ($aux as $suffix => $field) {
                 $photo = $this->file($field);
 
-                if ($this->hasFile($field)) {
+                // Una referencia que no es texto ya tiene su error: no se arma con ella el nombre esperado
+                if ($this->hasFile($field) && ! is_array($code)) {
                     $expectedName = $code.'-'.$suffix;
 
                     $filename = pathinfo(
