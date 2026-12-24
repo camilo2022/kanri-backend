@@ -344,7 +344,7 @@ class ReportController extends Controller
      * con el formato elegido, igual que en los reportes por modelo. Los filtros con calculated los aplica el servicio; los
      * demás, por su data_key sobre el modelo del reporte.
      */
-    private function source_rows(Report $report, $request): array
+    private function source_rows(Report $report, $request, ?int $max_cells = null): array
     {
         $service = app($report->settings->service);
 
@@ -406,6 +406,11 @@ class ReportController extends Controller
             })
             ->filter()
             ->values();
+
+        // Excel: si no va a caber, se avisa antes de leer y dar formato a cada celda (lo más lento con miles de filas)
+        if ($max_cells !== null && count($rows) * $columns->count() > $max_cells) {
+            return ['cells' => count($rows) * $columns->count()];
+        }
 
         $this->report_load(collect($rows)->pluck('model'), $columns->reject(fn ($column) => isset($column['size']) || $column['calculated'])->pluck('item.data_key')->all());
 
@@ -680,22 +685,20 @@ class ReportController extends Controller
             $report = Report::findOrFail($id);
 
             if ($report->settings->service ?? null) {
-                $rows = $this->source_rows($report, $request);
+                $rows = $this->source_rows($report, $request, self::EXPORT_MAX_CELLS);
+
+                // El mismo tope de celdas de los reportes por modelo: sin él, un año completo agotaba la memoria (error 500)
+                if (isset($rows['cells'])) {
+                    return response()->json([
+                        'message' => 'Error de validación.',
+                        'errors' => ['filters' => ['El reporte es demasiado grande para descargarlo en Excel ('.number_format($rows['cells'], 0, ',', '.').' celdas; el máximo es '.number_format(self::EXPORT_MAX_CELLS, 0, ',', '.').'). Acota las fechas o los filtros, o elige menos columnas.']],
+                    ], 422);
+                }
 
                 if (count($rows['data']) > self::EXPORT_MAX_ROWS) {
                     return response()->json([
                         'message' => 'Error de validación.',
                         'errors' => ['filters' => ['El reporte tiene demasiadas filas para descargarlo (más de '.number_format(self::EXPORT_MAX_ROWS, 0, ',', '.').' registros). Acota las fechas o los filtros.']],
-                    ], 422);
-                }
-
-                // El mismo tope de celdas de los reportes por modelo: sin él, un año completo agotaba la memoria (error 500)
-                $cells = count($rows['data']) * count($rows['fields']);
-
-                if ($cells > self::EXPORT_MAX_CELLS) {
-                    return response()->json([
-                        'message' => 'Error de validación.',
-                        'errors' => ['filters' => ['El reporte es demasiado grande para descargarlo en Excel ('.number_format($cells, 0, ',', '.').' celdas; el máximo es '.number_format(self::EXPORT_MAX_CELLS, 0, ',', '.').'). Acota las fechas o los filtros, o elige menos columnas.']],
                     ], 422);
                 }
 
