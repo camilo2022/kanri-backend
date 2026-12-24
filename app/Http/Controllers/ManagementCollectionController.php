@@ -307,9 +307,9 @@ class ManagementCollectionController extends Controller
             $technical_sheet = TechnicalSheet::find($request->integer('id'));
 
             if (! $technical_sheet) {
-                $result = DB::select('CALL generate_technical_sheet_consecutive()');
+                $result = DB::selectOne('CALL generate_technical_sheet_consecutive()');
 
-                $consecutive = $result[0]->consecutive;
+                $consecutive = $result->consecutive;
 
                 $technical_sheet = TechnicalSheet::create([
                     'code' => $request->input('code'),

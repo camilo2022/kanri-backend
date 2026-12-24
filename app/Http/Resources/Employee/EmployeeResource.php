@@ -19,8 +19,10 @@ class EmployeeResource extends JsonResource
                 'pension_fund_id' => $this->pension_fund_id,
                 'compensation_fund_id' => $this->compensation_fund_id,
                 'workstation_id' => $this->workstation_id,
-                'start_date' => $this->start_date?->format('Y-m-d'),
-                'end_date' => $this->end_date?->format('Y-m-d'),
+                'start_date' => $this->formatDate($this->start_date, 'Y-m-d'),
+                'end_date' => $this->formatDate($this->end_date, 'Y-m-d'),
+                'latitude' => $this->latitude,
+                'longitude' => $this->longitude,
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
@@ -32,12 +34,19 @@ class EmployeeResource extends JsonResource
                 'pension_fund' => $this->pension_fund,
                 'compensation_fund' => $this->compensation_fund,
                 'workstation' => $this->workstation,
+                'headquarters' => $this->headquarters,
+                'zones' => $this->zones,
+                'subzones' => $this->subzones,
+                'trademarks' => $this->trademarks,
+                'warehouses' => $this->warehouses,
+                'companies' => $this->companies,
+                'branches' => $this->branches,
             ],
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

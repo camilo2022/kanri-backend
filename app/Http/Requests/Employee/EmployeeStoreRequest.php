@@ -49,6 +49,8 @@ class EmployeeStoreRequest extends FormRequest
             'start_date' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
             'end_date' => ['nullable', 'date', 'date_format:Y-m-d', 'after:start_date', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
             'workstation_id' => ['nullable', 'integer', 'exists:subitems,id,deleted_at,NULL'],
+            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
         ];
     }
 
@@ -92,6 +94,8 @@ class EmployeeStoreRequest extends FormRequest
             'start_date' => 'Fecha inicio',
             'end_date' => 'Fecha fin',
             'workstation_id' => 'Puesto de trabajo',
+            'latitude' => 'Latitud',
+            'longitude' => 'Longitud',
         ];
     }
 }

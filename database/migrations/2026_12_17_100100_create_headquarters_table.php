@@ -23,6 +23,7 @@ return new class extends Migration
             $table->string('neighborhood', 100)->nullable()->comment('Barrio');
             $table->foreignIdFor(Country::class, 'phone_country_id')->nullable()->comment('País del teléfono')->constrained('countries')->cascadeOnUpdate()->restrictOnDelete();
             $table->string('phone')->nullable()->comment('Teléfono');
+            $table->json('settings')->nullable()->comment('Configuración de la sede: sistemas (siesa, tns) y el código con el que factura en cada uno');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de actualización');
             $table->softDeletes()->comment('Fecha de desactivación');

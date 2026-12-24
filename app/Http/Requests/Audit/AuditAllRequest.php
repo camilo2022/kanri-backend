@@ -10,6 +10,9 @@ use App\Models\BloodType;
 use App\Models\BootType;
 use App\Models\Category;
 use App\Models\Branch;
+use App\Models\Budget;
+use App\Models\Order;
+use App\Models\Visit;
 use App\Models\Collection;
 use App\Models\Company;
 use App\Models\Customer;
@@ -17,8 +20,13 @@ use App\Models\Enterprise;
 use App\Models\Color;
 use App\Models\CompensationFund;
 use App\Models\Country;
+use App\Models\DispatchOrder;
 use App\Models\DocumentType;
 use App\Models\Employee;
+use App\Models\Carrier;
+use App\Models\PackageType;
+use App\Models\PackingOrder;
+use App\Models\PickingOrder;
 use App\Models\FileSubtype;
 use App\Models\FileType;
 use App\Models\GarmentType;
@@ -100,6 +108,14 @@ class AuditAllRequest extends FormRequest
         Customer::class => 'customers.audit',
         Company::class => 'companies.audit',
         Branch::class => 'branches.audit',
+        Order::class => 'orders.audit',
+        DispatchOrder::class => 'dispatch_orders.audit',
+        PickingOrder::class => 'picking_orders.audit',
+        PackingOrder::class => 'packing_orders.audit',
+        PackageType::class => 'package_types.audit',
+        Carrier::class => 'carriers.audit',
+        Visit::class => 'visits.audit',
+        Budget::class => 'budgets.audit',
         Headquarter::class => 'headquarters.audit',
         Warehouse::class => 'warehouses.audit',
         Level::class => 'levels.audit',

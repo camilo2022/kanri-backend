@@ -21,18 +21,18 @@ class MovementDetailResource extends JsonResource
                 'settings' => $this->settings,
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
-                'movement' => $this->whenLoaded('movement'),
-                'model' => $this->whenLoaded('model'),
-                'movement_detail_quantities' => $this->whenLoaded('movement_detail_quantities'),
-                'movement_detail_redistributions' => $this->whenLoaded('movement_detail_redistributions'),
-                'created_by' => $this->whenLoaded('created_by'),
+                'movement' => $this->movement,
+                'model' => $this->model,
+                'movement_detail_quantities' => $this->movement_detail_quantities,
+                'movement_detail_redistributions' => $this->movement_detail_redistributions,
+                'created_by' => $this->created_by,
             ],
             'statuses' => MovementDetail::statuses(),
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

@@ -34,7 +34,7 @@ class CustomerUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:customers,id'],
-            'name' => ['sometimes', 'required', 'string', 'max:255', 'unique:customers,name,'.$this->route('id').',id'],
+            'name' => ['sometimes', 'required', 'string', 'uppercase', 'max:255', 'unique:customers,name,'.$this->route('id').',id'],
         ];
     }
 

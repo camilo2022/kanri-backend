@@ -36,7 +36,7 @@ class RangeStoreRequest extends FormRequest
             'description' => ['required', 'uppercase', 'string', 'max:255'],
             'settings' => ['required', 'array'],
             'settings.code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/'],
-            'settings.min_percent' => ['required', 'numeric', 'min:0', 'max:100'],
+            'settings.max_percent' => ['required', 'numeric', 'gt:0', 'max:100'],
         ];
     }
 
@@ -47,7 +47,7 @@ class RangeStoreRequest extends FormRequest
             'description' => 'Descripción',
             'settings' => 'Configuraciones',
             'settings.code' => 'Código',
-            'settings.min_percent' => 'Porcentaje mínimo',
+            'settings.max_percent' => 'Porcentaje acumulado',
         ];
     }
 
@@ -71,6 +71,13 @@ class RangeStoreRequest extends FormRequest
 
             if ($exists) {
                 $validator->errors()->add('settings.code', 'El código ya se encuentra registrado.');
+            }
+
+            $repeated = Range::where('settings->max_percent', $this->float('settings.max_percent'))
+                ->exists();
+
+            if ($repeated) {
+                $validator->errors()->add('settings.max_percent', 'Otro rango ya tiene ese porcentaje acumulado.');
             }
         });
     }

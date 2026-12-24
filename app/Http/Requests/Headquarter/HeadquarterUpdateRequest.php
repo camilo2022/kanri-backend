@@ -47,6 +47,10 @@ class HeadquarterUpdateRequest extends FormRequest
             'neighborhood' => ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'],
             'phone_country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],
+            'settings' => ['sometimes', 'nullable', 'array'],
+            'settings.syncs' => ['nullable', 'array'],
+            'settings.syncs.*.system' => ['required', 'string', 'in:siesa,tns', 'distinct'],
+            'settings.syncs.*.code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/'],
         ];
     }
 
@@ -63,13 +67,25 @@ class HeadquarterUpdateRequest extends FormRequest
             'neighborhood' => 'Barrio',
             'phone_country_id' => 'País del teléfono',
             'phone' => 'Número de teléfono',
+            'settings' => 'Configuraciones',
+            'settings.syncs' => 'Sistemas',
+            'settings.syncs.*.system' => 'Sistema',
+            'settings.syncs.*.code' => 'Código en el sistema',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'settings.syncs.*.code.regex' => 'El código del sistema solo puede tener letras mayúsculas y números.',
+            'settings.syncs.*.system.distinct' => 'No puedes repetir el sistema.',
         ];
     }
 
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $fields = ['enterprise_id', 'code', 'name', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone'];
+            $fields = ['enterprise_id', 'code', 'name', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone', 'settings'];
 
             if (! $this->hasAny($fields)) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');

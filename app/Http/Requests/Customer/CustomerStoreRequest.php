@@ -31,7 +31,7 @@ class CustomerStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255', 'unique:customers,name'],
+            'name' => ['required', 'string', 'uppercase', 'max:255', 'unique:customers,name'],
         ];
     }
 

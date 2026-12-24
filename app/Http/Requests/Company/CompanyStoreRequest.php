@@ -36,7 +36,7 @@ class CompanyStoreRequest extends FormRequest
             'customer_id' => ['required', 'integer', 'exists:customers,id,deleted_at,NULL'],
             'document_type_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
             'document' => ['required', 'string', 'max:30', 'unique:companies,document'],
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'uppercase', 'max:150'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'phone_country_id' => ['required', 'integer', 'exists:countries,id'],
             'phone' => ['required', 'string', 'max:20'],

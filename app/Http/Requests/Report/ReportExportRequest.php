@@ -128,6 +128,15 @@ class ReportExportRequest extends FormRequest
                 }
             }
 
+            // Filtros que el reporte marca con own_headquarters: solo las sedes del empleado del usuario
+            foreach ($report_filters as $filter_key => $config) {
+                $chosen_values = array_filter((array) data_get($this->input('filters', []), $filter_key, []), fn ($value) => filled($value));
+
+                if (data_get($config, 'own_headquarters') && $chosen_values && array_diff(array_map('intval', $chosen_values), $this->user()->employee?->headquarters()->pluck('headquarters.id')->all() ?? [])) {
+                    $validator->errors()->add("filters.$filter_key", 'No tienes acceso a la sede indicada.');
+                }
+            }
+
             $model_class = $this->input('model');
 
             if (! str_starts_with($model_class, 'App\\Models\\')) {

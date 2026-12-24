@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -27,6 +28,8 @@ class Employee extends Model implements Auditable
         'pension_fund_id',
         'compensation_fund_id',
         'workstation_id',
+        'latitude',
+        'longitude',
         'start_date',
         'end_date',
     ];
@@ -39,6 +42,8 @@ class Employee extends Model implements Auditable
         'pension_fund_id',
         'compensation_fund_id',
         'workstation_id',
+        'latitude',
+        'longitude',
         'start_date',
         'end_date',
     ];
@@ -46,11 +51,60 @@ class Employee extends Model implements Auditable
     protected $casts = [
         'start_date' => 'date:Y-m-d H:i:s',
         'end_date' => 'date:Y-m-d H:i:s',
+        'latitude' => 'float',
+        'longitude' => 'float',
     ];
 
     public function user(): HasOne
     {
         return $this->hasOne(User::class)->withTrashed();
+    }
+
+    /**
+     * Sedes a las que el empleado tiene acceso y atiende.
+     */
+    public function headquarters(): MorphToMany
+    {
+        return $this->morphToMany(Headquarter::class, 'model', 'model_has_headquarters', 'model_id', 'headquarter_id');
+    }
+
+    /**
+     * Zonas, subzonas y marcas en las que vende el empleado (model_has_subitems). Puede tener varias de cada una.
+     */
+    public function zones(): MorphToMany
+    {
+        return $this->morphToMany(Zone::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    public function subzones(): MorphToMany
+    {
+        return $this->morphToMany(Subzone::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    public function trademarks(): MorphToMany
+    {
+        return $this->morphToMany(Trademark::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    /**
+     * Bodegas de sus sedes con las que trabaja el empleado (model_has_subitems). Puede tener una, varias o todas las de la sede.
+     */
+    public function warehouses(): MorphToMany
+    {
+        return $this->morphToMany(Warehouse::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    /**
+     * Razones sociales y sucursales de clientes a cargo del empleado (tabla polimórfica model_has_employees).
+     */
+    public function companies(): MorphToMany
+    {
+        return $this->morphedByMany(Company::class, 'model', 'model_has_employees', 'employee_id', 'model_id');
+    }
+
+    public function branches(): MorphToMany
+    {
+        return $this->morphedByMany(Branch::class, 'model', 'model_has_employees', 'employee_id', 'model_id');
     }
 
     public function person(): BelongsTo

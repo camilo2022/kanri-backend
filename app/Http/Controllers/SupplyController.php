@@ -227,7 +227,7 @@ class SupplyController extends Controller
     public function find(SupplyFindRequest $request, $id)
     {
         try {
-            $supply = Supply::with(['supply_type', 'files'])->findOrFail($id);
+            $supply = Supply::with(['supply_type', 'files', 'item'])->findOrFail($id);
 
             return $this->successResponse(
                 new SupplyResource($supply),
@@ -305,7 +305,7 @@ class SupplyController extends Controller
 
             app(SupplyService::class)->syncFiles($supply, $request, $supply->supply_type->first()?->settings?->form ?? []);
 
-            $supply->load(['files']);
+            $supply->load(['files', 'item']);
 
             return $this->successResponse(
                 new SupplyResource($supply),
@@ -388,7 +388,7 @@ class SupplyController extends Controller
                 app(SupplyService::class)->syncFiles($supply, $request, $supply->supply_type->first()?->settings?->form ?? []);
             }
 
-            $supply->load(['files']);
+            $supply->load(['files', 'item']);
 
             return $this->successResponse(
                 new SupplyResource($supply),
@@ -431,6 +431,8 @@ class SupplyController extends Controller
             $supply = Supply::findOrFail($id);
             $supply->delete();
 
+            $supply->load(['supply_type', 'item', 'files']);
+
             return $this->successResponse(
                 new SupplyResource($supply),
                 $this->getMessage('Success'),
@@ -471,6 +473,8 @@ class SupplyController extends Controller
         try {
             $supply = Supply::withTrashed()->findOrFail($id);
             $supply->restore();
+
+            $supply->load(['supply_type', 'item', 'files']);
 
             return $this->successResponse(
                 new SupplyResource($supply),

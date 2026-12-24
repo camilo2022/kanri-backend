@@ -26,6 +26,8 @@ return new class extends Migration
             $table->foreignIdFor(PensionFund::class)->comment('Fondo de pensión')->constrained()->onUpdate('cascade')->onDelete('cascade');
             $table->foreignIdFor(CompensationFund::class)->comment('Caja de compensación')->constrained()->onUpdate('cascade')->onDelete('cascade');
             $table->foreignId('workstation_id')->nullable()->comment('Puesto de trabajo')->constrained('subitems')->onUpdate('cascade')->nullOnDelete();
+            $table->decimal('latitude', 10, 7)->nullable()->comment('Latitud de donde vive');
+            $table->decimal('longitude', 10, 7)->nullable()->comment('Longitud de donde vive');
             $table->date('start_date')->comment('Fecha de ingreso');
             $table->date('end_date')->nullable()->comment('Fecha de retiro');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');

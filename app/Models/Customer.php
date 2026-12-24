@@ -7,6 +7,7 @@ use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -29,6 +30,11 @@ class Customer extends Model implements Auditable
     public function companies(): HasMany
     {
         return $this->hasMany(Company::class);
+    }
+
+    public function branches(): HasManyThrough
+    {
+        return $this->hasManyThrough(Branch::class, Company::class);
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder

@@ -23,16 +23,12 @@ class UserResource extends JsonResource
                 'processes' => $this->processes,
                 'subprocesses' => $this->subprocesses,
                 'operations' => $this->operations,
-                'headquarters' => $this->whenLoaded('headquarters'),
-                'zones' => $this->whenLoaded('zones'),
-                'subzones' => $this->whenLoaded('subzones'),
-                'trademarks' => $this->whenLoaded('trademarks'),
             ],
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

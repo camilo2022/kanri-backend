@@ -14,7 +14,7 @@ class ProductivityResource extends JsonResource
                 'id' => $this->id,
                 'model_type' => $this->model_type,
                 'model_id' => $this->model_id,
-                'date' => $this->date ? Carbon::parse($this->date)->format('Y-m-d') : null,
+                'date' => $this->formatDate($this->date, 'Y-m-d'),
                 'start_time' => $this->start_time,
                 'end_time' => $this->end_time,
                 'settings' => $this->settings,
@@ -25,14 +25,14 @@ class ProductivityResource extends JsonResource
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'status' => $this->status,
                 'model' => $this->model,
-                'productivity_details' => $this->whenLoaded('productivity_details', fn () => $this->productivity_details->map(fn ($productivity_detail) => $productivity_detail->withProduced())),
-                'planned_orders' => $this->whenLoaded('productivity_details', fn () => $this->plannedOrders()),
+                'productivity_details' => $this->productivity_details->map(fn ($productivity_detail) => $productivity_detail->withProduced()),
+                'planned_orders' => $this->plannedOrders(),
             ],
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

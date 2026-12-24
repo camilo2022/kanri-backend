@@ -55,13 +55,15 @@ class EmployeeUpdateRequest extends FormRequest
             'start_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
             'end_date' => ['sometimes', 'nullable', 'date', 'date_format:Y-m-d', 'after:'.$start_date, 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
             'workstation_id' => ['sometimes', 'nullable', 'integer', 'exists:subitems,id,deleted_at,NULL'],
+            'latitude' => ['sometimes', 'nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['sometimes', 'nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
         ];
     }
 
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            if (! $this->hasAny(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id'])) {
+            if (! $this->hasAny(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id', 'latitude', 'longitude'])) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
 
                 return;
@@ -69,7 +71,7 @@ class EmployeeUpdateRequest extends FormRequest
 
             $employee = Employee::find($this->route('id'));
 
-            if ($validator->errors()->isEmpty() && app(PartialUpdateService::class)->unchanged($employee, $this->only(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id']))) {
+            if ($validator->errors()->isEmpty() && app(PartialUpdateService::class)->unchanged($employee, $this->only(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id', 'latitude', 'longitude']))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
 
                 return;
@@ -117,6 +119,8 @@ class EmployeeUpdateRequest extends FormRequest
             'start_date' => 'Fecha inicio',
             'end_date' => 'Fecha fin',
             'workstation_id' => 'Puesto de trabajo',
+            'latitude' => 'Latitud',
+            'longitude' => 'Longitud',
         ];
     }
 

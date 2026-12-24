@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Http\Requests\Order;
+
+use App\Models\Order;
+use App\Services\PermissionService;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+
+class OrderManagedRejectRequest extends FormRequest
+{
+    protected function failedValidation(Validator $validator)
+    {
+        throw new HttpResponseException(response()->json([
+            'message' => 'Error de validación.',
+            'attributes' => $this->attributes(),
+            'errors' => $validator->errors(),
+        ], 422));
+    }
+
+    public function authorize(): bool
+    {
+        $order = Order::find($this->route('id'));
+
+        $user = $this->user();
+        $has = fn (string $name): bool => $user->getDirectPermissions()->contains('name', $name);
+
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions())
+            && (! $order || $has('orders.managed_reject') || ($has('orders.managed_reject.seller') && $order->created_by?->id === $user->id) || ($has('orders.managed_reject.managed') && $order->status_seller === Order::APPROVED));
+    }
+
+    public function permissions(): array
+    {
+        return ['orders.managed_reject', 'orders.managed_reject.seller', 'orders.managed_reject.managed'];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'id' => ['required', 'numeric', 'exists:orders,id'],
+            'observation_managed' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'id' => 'Identificador del pedido',
+            'observation_managed' => 'Observación de cartera',
+        ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $order = Order::findOrFail($this->input('id'));
+            if ($order->status_seller !== Order::APPROVED) {
+                $validator->errors()->add('id', 'Cartera gestiona solo los pedidos aprobados por el vendedor.');
+            } elseif ($order->status_managed !== Order::PENDING) {
+                $validator->errors()->add('id', 'El pedido ya fue gestionado por cartera.');
+            }
+        });
+    }
+
+    protected function prepareForValidation()
+    {
+        $this->merge(['id' => $this->route('id')]);
+    }
+}

@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('model_type')->nullable()->comment('Tipo de registro asociado');
             $table->unsignedBigInteger('model_id')->nullable()->comment('Registro asociado');
             $table->index(['model_type', 'model_id']);
-            $table->string('code', 11)->unique()->nullable()->comment('Código');
+            $table->string('code', 15)->unique()->nullable()->comment('Código');
             $table->string('consecutive', 11)->unique()->nullable()->comment('Consecutivo');
             $table->date('date')->nullable()->comment('Fecha');
             $table->foreignIdFor(Product::class)->unique()->comment('Producto')->constrained()->cascadeOnUpdate();

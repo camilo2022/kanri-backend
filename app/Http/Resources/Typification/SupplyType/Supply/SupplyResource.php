@@ -46,7 +46,7 @@ class SupplyResource extends JsonResource
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'item' => $this->item,
                 'supply_type' => $this->supply_type->first(),
-                'files' => $this->whenLoaded('files'),
+                'files' => $this->files,
                 'related' => collect($form)
                     ->where('type', 'selectdinamic')
                     ->mapWithKeys(fn ($field) => [$field->field => $withTrashed($this->related($field->model), $field->model)->get()])
@@ -63,8 +63,8 @@ class SupplyResource extends JsonResource
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

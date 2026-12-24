@@ -6,11 +6,13 @@ use App\Http\Requests\Company\CompanyAllRequest;
 use App\Http\Requests\Company\CompanyDeleteRequest;
 use App\Http\Requests\Company\CompanyFindRequest;
 use App\Http\Requests\Company\CompanyRestoreRequest;
+use App\Http\Requests\Company\CompanySettingRequest;
 use App\Http\Requests\Company\CompanyStoreRequest;
 use App\Http\Requests\Company\CompanyUpdateRequest;
 use App\Http\Resources\Company\CompanyCollection;
 use App\Http\Resources\Company\CompanyResource;
 use App\Models\Company;
+use App\Services\BranchZoningService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
@@ -65,7 +67,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="customer_id", type="integer", description="Cliente activo al que pertenece.", example=1),
  *     @OA\Property(property="document_type_id", type="integer", description="Tipo de documento activo.", example=422),
  *     @OA\Property(property="document", type="string", description="Único. Debe cumplir alguna regla del tipo de documento.", example="900123456"),
- *     @OA\Property(property="name", type="string", maxLength=150, description="Razón social.", example="EJEMPLO S.A.S."),
+ *     @OA\Property(property="name", type="string", maxLength=150, description="En mayúsculas. Razón social.", example="EJEMPLO S.A.S."),
  *     @OA\Property(property="email", type="string", format="email", nullable=true),
  *     @OA\Property(property="phone_country_id", type="integer"),
  *     @OA\Property(property="phone", type="string", description="Debe cumplir alguna regla del país del teléfono.")
@@ -98,8 +100,9 @@ class CompanyController extends Controller
     public function all(CompanyAllRequest $request)
     {
         try {
-            $companies = Company::with(['customer', 'document_type', 'phone_country'])
+            $companies = Company::with(['customer', 'document_type', 'phone_country', 'level'])
                 ->when($request->filled('customer_id'), fn ($query) => $query->where('customer_id', $request->integer('customer_id')))
+                ->when($request->filled('zone_id') || $request->filled('subzone_id'), fn ($query) => $query->whereHas('branches', fn ($branches) => app(BranchZoningService::class)->inZone($branches, $request->integer('zone_id') ?: null, $request->integer('subzone_id') ?: null)))
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
                 })
@@ -145,7 +148,7 @@ class CompanyController extends Controller
     public function find(CompanyFindRequest $request, $id)
     {
         try {
-            $company = Company::with(['customer', 'document_type', 'phone_country', 'branches'])->withTrashed()->findOrFail($id);
+            $company = Company::with(['customer', 'document_type', 'phone_country', 'level', 'branches'])->withTrashed()->findOrFail($id);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -190,7 +193,7 @@ class CompanyController extends Controller
             $company->phone_country_id = $request->integer('phone_country_id');
             $company->save();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'branches']);
+            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -243,7 +246,55 @@ class CompanyController extends Controller
 
             $company->save();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'branches']);
+            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+
+            return $this->successResponse(
+                new CompanyResource($company),
+                $this->getMessage('Success'),
+                200
+            );
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Put(
+     *     path="/customers/companies/setting/{id}",
+     *     tags={"Companies"},
+     *     summary="Configurar las reglas comerciales de una razón social",
+     *     description="Se envía solo la sección que cambia (`billing`, `dispatch`, `curve` o `visit`): las demás se conservan. Una sección en null se quita. `billing.document_percentage` es el máximo que se puede facturar por documento; lo demás es oficial. `dispatch` es un valor máximo en pesos cada cierto número de días. Si nada cambia responde 422 «No hiciste ningún cambio para actualizar.».",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(required=true, @OA\JsonContent(
+     *         @OA\Property(property="settings", type="object",
+     *             @OA\Property(property="billing", type="object", nullable=true, @OA\Property(property="document_percentage", type="number", example=30)),
+     *             @OA\Property(property="dispatch", type="object", nullable=true, @OA\Property(property="limit_amount", type="integer", example=5000000), @OA\Property(property="limit_days", type="integer", example=7)),
+     *             @OA\Property(property="curve", type="object", nullable=true, @OA\Property(property="allow_changes", type="boolean", example=false)),
+     *             @OA\Property(property="visit", type="object", nullable=true, @OA\Property(property="radius", type="integer", description="Metros alrededor de la sucursal para detectarla al iniciar una visita (por defecto 150).", example=150))
+     *         )
+     *     )),
+     *     @OA\Response(response=200, description="Razón social configurada correctamente", @OA\JsonContent(ref="#/components/schemas/CompanyResponse")),
+     *     @OA\Response(response=422, description="Datos inválidos o sin cambios.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function setting(CompanySettingRequest $request, $id)
+    {
+        try {
+            $company = Company::findOrFail($id);
+            $company->settings = $request->mergedSettings();
+            $company->save();
+
+            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -282,6 +333,8 @@ class CompanyController extends Controller
             $company = Company::findOrFail($id);
             $company->delete();
 
+            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+
             return $this->successResponse(
                 new CompanyResource($company),
                 $this->getMessage('Success'),
@@ -318,6 +371,8 @@ class CompanyController extends Controller
         try {
             $company = Company::withTrashed()->findOrFail($id);
             $company->restore();
+
+            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),

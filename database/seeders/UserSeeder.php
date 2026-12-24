@@ -44,7 +44,7 @@ class UserSeeder extends Seeder
 
             $user = new User();
             $user->employee_id = $employee->id;
-            $user->username = DB::select('CALL generate_username(?)', [$employee->person_id])[0]->username;
+            $user->username = DB::selectOne('CALL generate_username(?)', [$employee->person_id])->username;
             $user->password = Hash::make($this->password($employee->person));
             $user->save();
 

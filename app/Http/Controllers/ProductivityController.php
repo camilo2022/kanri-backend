@@ -241,6 +241,8 @@ class ProductivityController extends Controller
 
             $productivity->save();
 
+            $productivity->load(['model', 'productivity_details' => ['movement_details' => ['movement_detail_quantities'], 'produced_quantities']]);
+
             return $this->successResponse(
                 new ProductivityResource($productivity),
                 $this->getMessage('Success'),
@@ -385,8 +387,10 @@ class ProductivityController extends Controller
                 }
             }
 
+            $productivity->load(['model', 'productivity_details' => ['movement_details' => ['movement_detail_quantities'], 'produced_quantities']]);
+
             return $this->successResponse(
-                new ProductivityResource($productivity->load('model')),
+                new ProductivityResource($productivity),
                 $this->getMessage('Success'),
                 200
             );
@@ -429,6 +433,8 @@ class ProductivityController extends Controller
         try {
             $productivity = Productivity::findOrFail($id);
             $productivity->delete();
+
+            $productivity->load(['model', 'productivity_details' => ['movement_details' => ['movement_detail_quantities'], 'produced_quantities']]);
 
             return $this->successResponse(
                 new ProductivityResource($productivity),
@@ -474,6 +480,8 @@ class ProductivityController extends Controller
         try {
             $productivity = Productivity::onlyTrashed()->findOrFail($id);
             $productivity->restore();
+
+            $productivity->load(['model', 'productivity_details' => ['movement_details' => ['movement_detail_quantities'], 'produced_quantities']]);
 
             return $this->successResponse(
                 new ProductivityResource($productivity),

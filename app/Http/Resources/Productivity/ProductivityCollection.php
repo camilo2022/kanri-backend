@@ -24,7 +24,7 @@ class ProductivityCollection extends ResourceCollection
                     'id' => $productivity->id,
                     'model_type' => $productivity->model_type,
                     'model_id' => $productivity->model_id,
-                    'date' => $productivity->date ? Carbon::parse($productivity->date)->format('Y-m-d') : null,
+                    'date' => $this->formatDate($productivity->date, 'Y-m-d'),
                     'start_time' => $productivity->start_time,
                     'end_time' => $productivity->end_time,
                     'settings' => $productivity->settings,
@@ -44,9 +44,9 @@ class ProductivityCollection extends ResourceCollection
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 
     protected function paginationMeta()

@@ -145,7 +145,7 @@ class ZoneController extends Controller
     public function find(ZoneFindRequest $request, $id)
     {
         try {
-            $zone = Zone::with(['item', 'subzones', 'cities'])->withTrashed()->findOrFail($id);
+            $zone = Zone::with(['item', 'subzones', 'cities', 'users', 'employees' => ['person']])->withTrashed()->findOrFail($id);
 
             return $this->successResponse(
                 new ZoneResource($zone),
@@ -185,6 +185,8 @@ class ZoneController extends Controller
             $zone->description = $request->input('description');
             $zone->settings = $request->input('settings');
             $zone->save();
+
+            $zone->load(['item', 'subzones', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(
                 new ZoneResource($zone),
@@ -231,6 +233,14 @@ class ZoneController extends Controller
 
             $zone->save();
 
+            if ($request->has('user_id')) {
+                $zone->auditSync('users', $request->filled('user_id') ? [$request->integer('user_id')] : []);
+            }
+
+            $zone->load(['users', 'employees' => ['person']]);
+
+            $zone->load(['item', 'subzones', 'cities']);
+
             return $this->successResponse(
                 new ZoneResource($zone),
                 $this->getMessage('Success'),
@@ -268,6 +278,8 @@ class ZoneController extends Controller
             $zone = Zone::findOrFail($id);
             $zone->delete();
 
+            $zone->load(['item', 'subzones', 'cities', 'users', 'employees' => ['person']]);
+
             return $this->successResponse(
                 new ZoneResource($zone),
                 $this->getMessage('Success'),
@@ -303,6 +315,8 @@ class ZoneController extends Controller
         try {
             $zone = Zone::withTrashed()->findOrFail($id);
             $zone->restore();
+
+            $zone->load(['item', 'subzones', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(
                 new ZoneResource($zone),
@@ -351,7 +365,7 @@ class ZoneController extends Controller
                 $zone->auditAttach('cities', [$request->integer('city_id')]);
             }
 
-            $zone->load(['item', 'subzones', 'cities']);
+            $zone->load(['item', 'subzones', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(new ZoneResource($zone), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -399,7 +413,7 @@ class ZoneController extends Controller
                 $subzone->auditDetach('cities', [$request->integer('city_id')]);
             }
 
-            $zone->load(['item', 'subzones', 'cities']);
+            $zone->load(['item', 'subzones', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(new ZoneResource($zone), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {

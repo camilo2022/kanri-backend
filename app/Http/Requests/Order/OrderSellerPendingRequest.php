@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Requests\Order;
+
+use App\Models\Order;
+use App\Services\PermissionService;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+
+class OrderSellerPendingRequest extends FormRequest
+{
+    protected function failedValidation(Validator $validator)
+    {
+        throw new HttpResponseException(response()->json([
+            'message' => 'Error de validación.',
+            'attributes' => $this->attributes(),
+            'errors' => $validator->errors(),
+        ], 422));
+    }
+
+    public function authorize(): bool
+    {
+        $order = Order::find($this->route('id'));
+
+        $user = $this->user();
+        $has = fn (string $name): bool => $user->getDirectPermissions()->contains('name', $name);
+
+        return app(PermissionService::class)->authorize($this->user(), $this->permissions())
+            && (! $order || $has('orders.seller_pending') || ($has('orders.seller_pending.seller') && $order->created_by?->id === $user->id) || ($has('orders.seller_pending.managed') && $order->status_seller === Order::APPROVED));
+    }
+
+    public function permissions(): array
+    {
+        return ['orders.seller_pending', 'orders.seller_pending.seller', 'orders.seller_pending.managed'];
+    }
+
+    public function rules(): array
+    {
+        return [
+            'id' => ['required', 'numeric', 'exists:orders,id'],
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'id' => 'Identificador del pedido',
+        ];
+    }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $order = Order::findOrFail($this->input('id'));
+
+            if ($order->status_seller !== Order::APPROVED) {
+                $validator->errors()->add('id', 'Solo se devuelve a pendiente un pedido aprobado por el vendedor.');
+            } elseif ($order->status_managed !== Order::PENDING) {
+                $validator->errors()->add('id', 'Cartera ya gestionó el pedido: no se puede devolver a pendiente.');
+            }
+        });
+    }
+
+    protected function prepareForValidation()
+    {
+        $this->merge(['id' => $this->route('id')]);
+    }
+}

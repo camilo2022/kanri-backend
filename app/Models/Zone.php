@@ -76,6 +76,22 @@ class Zone extends Model implements Auditable
         return $this->morphedByMany(Subzone::class, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
     }
 
+    /**
+     * Usuario a cargo (model_type User en model_has_subitems). Se maneja como uno solo: se toma el primero.
+     */
+    public function users(): MorphToMany
+    {
+        return $this->morphedByMany(User::class, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
+    }
+
+    /**
+     * Empleados asociados a la zona; el usuario a cargo es de uno de ellos.
+     */
+    public function employees(): MorphToMany
+    {
+        return $this->morphedByMany(Employee::class, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);

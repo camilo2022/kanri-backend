@@ -16,9 +16,11 @@ use App\Http\Resources\Report\DataCollection;
 use App\Http\Resources\Report\ReportCollection;
 use App\Http\Resources\Report\ReportResource;
 use App\Models\Report;
+use App\Services\BudgetReportService;
 use App\Services\InventoryReportService;
 use App\Services\ProductivityReportService;
 use App\Services\TraceabilityReportService;
+use App\Support\Like;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use App\Traits\ModelTypes;
@@ -216,11 +218,36 @@ class ReportController extends Controller
         }
     }
 
-    private function apply_filter($query, string $data, string $data_key, $values, string $type = 'select')
+    private function apply_filter($query, string $data, string $data_key, $values, string $type = 'select', ?array $morph = null)
     {
         $parts = explode('.', $data_key);
 
         $column = array_pop($parts);
+
+        // Filtro sobre una relación polimórfica (MorphTo): solo si el filtro declara type morph y los tipos (clase => camino dentro del tipo, p. ej. City => zone.id)
+        if ($type === 'morph' && $morph) {
+            $apply = fn ($q) => $q->whereHasMorph($column, array_keys($morph), function ($related, $related_type) use ($morph, $values) {
+                $path = explode('.', $morph[$related_type]);
+                $related_column = array_pop($path);
+
+                $path ? $related->whereHas(implode('.', $path), fn ($r) => $r->whereIn($related_column, $values)) : $related->whereIn($related_column, $values);
+            });
+
+            return $parts ? $query->whereHas(implode('.', $parts), $apply) : $apply($query);
+        }
+
+        // Filtro de texto: lo que contenga alguno de los fragmentos escritos
+        if ($type === 'text') {
+            $fragments = collect($values)->filter(fn ($value) => is_scalar($value) && filled($value));
+
+            if ($fragments->isEmpty()) {
+                return $query;
+            }
+
+            $apply = fn ($q) => $q->where(fn ($where) => $fragments->each(fn ($value) => $where->orWhere($column, 'like', '%'.Like::escape((string) $value).'%')));
+
+            return $parts ? $query->whereHas(implode('.', $parts), $apply) : $apply($query);
+        }
 
         if ($type === 'date_range') {
 
@@ -306,7 +333,7 @@ class ReportController extends Controller
         $relation = implode('.', $parts);
 
         return $query->whereHas($relation, function ($q) use ($column, $values) {
-            $q->whereIn($column, $values);
+            $q->whereIn($q->qualifyColumn($column), $values);
         });
     }
 
@@ -323,6 +350,7 @@ class ReportController extends Controller
             'traceability' => app(TraceabilityReportService::class),
             'productivity' => app(ProductivityReportService::class),
             'inventory' => app(InventoryReportService::class),
+            'budget' => app(BudgetReportService::class),
         };
 
         $configured_fields = collect($report->settings->fields ?? [])
@@ -343,13 +371,13 @@ class ReportController extends Controller
             if (data_get($config, 'calculated')) {
                 $calculated_filters[$filter_key] = $values;
             } else {
-                $path_filters[] = [data_get($config, 'data'), data_get($config, 'data_key'), $values, data_get($config, 'type', 'select')];
+                $path_filters[] = [data_get($config, 'data'), data_get($config, 'data_key'), $values, data_get($config, 'type', 'select'), (array) data_get($config, 'morph', [])];
             }
         }
 
         $scope = $path_filters ? function ($query) use ($path_filters) {
-            foreach ($path_filters as [$data, $data_key, $values, $type]) {
-                $query = $this->apply_filter($query, (string) $data, (string) $data_key, $values, $type);
+            foreach ($path_filters as [$data, $data_key, $values, $type, $morph]) {
+                $query = $this->apply_filter($query, (string) $data, (string) $data_key, $values, $type, $morph);
             }
 
             return $query;
@@ -471,6 +499,14 @@ class ReportController extends Controller
             foreach (['value', 'style'] as $part) {
                 $keys[] = data_get($group, "relations.{$part}.relation");
             }
+
+            // Lo que recorren las columnas que suman una relación (operation) y las que dependen del tipo de una polimórfica (morph)
+            $field = collect(data_get($group, 'fields', []))->first(fn ($field) => data_get($field, 'data_key') === data_get($item, 'data_key'));
+            $keys[] = data_get($field, 'display.value.relation');
+
+            foreach ((array) data_get($field, 'morph.paths', []) as $path) {
+                $keys[] = data_get($field, 'morph.relation').'.'.$path;
+            }
         }
 
         // En los reportes por proceso cada fila envuelve el registro bajo technical_sheet_details: se precarga también sin ese prefijo
@@ -568,6 +604,7 @@ class ReportController extends Controller
                             'data' => $filter->data ?? null,
                             'data_key' => $filter->data_key ?? null,
                             'type' => $filter->type ?? 'select',
+                            'morph' => (array) ($filter->morph ?? []),
                         ],
                     ];
                 })
@@ -609,7 +646,8 @@ class ReportController extends Controller
                     $filter_config['data'],
                     $filter_config['data_key'],
                     $values,
-                    $filter_config['type']
+                    $filter_config['type'],
+                    $filter_config['morph']
                 );
             }
 
@@ -683,6 +721,7 @@ class ReportController extends Controller
                             'data' => $filter->data ?? null,
                             'data_key' => $filter->data_key ?? null,
                             'type' => $filter->type ?? 'select',
+                            'morph' => (array) ($filter->morph ?? []),
                         ],
                     ];
                 })
@@ -719,7 +758,7 @@ class ReportController extends Controller
 
                 $filter_config = $available_filters[$filter_key];
 
-                $query = $this->apply_filter($query, $filter_config['data'], $filter_config['data_key'], $values, $filter_config['type']);
+                $query = $this->apply_filter($query, $filter_config['data'], $filter_config['data_key'], $values, $filter_config['type'], $filter_config['morph']);
             }
 
             if ((clone $query)->count() > self::EXPORT_MAX_ROWS) {

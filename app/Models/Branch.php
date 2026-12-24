@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -28,6 +27,10 @@ class Branch extends Model implements Auditable
         'location_type',
         'location_id',
         'address',
+        'latitude',
+        'longitude',
+        'has_impulse',
+        'has_display',
         'neighborhood',
         'phone_country_id',
         'phone',
@@ -41,10 +44,21 @@ class Branch extends Model implements Auditable
         'location_type',
         'location_id',
         'address',
+        'latitude',
+        'longitude',
+        'has_impulse',
+        'has_display',
         'neighborhood',
         'phone_country_id',
         'phone',
         'email',
+    ];
+
+    protected $casts = [
+        'latitude' => 'float',
+        'longitude' => 'float',
+        'has_impulse' => 'boolean',
+        'has_display' => 'boolean',
     ];
 
     public function company(): BelongsTo
@@ -52,9 +66,6 @@ class Branch extends Model implements Auditable
         return $this->belongsTo(Company::class)->withTrashed();
     }
 
-    /**
-     * Rango de la sucursal (S+, S, A…). El rango es el `subitem` en model_has_subitems y tiene uno solo.
-     */
     public function range(): MorphToMany
     {
         return $this->morphToMany(Range::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
@@ -70,23 +81,9 @@ class Branch extends Model implements Auditable
         return $this->morphTo();
     }
 
-    /**
-     * Ubicación de la sucursal. Si es una ciudad, trae su `zone` y su `subzone` como un solo objeto (o null): la relación
-     * es de muchos a muchos, pero una ciudad solo pertenece a una zona o subzona, así que se toma el first().
-     */
-    public function locationWithZone(): ?Model
+    public function employee(): MorphToMany
     {
-        if ($this->location instanceof City) {
-            foreach (['zone', 'subzone'] as $relation) {
-                $value = $this->location->{$relation};
-
-                if ($value instanceof Collection) {
-                    $this->location->setRelation($relation, $value->first());
-                }
-            }
-        }
-
-        return $this->location;
+        return $this->morphToMany(Employee::class, 'model', 'model_has_employees', 'model_id', 'employee_id');
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder

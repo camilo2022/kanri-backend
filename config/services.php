@@ -41,8 +41,18 @@ return [
     ],
 
     'siesa' => [
+        'url' => env('SIESA_URL'),
         'username' => env('SIESA_USERNAME'),
         'password' => env('SIESA_PASSWORD'),
+    ],
+
+    // Visual TNS (Firebird 2.5), por la extensión pdo_firebird
+    'tns' => [
+        'host' => env('TNS_HOST', 'localhost'),
+        'port' => env('TNS_PORT'),
+        'database' => env('TNS_DATABASE'),
+        'username' => env('TNS_USERNAME', 'sysdba'),
+        'password' => env('TNS_PASSWORD'),
     ],
 
     // Chrome con el que se imprimen los PDF. Sin ruta, ChromePdfService lo busca solo en el equipo

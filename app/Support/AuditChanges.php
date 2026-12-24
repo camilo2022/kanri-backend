@@ -64,7 +64,17 @@ class AuditChanges
 
     /** Datos dentro de `settings`. */
     public const SETTINGS_LABELS = [
+        'allow_changes' => 'Permite cambiar la curva',
         'any_workstation' => 'Cualquier puesto de trabajo',
+        'billing' => 'Facturación',
+        'curve' => 'Curva',
+        'visit' => 'Visita',
+        'radius' => 'Radio de la visita',
+        'dispatch' => 'Despacho',
+        'document_percentage' => 'Porcentaje por documento',
+        'date_rule' => 'Regla de la fecha de despacho',
+        'limit_amount' => 'Valor límite de despacho',
+        'limit_days' => 'Días del límite de despacho',
         'available_minutes' => 'Minutos disponibles',
         'base_time' => 'Tiempo base',
         'capacities' => 'Capacidades',

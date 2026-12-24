@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Branch;
 
 use App\Models\Branch;
+use App\Models\Subzone;
+use App\Models\Zone;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -33,6 +35,8 @@ class BranchAllRequest extends FormRequest
     {
         return [
             'company_id' => ['nullable', 'numeric', 'exists:companies,id'],
+            'zone_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Zone::ITEM_ID.',deleted_at,NULL'],
+            'subzone_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Subzone::ITEM_ID.',deleted_at,NULL'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -46,6 +50,8 @@ class BranchAllRequest extends FormRequest
     {
         return [
             'company_id' => 'Razón social',
+            'zone_id' => 'Zona',
+            'subzone_id' => 'Subzona',
             'per_page' => 'Registros por pagina.',
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',

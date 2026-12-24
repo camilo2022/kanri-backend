@@ -5,22 +5,33 @@ namespace App\Traits;
 use App\Models\Area;
 use App\Models\BackType;
 use App\Models\BootType;
+use App\Models\Branch;
+use App\Models\Carrier;
 use App\Models\Category;
+use App\Models\City;
 use App\Models\Collection;
 use App\Models\Color;
+use App\Models\Company;
+use App\Models\Country;
+use App\Models\Customer;
+use App\Models\Department;
 use App\Models\Employee;
 use App\Models\GarmentType;
 use App\Models\Group;
+use App\Models\Headquarter;
+use App\Models\Level;
 use App\Models\Operation;
 use App\Models\Piece;
 use App\Models\Permission;
 use App\Models\Position;
 use App\Models\Process;
+use App\Models\Range;
 use App\Models\Role;
 use App\Models\Size;
 use App\Models\Subcategory;
 use App\Models\Subgroup;
 use App\Models\Subprocess;
+use App\Models\Subzone;
 use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Models\Supply;
@@ -28,8 +39,10 @@ use App\Models\SupplyType;
 use App\Models\Trademark;
 use App\Models\User;
 use App\Models\WaistbandType;
+use App\Models\Warehouse;
 use App\Models\WashTone;
 use App\Models\YokeType;
+use App\Models\Zone;
 
 trait ModelTypes
 {
@@ -396,6 +409,111 @@ trait ModelTypes
                 'url' => '/workflow/processes/all',
                 'value' => 'id',
                 'option' => 'name',
+            ],
+            'users' => [
+                'label' => 'USUARIOS',
+                'model' => User::class,
+                'url' => '/users/all',
+                'value' => 'id',
+                'option' => ['employee.person.names', 'employee.person.last_names'],
+            ],
+            'customers' => [
+                'label' => 'CLIENTES',
+                'model' => Customer::class,
+                'url' => '/customers/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'companies' => [
+                'label' => 'RAZONES SOCIALES',
+                'model' => Company::class,
+                'url' => '/customers/companies/all/{customer_id}',
+                'value' => 'id',
+                'option' => 'name',
+                'param' => Customer::class,
+            ],
+            'branches' => [
+                'label' => 'SUCURSALES',
+                'model' => Branch::class,
+                'url' => '/customers/companies/branches/all/{company_id}',
+                'value' => 'id',
+                'option' => 'name',
+                'param' => Company::class,
+            ],
+            'headquarters' => [
+                'label' => 'SEDES',
+                'model' => Headquarter::class,
+                'url' => '/enterprises/headquarters/all',
+                'value' => 'id',
+                'option' => 'name',
+                // Solo las sedes asociadas al empleado del usuario que consulta
+                'items' => auth()->user()?->employee?->headquarters()->orderBy('headquarters.name')->get(['headquarters.id', 'headquarters.name'])->map(fn ($headquarter) => ['id' => $headquarter->id, 'name' => $headquarter->name])->all() ?? [],
+            ],
+            'warehouses' => [
+                'label' => 'BODEGAS',
+                'model' => Warehouse::class,
+                'url' => '/warehouses/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'carriers' => [
+                'label' => 'TRANSPORTADORAS',
+                'model' => Carrier::class,
+                'url' => '/carriers/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'levels' => [
+                'label' => 'NIVELES',
+                'model' => Level::class,
+                'url' => '/rankings/levels/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'ranges' => [
+                'label' => 'RANGOS',
+                'model' => Range::class,
+                'url' => '/rankings/ranges/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'zones' => [
+                'label' => 'ZONAS',
+                'model' => Zone::class,
+                'url' => '/zones/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'subzones' => [
+                'label' => 'SUBZONAS',
+                'model' => Subzone::class,
+                'url' => '/zones/subzones/all/{zone_id}',
+                'value' => 'id',
+                'option' => 'name',
+                'param' => Zone::class,
+            ],
+            'countries' => [
+                'label' => 'PAÍSES',
+                'model' => Country::class,
+                'url' => '/locations/countries/all',
+                'value' => 'id',
+                'option' => 'name',
+            ],
+            'departments' => [
+                'label' => 'DEPARTAMENTOS',
+                'model' => Department::class,
+                'url' => '/locations/departments/all/{country_id}',
+                'value' => 'id',
+                'option' => 'name',
+                'param' => Country::class,
+            ],
+            'cities' => [
+                'label' => 'CIUDADES',
+                'model' => City::class,
+                'url' => '/locations/cities/all/{department_id}',
+                'value' => 'id',
+                'option' => 'name',
+                'param' => Department::class,
             ],
         ];
     }

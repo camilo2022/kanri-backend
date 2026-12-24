@@ -6,6 +6,7 @@ use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -33,12 +34,22 @@ class Product extends Model implements Auditable
 
     public function subcategory(): BelongsTo
     {
-        return $this->belongsTo(Subcategory::class);
+        return $this->belongsTo(Subcategory::class)->withTrashed();
     }
 
     public function trademark(): BelongsTo
     {
-        return $this->belongsTo(Trademark::class);
+        return $this->belongsTo(Trademark::class)->withTrashed();
+    }
+
+    public function inventories(): HasMany
+    {
+        return $this->hasMany(Inventory::class);
+    }
+
+    public function order_details(): HasMany
+    {
+        return $this->hasMany(OrderDetail::class);
     }
 
     public function technical_sheet(): HasOne

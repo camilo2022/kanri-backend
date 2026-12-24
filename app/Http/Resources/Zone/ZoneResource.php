@@ -20,14 +20,16 @@ class ZoneResource extends JsonResource
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'item' => $this->item,
-                'subzones' => $this->whenLoaded('subzones'),
-                'cities' => $this->whenLoaded('cities'),
+                'subzones' => $this->subzones,
+                'cities' => $this->cities,
+                'user' => $this->users->first(),
+                'employees' => $this->employees,
             ],
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

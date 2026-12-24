@@ -18,7 +18,7 @@ class ConsecutiveService
     public function save(Model $model, string $procedure): void
     {
         for ($attempt = 1; ; $attempt++) {
-            $model->consecutive = DB::select("CALL $procedure()")[0]->consecutive;
+            $model->consecutive = DB::selectOne("CALL $procedure()")->consecutive;
 
             try {
                 $model->save();

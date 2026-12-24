@@ -17,7 +17,7 @@ class PersonResource extends JsonResource
                 'names' => $this->names,
                 'last_names' => $this->last_names,
                 'email' => $this->email,
-                'birth_date' => $this->birth_date?->format('Y-m-d'),
+                'birth_date' => $this->formatDate($this->birth_date, 'Y-m-d'),
                 'location_type' => array_search($this->location_type, LocationService::LOCATION_TYPES, true) ?: null,
                 'location' => $this->location,
                 'address' => $this->address,
@@ -36,8 +36,8 @@ class PersonResource extends JsonResource
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

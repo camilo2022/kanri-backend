@@ -20,6 +20,10 @@ return new class extends Migration
             $table->string('name', 150)->comment('Nombre de la sucursal');
             $table->morphs('location');
             $table->string('address')->comment('Dirección');
+            $table->decimal('latitude', 10, 7)->nullable()->comment('Latitud');
+            $table->decimal('longitude', 10, 7)->nullable()->comment('Longitud');
+            $table->boolean('has_impulse')->default(false)->comment('Tiene impulso: se le puede asignar una impulsadora');
+            $table->boolean('has_display')->default(false)->comment('Tiene exhibidores de mercancía');
             $table->string('neighborhood', 100)->nullable()->comment('Barrio');
             $table->foreignIdFor(Country::class, 'phone_country_id')->nullable()->comment('País del teléfono')->constrained('countries')->cascadeOnUpdate()->restrictOnDelete();
             $table->string('phone')->nullable()->comment('Teléfono');

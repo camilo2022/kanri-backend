@@ -96,6 +96,13 @@ trait ReportValues
             }
         }
 
+        // Relación polimórfica: el valor depende del tipo (clase => camino, p. ej. City => department.name)
+        if ($morph = data_get($configured_field, 'morph')) {
+            $related = data_get($report, data_get($morph, 'relation'));
+            $path = $related ? ((array) data_get($morph, 'paths'))[$related::class] ?? null : null;
+            $value = $path ? data_get($related, $path) : null;
+        }
+
         if (data_get($configured_field, 'display.type') === 'operation') {
             $relation = data_get($configured_field, 'display.value.relation');
             $operation = data_get($configured_field, 'display.value.operation');

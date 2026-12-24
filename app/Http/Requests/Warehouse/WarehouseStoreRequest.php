@@ -36,6 +36,10 @@ class WarehouseStoreRequest extends FormRequest
             'description' => ['required', 'uppercase', 'string', 'max:255'],
             'settings' => ['required', 'array'],
             'settings.code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/'],
+            'settings.bulk_upload' => ['nullable', 'boolean'],
+            'settings.syncs' => ['nullable', 'array'],
+            'settings.syncs.*.system' => ['required', 'string', 'in:siesa,tns', 'distinct'],
+            'settings.syncs.*.code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/'],
         ];
     }
 
@@ -46,6 +50,10 @@ class WarehouseStoreRequest extends FormRequest
             'description' => 'Descripción',
             'settings' => 'Configuraciones',
             'settings.code' => 'Código',
+            'settings.bulk_upload' => 'Carga masiva de inventario',
+            'settings.syncs' => 'Sincronizaciones',
+            'settings.syncs.*.system' => 'Sistema de sincronización',
+            'settings.syncs.*.code' => 'Código de la bodega en el sistema',
         ];
     }
 
@@ -53,6 +61,8 @@ class WarehouseStoreRequest extends FormRequest
     {
         return [
             'settings.code.regex' => 'El código solo puede tener letras mayúsculas y números.',
+            'settings.syncs.*.code.regex' => 'El código de sincronización solo puede tener letras mayúsculas y números.',
+            'settings.syncs.*.system.distinct' => 'No puedes repetir el sistema de sincronización.',
         ];
     }
 

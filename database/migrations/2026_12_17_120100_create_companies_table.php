@@ -23,6 +23,7 @@ return new class extends Migration
             $table->string('email')->nullable()->comment('Correo');
             $table->foreignIdFor(Country::class, 'phone_country_id')->nullable()->comment('País del teléfono')->constrained('countries')->cascadeOnUpdate()->restrictOnDelete();
             $table->string('phone')->nullable()->comment('Teléfono');
+            $table->json('settings')->nullable()->comment('Configuración comercial');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de actualización');
             $table->softDeletes()->comment('Fecha de desactivación');

@@ -28,7 +28,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="item_id", type="integer", example=51),
  *     @OA\Property(property="name", type="string", example="S+"),
  *     @OA\Property(property="description", type="string", example="RANGO S+"),
- *     @OA\Property(property="settings", type="object", @OA\Property(property="code", type="string", example="SP"), @OA\Property(property="min_percent", type="number", example=40)),
+ *     @OA\Property(property="settings", type="object", @OA\Property(property="code", type="string", example="SP"), @OA\Property(property="max_percent", type="number", example=20)),
  *     @OA\Property(property="created_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
@@ -66,9 +66,9 @@ use App\Traits\ApiResponser;
  *     @OA\Property(
  *         property="settings",
  *         type="object",
- *         required={"code", "min_percent"},
+ *         required={"code", "max_percent"},
  *         @OA\Property(property="code", type="string", maxLength=10, description="Código del rango: letras mayúsculas y números. Único entre los rangos.", example="SP"),
- *         @OA\Property(property="min_percent", type="number", minimum=0, maximum=100, description="Porcentaje mínimo de las unidades de su razón social que debe pesar la sucursal para tener este rango (mayor o igual). El último rango va en 0.", example=40)
+ *         @OA\Property(property="max_percent", type="number", maximum=100, description="Hasta qué porcentaje acumulado de las unidades llega el rango, con todas las sucursales ordenadas de mayor a menor (S+ 20, S 50, A 80, B 95, C 100). El último rango va en 100.", example=20)
  *     )
  * )
  */
@@ -185,6 +185,8 @@ class RangeController extends Controller
             $range->settings = $request->input('settings');
             $range->save();
 
+            $range->load(['item', 'levels']);
+
             return $this->successResponse(
                 new RangeResource($range),
                 $this->getMessage('Success'),
@@ -230,6 +232,8 @@ class RangeController extends Controller
 
             $range->save();
 
+            $range->load(['item', 'levels']);
+
             return $this->successResponse(
                 new RangeResource($range),
                 $this->getMessage('Success'),
@@ -266,6 +270,8 @@ class RangeController extends Controller
             $range = Range::findOrFail($id);
             $range->delete();
 
+            $range->load(['item', 'levels']);
+
             return $this->successResponse(
                 new RangeResource($range),
                 $this->getMessage('Success'),
@@ -301,6 +307,8 @@ class RangeController extends Controller
         try {
             $range = Range::withTrashed()->findOrFail($id);
             $range->restore();
+
+            $range->load(['item', 'levels']);
 
             return $this->successResponse(
                 new RangeResource($range),

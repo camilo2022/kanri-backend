@@ -142,7 +142,7 @@ class SubzoneController extends Controller
     public function find(SubzoneFindRequest $request, $id)
     {
         try {
-            $subzone = Subzone::with(['item', 'zone', 'cities'])->withTrashed()->findOrFail($id);
+            $subzone = Subzone::with(['item', 'zone', 'cities', 'users', 'employees' => ['person']])->withTrashed()->findOrFail($id);
 
             return $this->successResponse(
                 new SubzoneResource($subzone),
@@ -184,6 +184,8 @@ class SubzoneController extends Controller
             $subzone->save();
 
             $subzone->auditSync('zone', $request->integer('zone_id'));
+
+            $subzone->load(['item', 'zone', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(
                 new SubzoneResource($subzone),
@@ -234,6 +236,14 @@ class SubzoneController extends Controller
                 $subzone->auditSync('zone', $request->integer('zone_id'));
             }
 
+            if ($request->has('user_id')) {
+                $subzone->auditSync('users', $request->filled('user_id') ? [$request->integer('user_id')] : []);
+            }
+
+            $subzone->load(['users', 'employees' => ['person']]);
+
+            $subzone->load(['item', 'zone', 'cities']);
+
             return $this->successResponse(
                 new SubzoneResource($subzone),
                 $this->getMessage('Success'),
@@ -270,6 +280,8 @@ class SubzoneController extends Controller
             $subzone = Subzone::findOrFail($id);
             $subzone->delete();
 
+            $subzone->load(['item', 'zone', 'cities', 'users', 'employees' => ['person']]);
+
             return $this->successResponse(
                 new SubzoneResource($subzone),
                 $this->getMessage('Success'),
@@ -305,6 +317,8 @@ class SubzoneController extends Controller
         try {
             $subzone = Subzone::withTrashed()->findOrFail($id);
             $subzone->restore();
+
+            $subzone->load(['item', 'zone', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(
                 new SubzoneResource($subzone),
@@ -360,7 +374,7 @@ class SubzoneController extends Controller
                 $zone->auditAttach('cities', [$request->integer('city_id')]);
             }
 
-            $subzone->load(['item', 'zone', 'cities']);
+            $subzone->load(['item', 'zone', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(new SubzoneResource($subzone), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -406,7 +420,7 @@ class SubzoneController extends Controller
             // Al quitarla de la subzona también se quita de su zona
             $subzone->zone()->first()?->auditDetach('cities', [$request->integer('city_id')]);
 
-            $subzone->load(['item', 'zone', 'cities']);
+            $subzone->load(['item', 'zone', 'cities', 'users', 'employees' => ['person']]);
 
             return $this->successResponse(new SubzoneResource($subzone), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {

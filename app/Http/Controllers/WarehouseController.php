@@ -67,7 +67,20 @@ use App\Traits\ApiResponser;
  *         property="settings",
  *         type="object",
  *         required={"code"},
- *         @OA\Property(property="code", type="string", maxLength=10, description="Código de la bodega: letras mayúsculas y números. Único entre las bodegas.", example="PT001")
+ *         @OA\Property(property="code", type="string", maxLength=10, description="Código de la bodega: letras mayúsculas y números. Único entre las bodegas.", example="PT001"),
+ *         @OA\Property(property="bulk_upload", type="boolean", nullable=true, description="Si a la bodega se le puede hacer carga masiva de inventario. Sin dato, no.", example=false),
+ *         @OA\Property(
+ *             property="syncs",
+ *             type="array",
+ *             nullable=true,
+ *             description="Sistemas de los que se sincroniza el inventario de la bodega. Sin sistemas, la bodega no se sincroniza. No se repite el sistema.",
+ *             @OA\Items(
+ *                 type="object",
+ *                 required={"system", "code"},
+ *                 @OA\Property(property="system", type="string", enum={"siesa", "tns"}, example="siesa"),
+ *                 @OA\Property(property="code", type="string", maxLength=10, description="Código de la bodega en ese sistema.", example="PT001")
+ *             )
+ *         )
  *     )
  * )
  */
@@ -184,6 +197,8 @@ class WarehouseController extends Controller
             $warehouse->settings = $request->input('settings');
             $warehouse->save();
 
+            $warehouse->load(['item', 'headquarters']);
+
             return $this->successResponse(
                 new WarehouseResource($warehouse),
                 $this->getMessage('Success'),
@@ -229,6 +244,8 @@ class WarehouseController extends Controller
 
             $warehouse->save();
 
+            $warehouse->load(['item', 'headquarters']);
+
             return $this->successResponse(
                 new WarehouseResource($warehouse),
                 $this->getMessage('Success'),
@@ -265,6 +282,8 @@ class WarehouseController extends Controller
             $warehouse = Warehouse::findOrFail($id);
             $warehouse->delete();
 
+            $warehouse->load(['item', 'headquarters']);
+
             return $this->successResponse(
                 new WarehouseResource($warehouse),
                 $this->getMessage('Success'),
@@ -300,6 +319,8 @@ class WarehouseController extends Controller
         try {
             $warehouse = Warehouse::withTrashed()->findOrFail($id);
             $warehouse->restore();
+
+            $warehouse->load(['item', 'headquarters']);
 
             return $this->successResponse(
                 new WarehouseResource($warehouse),

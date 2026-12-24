@@ -8,6 +8,8 @@ use App\Http\Requests\Headquarter\HeadquarterFindRequest;
 use App\Http\Requests\Headquarter\HeadquarterRestoreRequest;
 use App\Http\Requests\Headquarter\HeadquarterStoreRequest;
 use App\Http\Requests\Headquarter\HeadquarterUpdateRequest;
+use App\Http\Requests\Headquarter\HeadquarterZoningAssignRequest;
+use App\Http\Requests\Headquarter\HeadquarterZoningRemoveRequest;
 use App\Http\Requests\Headquarter\HeadquarterWarehouseAssignRequest;
 use App\Http\Requests\Headquarter\HeadquarterWarehouseRemoveRequest;
 use App\Http\Resources\Headquarter\HeadquarterCollection;
@@ -15,6 +17,8 @@ use App\Http\Resources\Headquarter\HeadquarterResource;
 use App\Models\City;
 use App\Models\Department;
 use App\Models\Headquarter;
+use App\Models\Subzone;
+use App\Models\Zone;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
@@ -37,6 +41,7 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="neighborhood", type="string", nullable=true, example="CENTRO"),
  *     @OA\Property(property="phone_country", type="object", description="País del teléfono."),
  *     @OA\Property(property="phone", type="string", example="3104567812"),
+ *     @OA\Property(property="settings", type="object", nullable=true, description="Sistemas con los que factura la sede: en `syncs`, el centro de operación en Siesa y la sucursal en Visual TNS.", @OA\Property(property="syncs", type="array", @OA\Items(type="object", @OA\Property(property="system", type="string", enum={"siesa", "tns"}, example="siesa"), @OA\Property(property="code", type="string", example="001")))),
  *     @OA\Property(property="created_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-12-17 10:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null),
@@ -76,7 +81,8 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="address", type="string", maxLength=255),
  *     @OA\Property(property="neighborhood", type="string", description="En mayúsculas.", maxLength=100),
  *     @OA\Property(property="phone_country_id", type="integer"),
- *     @OA\Property(property="phone", type="string", description="Debe cumplir alguna regla del país del teléfono.")
+ *     @OA\Property(property="phone", type="string", description="Debe cumplir alguna regla del país del teléfono."),
+ *     @OA\Property(property="settings", type="object", nullable=true, description="Sistemas con los que factura la sede (sin repetir el sistema): en `syncs`, el centro de operación en Siesa y la sucursal en Visual TNS.", @OA\Property(property="syncs", type="array", @OA\Items(type="object", @OA\Property(property="system", type="string", enum={"siesa", "tns"}, example="siesa"), @OA\Property(property="code", type="string", example="001"))))
  * )
  */
 class HeadquarterController extends Controller
@@ -85,7 +91,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Get(
-     *     path="/headquarters/all",
+     *     path="/enterprises/headquarters/all",
      *     tags={"Headquarters"},
      *     summary="Listar las sedes",
      *     security={{"sanctum":{}}},
@@ -140,7 +146,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Get(
-     *     path="/headquarters/find/{id}",
+     *     path="/enterprises/headquarters/find/{id}",
      *     tags={"Headquarters"},
      *     summary="Consultar una sede",
      *     security={{"sanctum":{}}},
@@ -155,7 +161,7 @@ class HeadquarterController extends Controller
     public function find(HeadquarterFindRequest $request, $id)
     {
         try {
-            $headquarter = Headquarter::with(['enterprise', 'phone_country', 'warehouses'])->withTrashed()->findOrFail($id);
+            $headquarter = Headquarter::with(['enterprise', 'phone_country', 'warehouses', 'zones', 'subzones'])->withTrashed()->findOrFail($id);
             $headquarter->loadMorph('location', [City::class => ['department' => ['country']], Department::class => ['country']]);
 
             return $this->successResponse(
@@ -176,7 +182,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/headquarters/store",
+     *     path="/enterprises/headquarters/store",
      *     tags={"Headquarters"},
      *     summary="Crear una sede",
      *     security={{"sanctum":{}}},
@@ -201,7 +207,10 @@ class HeadquarterController extends Controller
             $headquarter->neighborhood = $request->input('neighborhood');
             $headquarter->phone_country_id = $request->integer('phone_country_id');
             $headquarter->phone = $request->input('phone');
+            $headquarter->settings = $request->input('settings');
             $headquarter->save();
+
+            $headquarter->load(['location', 'phone_country', 'enterprise', 'warehouses', 'zones', 'subzones']);
 
             return $this->successResponse(
                 new HeadquarterResource($headquarter),
@@ -221,7 +230,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Put(
-     *     path="/headquarters/update/{id}",
+     *     path="/enterprises/headquarters/update/{id}",
      *     tags={"Headquarters"},
      *     summary="Editar una sede",
      *     description="Solo se envía lo que cambia: un campo que no llega queda como estaba. Si nada cambia responde 422 «No hiciste ningún cambio para actualizar.».",
@@ -246,13 +255,15 @@ class HeadquarterController extends Controller
                 }
             }
 
-            foreach (['code', 'name', 'location_type', 'address', 'neighborhood', 'phone'] as $field) {
+            foreach (['code', 'name', 'location_type', 'address', 'neighborhood', 'phone', 'settings'] as $field) {
                 if ($request->has($field)) {
                     $headquarter->{$field} = $request->input($field);
                 }
             }
 
             $headquarter->save();
+
+            $headquarter->load(['location', 'phone_country', 'enterprise', 'warehouses', 'zones', 'subzones']);
 
             return $this->successResponse(
                 new HeadquarterResource($headquarter),
@@ -272,7 +283,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Delete(
-     *     path="/headquarters/delete/{id}",
+     *     path="/enterprises/headquarters/delete/{id}",
      *     tags={"Headquarters"},
      *     summary="Desactivar una sede",
      *     security={{"sanctum":{}}},
@@ -289,6 +300,8 @@ class HeadquarterController extends Controller
         try {
             $headquarter = Headquarter::findOrFail($id);
             $headquarter->delete();
+
+            $headquarter->load(['location', 'phone_country', 'enterprise', 'warehouses', 'zones', 'subzones']);
 
             return $this->successResponse(
                 new HeadquarterResource($headquarter),
@@ -308,7 +321,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Patch(
-     *     path="/headquarters/restore/{id}",
+     *     path="/enterprises/headquarters/restore/{id}",
      *     tags={"Headquarters"},
      *     summary="Restaurar una sede",
      *     description="La empresa de la sede debe estar activa.",
@@ -326,6 +339,8 @@ class HeadquarterController extends Controller
         try {
             $headquarter = Headquarter::withTrashed()->findOrFail($id);
             $headquarter->restore();
+
+            $headquarter->load(['location', 'phone_country', 'enterprise', 'warehouses', 'zones', 'subzones']);
 
             return $this->successResponse(
                 new HeadquarterResource($headquarter),
@@ -345,7 +360,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/headquarters/warehouse/assign/{id}",
+     *     path="/enterprises/headquarters/warehouse/assign/{id}",
      *     tags={"Headquarters"},
      *     summary="Asignar una bodega a una sede",
      *     description="Se asigna de a una bodega por petición. Si la sede ya la tenía no pasa nada.",
@@ -374,7 +389,7 @@ class HeadquarterController extends Controller
                 $headquarter->auditAttach('warehouses', [$request->integer('warehouse_id')]);
             }
 
-            $headquarter->load(['enterprise', 'phone_country', 'warehouses']);
+            $headquarter->load(['enterprise', 'phone_country', 'warehouses', 'location', 'zones', 'subzones']);
 
             return $this->successResponse(new HeadquarterResource($headquarter), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -390,7 +405,7 @@ class HeadquarterController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/headquarters/warehouse/remove/{id}",
+     *     path="/enterprises/headquarters/warehouse/remove/{id}",
      *     tags={"Headquarters"},
      *     summary="Quitar una bodega de una sede",
      *     security={{"sanctum":{}}},
@@ -416,7 +431,144 @@ class HeadquarterController extends Controller
 
             $headquarter->auditDetach('warehouses', [$request->integer('warehouse_id')]);
 
-            $headquarter->load(['enterprise', 'phone_country', 'warehouses']);
+            $headquarter->load(['enterprise', 'phone_country', 'warehouses', 'location', 'zones', 'subzones']);
+
+            return $this->successResponse(new HeadquarterResource($headquarter), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/enterprises/headquarters/zoning/assign/{id}",
+     *     tags={"Headquarters"},
+     *     summary="Asignar una zona o una subzona a una sede",
+     *     description="Se asigna de a una por petición. Al asignar una subzona se asigna también su zona. Al asignar una zona se asignan también todas sus subzonas. Si la sede ya las tenía no pasa nada.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"model_type", "model_id"},
+     *             @OA\Property(property="model_type", type="string", enum={"App\Models\Zone", "App\Models\Subzone"}, example="App\\Models\\Subzone"),
+     *             @OA\Property(property="model_id", type="integer", description="Identificador de la zona o de la subzona.", example=28041)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Zona o subzona asignada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="headquarter", ref="#/components/schemas/HeadquarterDetail")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function assign_zoning(HeadquarterZoningAssignRequest $request)
+    {
+        try {
+            $headquarter = Headquarter::findOrFail($request->integer('id'));
+
+            if ($request->input('model_type') === Zone::class) {
+
+                $zone = Zone::with('subzones')->findOrFail($request->integer('model_id'));
+
+                $headquarter->auditAttach('zones', collect([$zone->id])->diff($headquarter->zones()->pluck('subitems.id'))->all());
+                $headquarter->auditAttach('subzones', $zone->subzones->pluck('id')->diff($headquarter->subzones()->pluck('subitems.id'))->all());
+
+            } else {
+
+                $subzone = Subzone::with('zone')->findOrFail($request->integer('model_id'));
+
+                $zone = $subzone->zone->first();
+
+                if ($zone) {
+                    $headquarter->auditAttach('zones', collect([$zone->id])->diff($headquarter->zones()->pluck('subitems.id'))->all());
+                }
+
+                $headquarter->auditAttach('subzones', collect([$subzone->id])->diff($headquarter->subzones()->pluck('subitems.id'))->all());
+
+            }
+
+            $headquarter->load(['enterprise', 'phone_country', 'warehouses', 'zones', 'subzones', 'location']);
+
+            return $this->successResponse(new HeadquarterResource($headquarter), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/enterprises/headquarters/zoning/remove/{id}",
+     *     tags={"Headquarters"},
+     *     summary="Quitar una zona o una subzona de una sede",
+     *     description="Al quitar una zona se quitan también sus subzonas. Al quitar una subzona la zona se conserva.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"model_type", "model_id"},
+     *             @OA\Property(property="model_type", type="string", enum={"App\Models\Zone", "App\Models\Subzone"}, example="App\\Models\\Zone"),
+     *             @OA\Property(property="model_id", type="integer", description="Identificador de la zona o de la subzona que la sede tiene.", example=28040)
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Zona o subzona quitada correctamente",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="data", type="object", @OA\Property(property="headquarter", ref="#/components/schemas/HeadquarterDetail")),
+     *             @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *             @OA\Property(property="error", type="boolean", example=false)
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Datos inválidos o elemento que la sede no tiene.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function remove_zoning(HeadquarterZoningRemoveRequest $request)
+    {
+        try {
+            $headquarter = Headquarter::findOrFail($request->integer('id'));
+
+            if ($request->input('model_type') === Zone::class) {
+
+                $zone = Zone::with('subzones')->findOrFail($request->integer('model_id'));
+
+                if ($zone->subzones->isNotEmpty()) {
+                    $headquarter->auditDetach('subzones', $zone->subzones->pluck('id')->all());
+                }
+
+                $headquarter->auditDetach('zones', $zone->id);
+
+            } else {
+
+                $headquarter->auditDetach('subzones', $request->integer('model_id'));
+
+            }
+
+            $headquarter->load(['enterprise', 'phone_country', 'warehouses', 'zones', 'subzones', 'location']);
 
             return $this->successResponse(new HeadquarterResource($headquarter), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {

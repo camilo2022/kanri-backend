@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Ranking\Level;
 
 use App\Models\Level;
+use App\Models\OrderDetail;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -36,7 +37,7 @@ class LevelSettingRequest extends FormRequest
             'settings' => ['required', 'array'],
             'settings.period_months' => ['required', 'integer', 'min:1', 'max:60'],
             'settings.states' => ['required', 'array', 'min:1'],
-            'settings.states.*' => ['required', 'string', 'max:50', 'distinct'],
+            'settings.states.*' => ['required', 'string', 'distinct', 'in:'.mb_strtoupper(implode(',', OrderDetail::statuses()))],
         ];
     }
 

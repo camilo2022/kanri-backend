@@ -221,13 +221,12 @@ class AuthController extends Controller
             $user = Auth::user();
 
             $user->load([
-                'employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund'],
+                'employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund', 'headquarters' => ['enterprise'], 'zones', 'subzones', 'trademarks', 'warehouses'],
                 'roles' => ['permissions'],
                 'permissions',
                 'processes',
                 'subprocesses' => ['process'],
                 'operations' => ['subprocess'],
-                'headquarters' => ['enterprise'],
             ]);
 
             $permission_ids = $user->permissions->modelKeys();

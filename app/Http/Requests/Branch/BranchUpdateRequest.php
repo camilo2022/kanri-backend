@@ -39,11 +39,15 @@ class BranchUpdateRequest extends FormRequest
             'id' => ['required', 'exists:branches,id'],
             'company_id' => ['sometimes', 'required', 'integer', 'exists:companies,id,deleted_at,NULL'],
             'code' => ['sometimes', 'required', 'string', 'regex:/^(00[1-9]|0[1-9][0-9]|100)$/', Rule::unique('branches', 'code')->where('company_id', $this->input('company_id', Branch::find($this->route('id'))?->company_id))->ignore($this->route('id'))],
-            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'name' => ['sometimes', 'required', 'string', 'uppercase', 'max:150'],
             // El tipo y el id de la ubicación viajan juntos: si llega uno, llega el otro
             'location_type' => ['filled', 'required_with:location_id', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
             'location_id' => ['filled', 'required_with:location_type', 'integer'],
-            'address' => ['sometimes', 'required', 'string', 'max:255'],
+            'address' => ['sometimes', 'required', 'string', 'uppercase', 'max:255'],
+            'latitude' => ['sometimes', 'nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
+            'longitude' => ['sometimes', 'nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
+            'has_impulse' => ['sometimes', 'required', 'boolean'],
+            'has_display' => ['sometimes', 'required', 'boolean'],
             'neighborhood' => ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'],
             'phone_country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],
@@ -61,6 +65,10 @@ class BranchUpdateRequest extends FormRequest
             'location_type' => 'Nivel de la ubicación',
             'location_id' => 'Ubicación',
             'address' => 'Dirección',
+            'latitude' => 'Latitud',
+            'longitude' => 'Longitud',
+            'has_impulse' => 'Tiene impulso',
+            'has_display' => 'Tiene exhibidores',
             'neighborhood' => 'Barrio',
             'phone_country_id' => 'País del teléfono',
             'phone' => 'Número de teléfono',
@@ -78,7 +86,7 @@ class BranchUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            $fields = ['company_id', 'code', 'name', 'location_type', 'location_id', 'address', 'neighborhood', 'phone_country_id', 'phone', 'email'];
+            $fields = ['company_id', 'code', 'name', 'location_type', 'location_id', 'address', 'latitude', 'longitude', 'has_impulse', 'has_display', 'neighborhood', 'phone_country_id', 'phone', 'email'];
 
             if (! $this->hasAny($fields)) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');

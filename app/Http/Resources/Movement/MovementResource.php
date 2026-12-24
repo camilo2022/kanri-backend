@@ -47,13 +47,8 @@ class MovementResource extends JsonResource
         return Size::whereIn('id', $used->merge($trademark)->unique()->values())->orderBy('id')->get();
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
-    }
-
-    protected function formatDateMovement($date)
-    {
-        return $date ? Carbon::parse($date)->format('Y-m-d') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

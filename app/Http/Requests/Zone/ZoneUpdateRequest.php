@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Zone;
 
 use App\Models\Zone;
+use App\Models\User;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -36,6 +37,7 @@ class ZoneUpdateRequest extends FormRequest
             'id' => ['required', 'exists:subitems,id,item_id,'.Zone::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:3', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Zone::ITEM_ID],
             'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'user_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id,deleted_at,NULL'],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.subzones' => ['required_with:settings', 'boolean'],
         ];
@@ -47,6 +49,7 @@ class ZoneUpdateRequest extends FormRequest
             'id' => 'Identificador de la zona',
             'name' => 'Nombre',
             'description' => 'Descripción',
+            'user_id' => 'Usuario a cargo',
             'settings' => 'Configuraciones',
             'settings.subzones' => 'Subzonas',
         ];
@@ -55,7 +58,7 @@ class ZoneUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            if (! $this->hasAny(['name', 'description', 'settings'])) {
+            if (! $this->hasAny(['name', 'description', 'settings', 'user_id'])) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
 
                 return;
@@ -74,7 +77,16 @@ class ZoneUpdateRequest extends FormRequest
                 return;
             }
 
-            if (app(PartialUpdateService::class)->unchanged($zone, $this->only(['name', 'description', 'settings']))) {
+            // El usuario a cargo es de un empleado que atiende la zona
+            if ($this->filled('user_id') && ! User::findOrFail($this->integer('user_id'))->employee?->zones()->whereKey($this->route('id'))->exists()) {
+                $validator->errors()->add('user_id', 'El empleado del usuario no tiene asignada la zona.');
+
+                return;
+            }
+
+            $userChanged = $this->has('user_id') && $this->input('user_id') != $zone?->users()->value('users.id');
+
+            if (! $userChanged && (! $this->hasAny(['name', 'description', 'settings']) || app(PartialUpdateService::class)->unchanged($zone, $this->only(['name', 'description', 'settings'])))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });

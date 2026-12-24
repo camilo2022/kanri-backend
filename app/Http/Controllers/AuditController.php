@@ -859,6 +859,91 @@ class AuditController extends Controller
      * )
      *
      * @OA\Get(
+     *     path="/dispatch_orders/audit/{id}",
+     *     tags={"Audit"},
+     *     summary="Historial de cambios de una orden de despacho",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(ref="#/components/parameters/PerPage"),
+     *     @OA\Parameter(ref="#/components/parameters/Page"),
+     *
+     *     @OA\Response(response=200, description="Historial cargado correctamente", @OA\JsonContent(ref="#/components/schemas/AuditTimelineResponse")),
+     *     @OA\Response(response=404, description="El registro no existe."),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     *
+     * @OA\Get(
+     *     path="/dispatch_orders/picking_orders/audit/{id}",
+     *     tags={"Audit"},
+     *     summary="Historial de cambios de una orden de alistamiento",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(ref="#/components/parameters/PerPage"),
+     *     @OA\Parameter(ref="#/components/parameters/Page"),
+     *
+     *     @OA\Response(response=200, description="Historial cargado correctamente", @OA\JsonContent(ref="#/components/schemas/AuditTimelineResponse")),
+     *     @OA\Response(response=404, description="El registro no existe."),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     *
+     * @OA\Get(
+     *     path="/dispatch_orders/packing_orders/audit/{id}",
+     *     tags={"Audit"},
+     *     summary="Historial de cambios de una orden de empaque",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(ref="#/components/parameters/PerPage"),
+     *     @OA\Parameter(ref="#/components/parameters/Page"),
+     *
+     *     @OA\Response(response=200, description="Historial cargado correctamente", @OA\JsonContent(ref="#/components/schemas/AuditTimelineResponse")),
+     *     @OA\Response(response=404, description="El registro no existe."),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     *
+     * @OA\Get(
+     *     path="/package_types/audit/{id}",
+     *     tags={"Audit"},
+     *     summary="Historial de cambios de un tipo de empaque",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(ref="#/components/parameters/PerPage"),
+     *     @OA\Parameter(ref="#/components/parameters/Page"),
+     *
+     *     @OA\Response(response=200, description="Historial cargado correctamente", @OA\JsonContent(ref="#/components/schemas/AuditTimelineResponse")),
+     *     @OA\Response(response=404, description="El registro no existe."),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     *
+     * @OA\Get(
+     *     path="/carriers/audit/{id}",
+     *     tags={"Audit"},
+     *     summary="Historial de cambios de una transportadora",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\Parameter(ref="#/components/parameters/PerPage"),
+     *     @OA\Parameter(ref="#/components/parameters/Page"),
+     *
+     *     @OA\Response(response=200, description="Historial cargado correctamente", @OA\JsonContent(ref="#/components/schemas/AuditTimelineResponse")),
+     *     @OA\Response(response=404, description="El registro no existe."),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     *
+     * @OA\Get(
      *     path="/users/audit/{id}",
      *     tags={"Audit"},
      *     summary="Historial de cambios de un usuario",

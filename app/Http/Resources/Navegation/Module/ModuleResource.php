@@ -17,7 +17,7 @@ class ModuleResource extends JsonResource
                 'has_submodules' => $this->has_submodules,
                 'url' => $this->url,
                 'permission_id' => $this->permission_id,
-                'permission' => $this->whenLoaded('permission'),
+                'permission' => $this->permission,
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
@@ -26,8 +26,8 @@ class ModuleResource extends JsonResource
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

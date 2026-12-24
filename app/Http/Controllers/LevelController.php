@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Ranking\Level\LevelAllRequest;
 use App\Http\Requests\Ranking\Level\LevelDeleteRequest;
 use App\Http\Requests\Ranking\Level\LevelFindRequest;
+use App\Http\Requests\Ranking\Level\LevelMatrixRequest;
 use App\Http\Requests\Ranking\Level\LevelRangeAssignRequest;
 use App\Http\Requests\Ranking\Level\LevelRangeRemoveRequest;
 use App\Http\Requests\Ranking\Level\LevelRestoreRequest;
@@ -13,8 +14,10 @@ use App\Http\Requests\Ranking\Level\LevelStoreRequest;
 use App\Http\Requests\Ranking\Level\LevelUpdateRequest;
 use App\Http\Resources\Ranking\Level\LevelCollection;
 use App\Http\Resources\Ranking\Level\LevelResource;
+use App\Models\Branch;
 use App\Models\Item;
 use App\Models\Level;
+use App\Models\Range;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
@@ -133,6 +136,50 @@ class LevelController extends Controller
 
     /**
      * @OA\Get(
+     *     path="/rankings/levels/matrix",
+     *     tags={"Levels"},
+     *     summary="Matriz de niveles y rangos",
+     *     description="Cuántas razones sociales hay en cada nivel y, de sus sucursales, cuántas hay en cada rango.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Response(response=200, description="Matriz cargada correctamente"),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function matrix(LevelMatrixRequest $request)
+    {
+        try {
+            $ranges = Range::all()->sortBy(fn ($range) => $range->settings->max_percent)->values();
+
+            $levels = Level::withCount('companies')->get()->sortByDesc(fn ($level) => $level->settings->units)->values()
+                ->map(fn ($level) => [
+                    'id' => $level->id,
+                    'name' => $level->name,
+                    'companies' => $level->companies_count,
+                    'ranges' => $ranges->map(fn ($range) => [
+                        'id' => $range->id,
+                        'name' => $range->name,
+                        'branches' => Branch::whereHas('range', fn ($query) => $query->whereKey($range->id))
+                            ->whereHas('company.level', fn ($query) => $query->whereKey($level->id))->count(),
+                    ]),
+                ]);
+
+            return $this->successResponse(['levels' => $levels], $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Get(
      *     path="/rankings/levels/find/{id}",
      *     tags={"Levels"},
      *     summary="Consultar un nivel",
@@ -189,6 +236,8 @@ class LevelController extends Controller
             $level->settings = $request->input('settings');
             $level->save();
 
+            $level->load(['item', 'ranges']);
+
             return $this->successResponse(
                 new LevelResource($level),
                 $this->getMessage('Success'),
@@ -234,6 +283,8 @@ class LevelController extends Controller
 
             $level->save();
 
+            $level->load(['item', 'ranges']);
+
             return $this->successResponse(
                 new LevelResource($level),
                 $this->getMessage('Success'),
@@ -270,6 +321,8 @@ class LevelController extends Controller
             $level = Level::findOrFail($id);
             $level->delete();
 
+            $level->load(['item', 'ranges']);
+
             return $this->successResponse(
                 new LevelResource($level),
                 $this->getMessage('Success'),
@@ -305,6 +358,8 @@ class LevelController extends Controller
         try {
             $level = Level::withTrashed()->findOrFail($id);
             $level->restore();
+
+            $level->load(['item', 'ranges']);
 
             return $this->successResponse(
                 new LevelResource($level),
@@ -422,7 +477,7 @@ class LevelController extends Controller
      *     path="/rankings/levels/setting/{id}",
      *     tags={"Levels"},
      *     summary="Configurar el ranking de niveles",
-     *     description="Guarda en el ítem de niveles el periodo rodante en meses y los estados de pedido cuyas unidades cuentan. El `id` es el del ítem (50).",
+     *     description="Guarda en el ítem de niveles el periodo rodante en meses y los estados de referencia cuyas unidades cuentan. Lo demás de la configuración (las razones sociales que no se clasifican, `excluded_companies`) no cambia. El `id` es el del ítem (50).",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(

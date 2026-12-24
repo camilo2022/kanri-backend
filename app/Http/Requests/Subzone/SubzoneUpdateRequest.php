@@ -4,6 +4,7 @@ namespace App\Http\Requests\Subzone;
 
 use App\Models\Subzone;
 use App\Models\Zone;
+use App\Models\User;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -38,6 +39,7 @@ class SubzoneUpdateRequest extends FormRequest
             'zone_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,deleted_at,NULL,item_id,'.Zone::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:3', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Subzone::ITEM_ID],
             'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'user_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id,deleted_at,NULL'],
         ];
     }
 
@@ -48,13 +50,14 @@ class SubzoneUpdateRequest extends FormRequest
             'zone_id' => 'Zona',
             'name' => 'Nombre',
             'description' => 'Descripción',
+            'user_id' => 'Usuario a cargo',
         ];
     }
 
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            if (! $this->hasAny(['zone_id', 'name', 'description'])) {
+            if (! $this->hasAny(['zone_id', 'name', 'description', 'user_id'])) {
                 $validator->errors()->add('fields', 'No enviaste ningún campo para actualizar.');
 
                 return;
@@ -73,7 +76,16 @@ class SubzoneUpdateRequest extends FormRequest
                 return;
             }
 
-            if (app(PartialUpdateService::class)->unchanged($subzone, $this->only(['name', 'description', 'zone_id']), ['zone_id' => $subzone?->zone()->value('subitems.id')])) {
+            // El usuario a cargo es de un empleado que atiende la subzona
+            if ($this->filled('user_id') && ! User::findOrFail($this->integer('user_id'))->employee?->subzones()->whereKey($this->route('id'))->exists()) {
+                $validator->errors()->add('user_id', 'El empleado del usuario no tiene asignada la subzona.');
+
+                return;
+            }
+
+            $userChanged = $this->has('user_id') && $this->input('user_id') != $subzone?->users()->value('users.id');
+
+            if (! $userChanged && (! $this->hasAny(['zone_id', 'name', 'description']) || app(PartialUpdateService::class)->unchanged($subzone, $this->only(['name', 'description', 'zone_id']), ['zone_id' => $subzone?->zone()->value('subitems.id')]))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });

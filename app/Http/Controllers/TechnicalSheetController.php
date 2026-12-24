@@ -284,12 +284,12 @@ class TechnicalSheetController extends Controller
     public function store(TechnicalSheetStoreRequest $request)
     {
         try {
-            $result = DB::select('CALL generate_technical_sheet_consecutive()');
+            $result = DB::selectOne('CALL generate_technical_sheet_consecutive()');
             $technical_sheet = new TechnicalSheet;
 
             $technical_sheet->uuid = Str::uuid();
             $technical_sheet->code = $request->input('code');
-            $technical_sheet->consecutive = $result[0]->consecutive;
+            $technical_sheet->consecutive = $result->consecutive;
             $technical_sheet->date = $request->input('date');
             $technical_sheet->product_id = $request->integer('product_id');
             $technical_sheet->collection_id = $request->integer('collection_id');

@@ -295,11 +295,11 @@ class TransformationController extends Controller
 
             $product->save();
 
-            $result = DB::select('CALL generate_technical_sheet_consecutive()');
+            $result = DB::selectOne('CALL generate_technical_sheet_consecutive()');
             $technical_sheet = new TechnicalSheet();
 
             $technical_sheet->uuid = Str::uuid();
-            $technical_sheet->consecutive = $result[0]->consecutive;
+            $technical_sheet->consecutive = $result->consecutive;
             $technical_sheet->status = $request->input('technical_sheet.status');
             $technical_sheet->date = $request->input('technical_sheet.date');
             $technical_sheet->product_id = $product->id;

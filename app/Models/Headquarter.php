@@ -30,6 +30,7 @@ class Headquarter extends Model implements Auditable
         'neighborhood',
         'phone_country_id',
         'phone',
+        'settings',
     ];
 
     protected $auditInclude = [
@@ -42,6 +43,11 @@ class Headquarter extends Model implements Auditable
         'neighborhood',
         'phone_country_id',
         'phone',
+        'settings',
+    ];
+
+    protected $casts = [
+        'settings' => 'object',
     ];
 
     public function enterprise(): BelongsTo
@@ -55,6 +61,19 @@ class Headquarter extends Model implements Auditable
     public function warehouses(): MorphToMany
     {
         return $this->morphedByMany(Warehouse::class, 'model', 'model_has_headquarters', 'headquarter_id', 'model_id');
+    }
+
+    /**
+     * Zonas y subzonas que atiende la sede (tabla polimórfica model_has_headquarters). Puede atender varias de cada una.
+     */
+    public function zones(): MorphToMany
+    {
+        return $this->morphedByMany(Zone::class, 'model', 'model_has_headquarters', 'headquarter_id', 'model_id');
+    }
+
+    public function subzones(): MorphToMany
+    {
+        return $this->morphedByMany(Subzone::class, 'model', 'model_has_headquarters', 'headquarter_id', 'model_id');
     }
 
     public function phone_country(): BelongsTo

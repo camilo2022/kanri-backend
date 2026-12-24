@@ -57,7 +57,7 @@ use App\Traits\ApiResponser;
  *     schema="CustomerRequest",
  *     type="object",
  *     required={"name"},
- *     @OA\Property(property="name", type="string", maxLength=255, description="Único entre los clientes.", example="GRUPO EJEMPLO")
+ *     @OA\Property(property="name", type="string", maxLength=255, description="En mayúsculas. Único entre los clientes.", example="GRUPO EJEMPLO")
  * )
  */
 class CustomerController extends Controller
@@ -257,6 +257,8 @@ class CustomerController extends Controller
             $customer = Customer::findOrFail($id);
             $customer->delete();
 
+            $customer->load(['companies']);
+
             return $this->successResponse(
                 new CustomerResource($customer),
                 $this->getMessage('Success'),
@@ -292,6 +294,8 @@ class CustomerController extends Controller
         try {
             $customer = Customer::withTrashed()->findOrFail($id);
             $customer->restore();
+
+            $customer->load(['companies']);
 
             return $this->successResponse(
                 new CustomerResource($customer),

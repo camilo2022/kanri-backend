@@ -16,19 +16,21 @@ class CompanyResource extends JsonResource
                 'document' => $this->document,
                 'email' => $this->email,
                 'phone' => $this->phone,
+                'settings' => $this->settings,
                 'created_at' => $this->formatDate($this->created_at),
                 'updated_at' => $this->formatDate($this->updated_at),
                 'deleted_at' => $this->formatDate($this->deleted_at),
                 'customer' => $this->customer,
                 'document_type' => $this->document_type,
                 'phone_country' => $this->phone_country,
-                'branches' => $this->whenLoaded('branches'),
+                'level' => $this->level->first(),
+                'branches' => $this->branches,
             ],
         ];
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }

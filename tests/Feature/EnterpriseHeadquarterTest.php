@@ -153,7 +153,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $enterprise = $this->makeEnterprise();
         $this->department($this->country);
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise))
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise))
             ->assertStatus(422)
             ->assertJsonValidationErrors('location_id');
     }
@@ -164,7 +164,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $enterprise = $this->makeEnterprise();
         $other = $this->country();
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise, ['location_id' => $other->id]))
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise, ['location_id' => $other->id]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('location_id');
     }
@@ -175,7 +175,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $enterprise = $this->makeEnterprise();
         $city = $this->city($this->department($this->country));
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise, ['location_type' => 'city', 'location_id' => $city->id]))
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise, ['location_type' => 'city', 'location_id' => $city->id]))
             ->assertCreated();
     }
 
@@ -230,7 +230,7 @@ class EnterpriseHeadquarterTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('id');
 
-        $this->deleteJson("/api/headquarters/delete/{$headquarter->id}")->assertOk();
+        $this->deleteJson("/api/enterprises/headquarters/delete/{$headquarter->id}")->assertOk();
         $this->deleteJson("/api/enterprises/delete/{$enterprise->id}")->assertOk();
 
         $this->assertSoftDeleted('enterprises', ['id' => $enterprise->id]);
@@ -272,7 +272,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->acting();
         $enterprise = $this->makeEnterprise();
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise))->assertCreated();
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise))->assertCreated();
 
         $headquarter = Headquarter::where('enterprise_id', $enterprise->id)->firstOrFail();
         $this->assertSame('N', $headquarter->code);
@@ -286,11 +286,11 @@ class EnterpriseHeadquarterTest extends TestCase
         $other = $this->makeEnterprise(['document' => '900999999']);
         $this->makeHeadquarter($enterprise);
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise))
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise))
             ->assertStatus(422)
             ->assertJsonValidationErrors(['code', 'name']);
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($other))->assertCreated();
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($other))->assertCreated();
     }
 
     public function test_the_code_must_be_uppercase(): void
@@ -298,7 +298,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->acting();
         $enterprise = $this->makeEnterprise();
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise, ['code' => 'n']))
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise, ['code' => 'n']))
             ->assertStatus(422)
             ->assertJsonValidationErrors('code');
     }
@@ -309,7 +309,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $enterprise = $this->makeEnterprise();
         $enterprise->delete();
 
-        $this->postJson('/api/headquarters/store', $this->headquarterPayload($enterprise))
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise))
             ->assertStatus(422)
             ->assertJsonValidationErrors('enterprise_id');
     }
@@ -321,7 +321,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->makeHeadquarter($enterprise);
         $second = $this->makeHeadquarter($enterprise, ['code' => 'M', 'name' => 'ZTEST MEDELLIN']);
 
-        $this->putJson("/api/headquarters/update/{$second->id}", ['code' => 'N'])
+        $this->putJson("/api/enterprises/headquarters/update/{$second->id}", ['code' => 'N'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('code');
     }
@@ -332,7 +332,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $enterprise = $this->makeEnterprise();
         $headquarter = $this->makeHeadquarter($enterprise);
 
-        $this->putJson("/api/headquarters/update/{$headquarter->id}", ['name' => 'ZTEST OTRO NOMBRE', 'code' => 'N'])->assertOk();
+        $this->putJson("/api/enterprises/headquarters/update/{$headquarter->id}", ['name' => 'ZTEST OTRO NOMBRE', 'code' => 'N'])->assertOk();
 
         $fresh = $headquarter->fresh();
         $this->assertSame('ZTEST OTRO NOMBRE', $fresh->name);
@@ -344,7 +344,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->acting();
         $headquarter = $this->makeHeadquarter($this->makeEnterprise());
 
-        $this->putJson("/api/headquarters/update/{$headquarter->id}", ['name' => $headquarter->name])
+        $this->putJson("/api/enterprises/headquarters/update/{$headquarter->id}", ['name' => $headquarter->name])
             ->assertStatus(422)
             ->assertJsonValidationErrors('fields');
     }
@@ -354,10 +354,10 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->acting();
         $headquarter = $this->makeHeadquarter($this->makeEnterprise());
 
-        $this->deleteJson("/api/headquarters/delete/{$headquarter->id}")->assertOk();
+        $this->deleteJson("/api/enterprises/headquarters/delete/{$headquarter->id}")->assertOk();
         $this->assertSoftDeleted('headquarters', ['id' => $headquarter->id]);
 
-        $this->patchJson("/api/headquarters/restore/{$headquarter->id}")->assertOk();
+        $this->patchJson("/api/enterprises/headquarters/restore/{$headquarter->id}")->assertOk();
         $this->assertNotSoftDeleted('headquarters', ['id' => $headquarter->id]);
     }
 
@@ -369,7 +369,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $headquarter->delete();
         $enterprise->delete();
 
-        $this->patchJson("/api/headquarters/restore/{$headquarter->id}")
+        $this->patchJson("/api/enterprises/headquarters/restore/{$headquarter->id}")
             ->assertStatus(422)
             ->assertJsonValidationErrors('id');
     }
@@ -382,7 +382,7 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->makeHeadquarter($enterprise);
         $this->makeHeadquarter($other, ['code' => 'M', 'name' => 'ZTEST OTRA']);
 
-        $response = $this->getJson("/api/headquarters/all?with_trashed=0&enterprise_id={$enterprise->id}")->assertOk();
+        $response = $this->getJson("/api/enterprises/headquarters/all?with_trashed=0&enterprise_id={$enterprise->id}")->assertOk();
 
         $this->assertSame(['ZTEST NACIONAL'], array_column($response->json('data.headquarters'), 'name'));
     }

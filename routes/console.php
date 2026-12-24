@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\CalculateRankings;
+use App\Jobs\SyncInventories;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -24,6 +26,20 @@ Schedule::call(fn () => Artisan::call('assistant:clean-temp'))
 // Adjuntos guardados del chat de Blessi: cada noche (00:00 Bogotá) borra las carpetas de fecha con más de ASSISTANT_CHAT_ATTACHMENT_DAYS días
 Schedule::call(fn () => Artisan::call('assistant:clean-attachments'))
     ->name('assistant:clean-attachments')
+    ->dailyAt('00:00')
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
+// Inventario de las bodegas con Siesa y Visual TNS: a las 6:00 a. m. y a mediodía
+Schedule::job(new SyncInventories)
+    ->name('inventories:sync')
+    ->twiceDaily(6, 12)
+    ->timezone('America/Bogota')
+    ->withoutOverlapping();
+
+// Niveles de las razones sociales y rangos de las sucursales con los pedidos del último año: cada noche
+Schedule::job(new CalculateRankings)
+    ->name('rankings:calculate')
     ->dailyAt('00:00')
     ->timezone('America/Bogota')
     ->withoutOverlapping();

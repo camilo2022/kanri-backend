@@ -28,6 +28,11 @@ class Company extends Model implements Auditable
         'email',
         'phone_country_id',
         'phone',
+        'settings',
+    ];
+
+    protected $casts = [
+        'settings' => 'object',
     ];
 
     protected $auditInclude = [
@@ -38,6 +43,7 @@ class Company extends Model implements Auditable
         'email',
         'phone_country_id',
         'phone',
+        'settings',
     ];
 
     public function customer(): BelongsTo

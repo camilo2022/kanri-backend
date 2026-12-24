@@ -39,7 +39,7 @@ class CompanyUpdateRequest extends FormRequest
             'customer_id' => ['sometimes', 'required', 'integer', 'exists:customers,id,deleted_at,NULL'],
             'document_type_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.DocumentType::ITEM_ID.',deleted_at,NULL'],
             'document' => ['sometimes', 'required', 'string', 'max:30', 'unique:companies,document,'.$this->route('id').',id'],
-            'name' => ['sometimes', 'required', 'string', 'max:150'],
+            'name' => ['sometimes', 'required', 'string', 'uppercase', 'max:150'],
             'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
             'phone_country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],

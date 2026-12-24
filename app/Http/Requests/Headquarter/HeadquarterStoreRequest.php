@@ -44,6 +44,10 @@ class HeadquarterStoreRequest extends FormRequest
             'neighborhood' => ['nullable', 'string', 'uppercase', 'max:100'],
             'phone_country_id' => ['required', 'integer', 'exists:countries,id'],
             'phone' => ['required', 'string', 'max:20'],
+            'settings' => ['nullable', 'array'],
+            'settings.syncs' => ['nullable', 'array'],
+            'settings.syncs.*.system' => ['required', 'string', 'in:siesa,tns', 'distinct'],
+            'settings.syncs.*.code' => ['required', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/'],
         ];
     }
 
@@ -90,6 +94,18 @@ class HeadquarterStoreRequest extends FormRequest
             'neighborhood' => 'Barrio',
             'phone_country_id' => 'País del teléfono',
             'phone' => 'Número de teléfono',
+            'settings' => 'Configuraciones',
+            'settings.syncs' => 'Sistemas',
+            'settings.syncs.*.system' => 'Sistema',
+            'settings.syncs.*.code' => 'Código en el sistema',
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'settings.syncs.*.code.regex' => 'El código del sistema solo puede tener letras mayúsculas y números.',
+            'settings.syncs.*.system.distinct' => 'No puedes repetir el sistema.',
         ];
     }
 

@@ -311,8 +311,10 @@ class ModuleController extends Controller
 
             $module->save();
 
+            $module->load(['permission', 'submodules']);
+
             return $this->successResponse(
-                new ModuleResource($module->load(['permission'])),
+                new ModuleResource($module),
                 $this->getMessage('Success'),
                 201
             );
@@ -405,8 +407,10 @@ class ModuleController extends Controller
 
             $module->save();
 
+            $module->load(['permission', 'submodules']);
+
             return $this->successResponse(
-                new ModuleResource($module->load(['permission'])),
+                new ModuleResource($module),
                 $this->getMessage('Success'),
                 200
             );
@@ -449,6 +453,8 @@ class ModuleController extends Controller
         try {
             $module = Module::findOrFail($request->id);
             $module->delete();
+
+            $module->load(['permission', 'submodules']);
 
             return $this->successResponse(
                 new ModuleResource($module),
@@ -493,6 +499,8 @@ class ModuleController extends Controller
         try {
             $module = Module::withTrashed()->findOrFail($request->id);
             $module->restore();
+
+            $module->load(['permission', 'submodules']);
 
             return $this->successResponse(
                 new ModuleResource($module),

@@ -52,8 +52,8 @@ class NotificationTypeResource extends JsonResource
         return $trigger ? ['key' => $trigger->key, 'label' => $trigger->label, 'parameters' => $trigger->parameters ?? []] : null;
     }
 
-    protected function formatDate($date)
+    protected function formatDate($date, $format = 'Y-m-d H:i:s')
     {
-        return $date ? Carbon::parse($date)->format('Y-m-d H:i:s') : null;
+        return $date ? Carbon::parse($date)->format($format) : null;
     }
 }
