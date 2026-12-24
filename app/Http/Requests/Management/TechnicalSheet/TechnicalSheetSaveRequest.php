@@ -19,6 +19,7 @@ use App\Models\Trademark;
 use App\Models\Typology;
 use App\Models\WashTone;
 use App\Services\LotLockService;
+use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use App\Services\ReferenceFormatService;
@@ -52,10 +53,13 @@ class TechnicalSheetSaveRequest extends FormRequest
 
     public function rules(): array
     {
+        // El propio registro se ignora en unique solo si su id llega como número: una lista no se puede concatenar en la regla
+        $sheet_id = is_numeric($this->input('id')) ? (int) $this->input('id') : 'NULL';
+        $product_id = is_numeric($this->input('product.id')) ? (int) $this->input('product.id') : 'NULL';
 
         return [
-            'id' => ['sometimes', 'exists:technical_sheets,id'],
-            'code' => ['nullable', 'required_unless:status,'.TechnicalSheetDetail::PENDING, 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code,'.$this->input('id').',id'],
+            'id' => ['sometimes', 'integer', 'exists:technical_sheets,id'],
+            'code' => ['nullable', 'required_unless:status,'.TechnicalSheetDetail::PENDING, 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code,'.$sheet_id.',id'],
             'collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID],
             'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID],
             'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID],
@@ -63,8 +67,8 @@ class TechnicalSheetSaveRequest extends FormRequest
             'observation' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])],
             'product' => ['required', 'array'],
-            'product.id' => ['sometimes', 'exists:products,id'],
-            'product.code' => ['required', 'string', 'max:20', 'unique:products,code,'.$this->input('product.id').',id'],
+            'product.id' => ['sometimes', 'integer', 'exists:products,id'],
+            'product.code' => ['required', 'string', 'max:20', 'unique:products,code,'.$product_id.',id'],
             'product.trademark_id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
             'product.subcategory_id' => ['required', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID],
             'technical_sheet_details' => ['required', 'array'],
@@ -77,9 +81,9 @@ class TechnicalSheetSaveRequest extends FormRequest
             'supplies' => ['required', 'array'],
             'supplies.*' => ['sometimes', 'numeric', 'exists:subitems,id,item_id,'.Supply::ITEM_ID],
             'photo_d' => ['required', 'array'],
-            'photo_d.file' => ['sometimes', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
+            'photo_d.file' => ['required_without:id', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'photo_t' => ['required', 'array'],
-            'photo_t.file' => ['sometimes', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
+            'photo_t.file' => ['required_without:id', 'image', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
         ];
     }
 
@@ -142,15 +146,18 @@ class TechnicalSheetSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
-            if (! is_array($this->input('technical_sheet_details', [])) || ! is_array($this->input('supplies', []))) {
+            if (! is_array($this->input('technical_sheet_details', [])) || ! is_array($this->input('supplies', []))
+                || is_array($this->input('id')) || is_array($this->input('product.id'))) {
                 return;
             }
 
-// Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
+            // Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
             $content_errors = app(TechnicalSheetContentService::class)->errors($this->input('technical_sheet_details'), $this->input('supplies'), $this->filled('id') ? TechnicalSheet::find($this->input('id')) : null);
 
             foreach ($content_errors as $key => $message) {
-                $validator->errors()->add($key, $message);
+                if (! $validator->errors()->has($key)) {
+                    $validator->errors()->add($key, $message);
+                }
             }
 
             if ($content_errors) {
@@ -160,6 +167,9 @@ class TechnicalSheetSaveRequest extends FormRequest
             if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
                 return;
             }
+
+            // Gestión reenvía las tablas tal como las recibió: sus valores se validan solo si cambian (o si el detalle es nuevo)
+            app(TechnicalSheetDetailSettingsService::class)->validateValues($validator, $this->input('technical_sheet_details'), $this->integer('id') ?: null, $this->messages(), true);
 
             $details = collect($this->input('technical_sheet_details', []))
                 ->filter(fn ($detail) => is_array($detail) && is_scalar($detail['model_type'] ?? '') && is_scalar($detail['model_id'] ?? ''));
@@ -179,6 +189,25 @@ class TechnicalSheetSaveRequest extends FormRequest
             // El producto es el de la ficha: una ficha nueva crea el suyo y una existente no puede editar ni quitarle el producto a otra
             $sheet = $this->filled('id') ? TechnicalSheet::find($this->input('id')) : null;
 
+            // Un catálogo desactivado solo se acepta si la ficha (o su producto) ya lo tenía; la tipología la revisa el servicio de contenido
+            $stored_product = $sheet ? Product::find($sheet->product_id) : null;
+            $catalogs = [
+                'collection_id' => [Collection::class, $sheet?->collection_id],
+                'garment_type_id' => [GarmentType::class, $sheet?->garment_type_id],
+                'wash_tone_id' => [WashTone::class, $sheet?->wash_tone_id],
+                'boot_type_id' => [BootType::class, $sheet?->boot_type_id],
+                'product.trademark_id' => [Trademark::class, $stored_product?->trademark_id],
+                'product.subcategory_id' => [Subcategory::class, $stored_product?->subcategory_id],
+            ];
+            foreach ($catalogs as $field => [$catalog, $stored_id]) {
+                $catalog_id = $this->input($field);
+
+                if (is_numeric($catalog_id) && (int) $catalog_id !== (int) $stored_id && ! $validator->errors()->has($field)
+                    && $catalog::onlyTrashed()->whereKey($catalog_id)->exists()) {
+                    $validator->errors()->add($field, __('validation.exists'));
+                }
+            }
+
             if (! $sheet && ! $validator->errors()->has('id') && $this->input('status') !== TechnicalSheet::PENDING) {
                 $validator->errors()->add('status', 'Una ficha técnica nueva siempre se crea en estado Pendiente.');
             }
@@ -190,6 +219,39 @@ class TechnicalSheetSaveRequest extends FormRequest
 
             if ($sheet && ! $validator->errors()->has('status') && $status_error = $status_service->transitionError($sheet, $this->input('status'))) {
                 $validator->errors()->add('status', $status_error);
+            }
+
+            // Candado: una ficha Aprobado o Cancelado que sigue así solo cambia de estado
+            if ($sheet && $locked_message = $status_service->lockedMessage($sheet, $this->input('status'))) {
+                $partial = app(PartialUpdateService::class);
+
+                foreach (['code', 'collection_id', 'garment_type_id', 'wash_tone_id', 'boot_type_id', 'observation'] as $field) {
+                    if (! $partial->unchanged($sheet, [$field => $this->input($field)])) {
+                        $validator->errors()->add($field, $locked_message);
+                    }
+                }
+
+                $locked_product = Product::find($sheet->product_id);
+
+                foreach (['code', 'trademark_id', 'subcategory_id'] as $field) {
+                    if ($locked_product && ! $partial->unchanged($locked_product, [$field => $this->input("product.$field")])) {
+                        $validator->errors()->add("product.$field", $locked_message);
+                    }
+                }
+
+                foreach ($status_service->lockedDetailChanges($sheet, $this->input('technical_sheet_details'), false) as $index => $changed) {
+                    $validator->errors()->add("technical_sheet_details.$index", $locked_message);
+                }
+
+                if (collect($supplies)->map(fn ($id) => (int) $id)->sort()->values()->all() !== $sheet->supplies->pluck('id')->sort()->values()->all()) {
+                    $validator->errors()->add('supplies', $locked_message);
+                }
+
+                foreach (['photo_d.file', 'photo_t.file'] as $field) {
+                    if ($this->hasFile($field)) {
+                        $validator->errors()->add($field, $locked_message);
+                    }
+                }
             }
 
             if (! $validator->errors()->hasAny(['id', 'product.id'])) {
@@ -218,7 +280,6 @@ class TechnicalSheetSaveRequest extends FormRequest
                     'garment_type_id' => ['el tipo de prenda', $this->input('garment_type_id'), $sheet->garment_type_id],
                 ]);
             }
-
 
             $trademark = Trademark::find($this->input('product.trademark_id'));
             $code = $this->input('product.code');

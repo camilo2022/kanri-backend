@@ -11,7 +11,8 @@ use App\Models\TechnicalSheetDetail;
 
 /**
  * Lo que una ficha técnica puede llevar: cada insumo es un insumo y cada proceso es un proceso, subproceso u operación del
- * tipo que dice ser. Uno desactivado solo se acepta si la ficha ya lo tenía.
+ * tipo que dice ser. Uno desactivado solo se acepta si la ficha ya lo tenía. La tipología solo va en un proceso y es una de
+ * las suyas.
  */
 class TechnicalSheetContentService
 {
@@ -34,7 +35,8 @@ class TechnicalSheetContentService
 
         $errors = [];
         $stored = $sheet
-            ? TechnicalSheetDetail::where('technical_sheet_id', $sheet->id)->get()->map(fn ($detail) => $detail->model_type.':'.$detail->model_id)->all()
+            ? TechnicalSheetDetail::with(['typology'])->where('technical_sheet_id', $sheet->id)->get()->toBase()
+                ->mapWithKeys(fn ($detail) => [$detail->model_type.':'.$detail->model_id => $detail->typology->first()?->id])->all()
             : [];
 
         foreach ($details as $index => $detail) {
@@ -49,8 +51,18 @@ class TechnicalSheetContentService
 
             $model = is_numeric($id) ? $type::withTrashed()->find($id) : null;
 
-            if (! $model || ($model->trashed() && ! in_array($type.':'.$model->id, $stored, true))) {
+            if (! $model || ($model->trashed() && ! array_key_exists($type.':'.$model->id, $stored))) {
                 $errors["$key.$index.model_id"] = __('validation.exists');
+
+                continue;
+            }
+
+            // La tipología es una de las de ese proceso (activa), o la que ese proceso ya tenía en la ficha
+            $typology_id = $detail['typology'] ?? null;
+
+            if (is_numeric($typology_id) && (int) $typology_id !== (int) ($stored[$type.':'.$model->id] ?? null)
+                && ! ($type === Process::class && $model->typologies()->whereKey($typology_id)->exists())) {
+                $errors["$key.$index.typology"] = __('validation.exists');
             }
         }
 

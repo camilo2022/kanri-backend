@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Operation;
+use App\Models\Subprocess;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use Illuminate\Support\Collection;
@@ -52,6 +54,74 @@ class TechnicalSheetStatusService
         }
 
         return null;
+    }
+
+    /**
+     * Mensaje del candado, o null si la ficha admite cambios. Una ficha Aprobado o Cancelado que sigue en uno de esos dos
+     * estados solo cambia de estado: para modificarla primero se devuelve (a En revisión o a Pendiente).
+     */
+    public function lockedMessage(TechnicalSheet $sheet, mixed $status): ?string
+    {
+        $locked = [TechnicalSheet::APPROVED => TechnicalSheet::REVIEW, TechnicalSheet::CANCELLED => TechnicalSheet::PENDING];
+
+        if (! isset($locked[$sheet->status]) || ! is_string($status) || ! isset($locked[$status])) {
+            return null;
+        }
+
+        return sprintf(
+            'La ficha está %s: no admite cambios. Pásala primero a %s.',
+            self::LABELS[$sheet->status],
+            self::LABELS[$locked[$sheet->status]]
+        );
+    }
+
+    /**
+     * Procesos que cambian en una ficha con candado: [índice => true]. Cambia el que no estaba (salvo los automáticos, que
+     * se asocian siempre), el que llega con otro estado o reabierto y el que trae otra tipología u otros valores en sus
+     * tablas. Con $approved_kept, lo Aprobado que sigue Aprobado no se compara: al guardar se conserva lo que tenía.
+     */
+    public function lockedDetailChanges(TechnicalSheet $sheet, mixed $details, bool $approved_kept): array
+    {
+        $stored = TechnicalSheetDetail::with(['typology'])->where('technical_sheet_id', $sheet->id)->get()
+            ->keyBy(fn ($detail) => $detail->model_type.':'.$detail->model_id);
+        $settings_service = app(TechnicalSheetDetailSettingsService::class);
+        $changes = [];
+
+        foreach (is_array($details) ? $details : [] as $index => $detail) {
+            if (! is_array($detail) || ! is_string($detail['model_type'] ?? null) || ! is_scalar($detail['model_id'] ?? null)) {
+                continue;
+            }
+
+            $saved = $stored->get($detail['model_type'].':'.$detail['model_id']);
+
+            if (! $saved) {
+                $automatic = in_array($detail['model_type'], [Subprocess::class, Operation::class], true)
+                    && ! ($detail['model_type']::find($detail['model_id'])?->settings->in_technical_sheet ?? false);
+
+                if (! $automatic) {
+                    $changes[$index] = true;
+                }
+
+                continue;
+            }
+
+            if (($detail['status'] ?? null) !== $saved->status || filter_var($detail['reopened'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $changes[$index] = true;
+
+                continue;
+            }
+
+            if ($approved_kept && $saved->status === TechnicalSheetDetail::APPROVED) {
+                continue;
+            }
+
+            if ((array_key_exists('typology', $detail) && (int) $detail['typology'] !== (int) $saved->typology->first()?->id)
+                || (array_key_exists('settings', $detail) && $settings_service->comparable($detail['settings']) !== $settings_service->comparable($saved->settings))) {
+                $changes[$index] = true;
+            }
+        }
+
+        return $changes;
     }
 
     /**

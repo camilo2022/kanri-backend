@@ -118,6 +118,202 @@ class TechnicalSheetStatusTest extends TestCase
         $this->assertSame('ZTEST CAMBIO', $this->sheet->fresh()->observation);
     }
 
+    public function test_an_approved_or_cancelled_sheet_only_changes_state(): void
+    {
+        $url = '/api/technical_sheets/update/'.$this->sheet->id;
+        $detail = ['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::APPROVED];
+        $key = 'technical_sheet_details.'.$this->detail->model_id;
+
+        $this->detail->status = TechnicalSheetDetail::APPROVED;
+        $this->detail->save();
+        $this->sheet->forceFill(['status' => TechnicalSheet::APPROVED])->save();
+
+        $this->putJson($url, ['observation' => 'ZTEST CANDADO', 'number_of_buttons' => 3])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.observation.0', 'La ficha está Aprobado: no admite cambios. Pásala primero a En revisión.')
+            ->assertJsonValidationErrors(['number_of_buttons']);
+        $this->putJson($url, ['technical_sheet_details' => [$detail + ['reopened' => true]]])
+            ->assertStatus(422)->assertJsonValidationErrors([$key]);
+        $this->putJson($url, ['status' => TechnicalSheet::CANCELLED, 'observation' => 'ZTEST CANDADO'])
+            ->assertStatus(422)->assertJsonValidationErrors(['observation'])->assertJsonMissingValidationErrors(['status']);
+        $this->assertNull($this->sheet->fresh()->observation);
+
+        // Devolverla y corregirla en el mismo guardado sí se permite
+        $this->putJson($url, ['status' => TechnicalSheet::REVIEW, 'observation' => 'ZTEST CANDADO', 'technical_sheet_details' => [$detail]])->assertSuccessful();
+        $this->assertSame('ZTEST CANDADO', $this->sheet->fresh()->observation);
+
+        // Solo el cambio de estado pasa, aunque lleguen todos sus procesos tal como están
+        $this->accepted(TechnicalSheet::APPROVED);
+        $this->putJson($url, ['status' => TechnicalSheet::CANCELLED, 'technical_sheet_details' => [$detail]])->assertSuccessful();
+
+        $this->putJson($url, ['observation' => 'ZTEST OTRA'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.observation.0', 'La ficha está Cancelado: no admite cambios. Pásala primero a Pendiente.');
+        $this->putJson($url, ['status' => TechnicalSheet::PENDING, 'observation' => 'ZTEST OTRA'])->assertSuccessful();
+    }
+
+    public function test_collection_management_does_not_change_a_locked_sheet(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save']), 'sanctum');
+        $this->sheet->forceFill(['status' => TechnicalSheet::CANCELLED])->save();
+
+        $body = fn (array $changes = []) => $changes + [
+            'id' => $this->sheet->id,
+            'code' => 'ZTEST-E',
+            'collection_id' => 1,
+            'garment_type_id' => 1,
+            'wash_tone_id' => 1,
+            'boot_type_id' => 1,
+            'observation' => null,
+            'status' => TechnicalSheet::CANCELLED,
+            'product' => ['id' => 987655],
+            'technical_sheet_details' => [['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING]],
+            'supplies' => [],
+            'photo_d' => [],
+            'photo_t' => [],
+        ];
+        $message = 'La ficha está Cancelado: no admite cambios. Pásala primero a Pendiente.';
+
+        // Campos con el aviso del candado (la ficha de prueba no tiene catálogos reales: los demás errores no cuentan)
+        $locked = fn (array $changes) => collect($this->postJson('/api/management/collections/save', $body($changes))->assertStatus(422)->json('errors'))
+            ->filter(fn ($errors) => in_array($message, $errors, true))->keys()->sort()->values()->all();
+
+        $this->assertSame(['observation', 'wash_tone_id'], $locked(['observation' => 'ZTEST CANDADO', 'wash_tone_id' => 2]));
+        $this->assertSame([], $locked([]));
+
+        $changed = $body()['technical_sheet_details'];
+        $changed[0]['settings'] = ['static' => ['values' => ['ztest' => 'ZTEST']]];
+        $this->assertSame(['technical_sheet_details.0'], $locked(['technical_sheet_details' => $changed]));
+
+        $changed = $body()['technical_sheet_details'];
+        $changed[0]['status'] = TechnicalSheetDetail::REVIEW;
+        $this->assertSame(['technical_sheet_details.0'], $locked(['technical_sheet_details' => $changed]));
+
+        // Al devolverla a Pendiente el candado ya no aplica
+        $this->assertSame([], $locked(['observation' => 'ZTEST CANDADO', 'status' => TechnicalSheet::PENDING]));
+        $this->assertNull($this->sheet->fresh()->observation);
+    }
+
+    public function test_collection_management_only_keeps_a_deactivated_catalog_the_sheet_already_had(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save']), 'sanctum');
+
+        $active = $this->make('BootType', ['name' => 'ZTEST BOTA ACTIVA', 'description' => 'ZTEST']);
+        $kept = $this->make('BootType', ['name' => 'ZTEST BOTA GUARDADA', 'description' => 'ZTEST']);
+        $other = $this->make('BootType', ['name' => 'ZTEST BOTA OTRA', 'description' => 'ZTEST']);
+        $typology = $this->make('Typology', ['name' => 'ZTEST TIPOLOGIA', 'description' => 'ZTEST']);
+        $kept->delete();
+        $other->delete();
+        $typology->delete();
+
+        $errors = fn (array $body) => array_keys($this->postJson('/api/management/collections/save', $body + [
+            'status' => TechnicalSheet::PENDING,
+            'technical_sheet_details' => [['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING]],
+            'supplies' => [],
+        ])->assertStatus(422)->json('errors'));
+
+        // Una ficha nueva no usa ninguno desactivado
+        $this->assertContains('boot_type_id', $errors(['boot_type_id' => $kept->id]));
+        $this->assertNotContains('boot_type_id', $errors(['boot_type_id' => $active->id]));
+
+        // Una existente conserva el que ya tenía, pero no cambia a otro desactivado
+        $this->sheet->forceFill(['boot_type_id' => $kept->id])->save();
+
+        $this->assertNotContains('boot_type_id', $errors(['id' => $this->sheet->id, 'boot_type_id' => $kept->id]));
+        $this->assertContains('boot_type_id', $errors(['id' => $this->sheet->id, 'boot_type_id' => $other->id]));
+
+        $with_typology = [['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING, 'typology' => $typology->id]];
+        $this->assertContains('technical_sheet_details.0.typology', $errors(['id' => $this->sheet->id, 'technical_sheet_details' => $with_typology]));
+    }
+
+    public function test_the_typology_belongs_to_the_process_of_the_detail(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save', 'technical_sheets.update']), 'sanctum');
+
+        $process = Process::find($this->detail->model_id);
+        $own = $this->make('Typology', ['name' => 'ZTEST TIPOLOGIA PROPIA', 'description' => 'ZTEST PROPIA']);
+        $foreign = $this->make('Typology', ['name' => 'ZTEST TIPOLOGIA AJENA', 'description' => 'ZTEST AJENA']);
+        $deactivated = $this->make('Typology', ['name' => 'ZTEST TIPOLOGIA BAJA', 'description' => 'ZTEST BAJA']);
+        $subprocess = $this->make('Subprocess', ['name' => 'ZTEST SUBPROCESO', 'description' => 'ZTEST']);
+        $process->typologies()->attach([$own->id, $deactivated->id]);
+        $deactivated->delete();
+
+        $detail = fn ($typology, $model = null) => [[
+            'model_type' => $model ? $model::class : $this->detail->model_type,
+            'model_id' => $model ? $model->id : $this->detail->model_id,
+            'status' => TechnicalSheetDetail::PENDING,
+            'typology' => $typology->id,
+        ]];
+        $saved = fn (array $details) => array_keys($this->postJson('/api/management/collections/save', ['id' => $this->sheet->id, 'status' => TechnicalSheet::PENDING, 'technical_sheet_details' => $details, 'supplies' => []])->assertStatus(422)->json('errors'));
+        $updated = fn (array $details) => array_keys($this->putJson('/api/technical_sheets/update/'.$this->sheet->id, ['technical_sheet_details' => $details])->json('errors') ?? []);
+
+        // Gestión de colecciones
+        $this->assertContains('technical_sheet_details.0.typology', $saved($detail($foreign)));
+        $this->assertContains('technical_sheet_details.0.typology', $saved($detail($deactivated)));
+        $this->assertContains('technical_sheet_details.0.typology', $saved($detail($own, $subprocess)));
+        $this->assertNotContains('technical_sheet_details.0.typology', $saved($detail($own)));
+
+        // Editar ficha
+        $this->assertContains('technical_sheet_details.0.typology', $updated($detail($foreign)));
+        $this->assertContains('technical_sheet_details.0.typology', $updated($detail($deactivated)));
+        $this->assertNotContains('technical_sheet_details.0.typology', $updated($detail($own)));
+
+        // La que el proceso ya tenía en la ficha se conserva aunque ya no sea de ese proceso
+        $this->detail->typology()->sync([$foreign->id]);
+
+        $this->assertNotContains('technical_sheet_details.0.typology', $saved($detail($foreign)));
+        $this->assertNotContains('technical_sheet_details.0.typology', $updated($detail($foreign)));
+    }
+
+    public function test_an_empty_typology_removes_it_and_a_missing_one_keeps_it(): void
+    {
+        $typology = $this->make('Typology', ['name' => 'ZTEST TIPOLOGIA QUITAR', 'description' => 'ZTEST QUITAR']);
+        Process::find($this->detail->model_id)->typologies()->attach($typology->id);
+        $this->detail->typology()->sync([$typology->id]);
+
+        $url = '/api/technical_sheets/update/'.$this->sheet->id;
+        $detail = ['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING];
+
+        // Sin el campo no hay cambio y la tipología sigue
+        $this->putJson($url, ['technical_sheet_details' => [$detail]])->assertStatus(422)->assertJsonValidationErrors(['fields']);
+        $this->assertSame($typology->id, $this->detail->typology()->first()?->id);
+
+        // Vacía, se quita
+        $this->putJson($url, ['technical_sheet_details' => [$detail + ['typology' => null]]])->assertSuccessful();
+        $this->assertNull($this->detail->typology()->first());
+
+        // En una ficha con candado quitarla es un cambio
+        $this->detail->typology()->sync([$typology->id]);
+        $this->detail->forceFill(['status' => TechnicalSheetDetail::REVIEW])->save();
+        $this->sheet->forceFill(['status' => TechnicalSheet::CANCELLED])->save();
+
+        $this->putJson($url, ['technical_sheet_details' => [['status' => TechnicalSheetDetail::REVIEW, 'typology' => null] + $detail]])->assertStatus(422);
+        $this->assertSame($typology->id, $this->detail->typology()->first()?->id);
+    }
+
+    public function test_an_id_sent_as_a_list_is_a_validation_error_and_another_id_does_not_free_a_code(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save', 'technical_sheets.update', 'technical_sheets.transformations.store']), 'sanctum');
+
+        $this->postJson('/api/management/collections/save', ['id' => [$this->sheet->id], 'code' => 'ZTEST-E', 'product' => ['id' => [1], 'code' => 'ZTEST']])
+            ->assertStatus(422)->assertJsonValidationErrors(['id', 'product.id']);
+
+        Schema::disableForeignKeyConstraints();
+        $other = $this->sheet->replicate()->forceFill(['code' => 'ZTEST-O', 'consecutive' => 987656, 'product_id' => 987656]);
+        $other->save();
+        Schema::enableForeignKeyConstraints();
+
+        // El id del cuerpo no hace que se ignore otra ficha
+        $this->putJson('/api/technical_sheets/update/'.$this->sheet->id, ['id' => $other->id, 'code' => 'ZTEST-O'])
+            ->assertStatus(422)->assertJsonValidationErrors(['code']);
+        $this->putJson('/api/technical_sheets/update/'.$this->sheet->id, ['id' => [$other->id], 'code' => 'ZTEST-N'])->assertSuccessful();
+
+        $this->postJson('/api/technical_sheets/transformations/store', ['id' => $other->id, 'technical_sheet' => ['code' => 'ZTEST-O']])
+            ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet.code']);
+        $this->postJson('/api/technical_sheets/transformations/store', ['id' => [$other->id], 'technical_sheet' => ['code' => 'ZTEST-O']])
+            ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet.code']);
+    }
+
     public function test_the_code_must_be_uppercase(): void
     {
         $url = '/api/technical_sheets/update/'.$this->sheet->id;

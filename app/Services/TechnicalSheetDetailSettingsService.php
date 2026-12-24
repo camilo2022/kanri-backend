@@ -2,7 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Operation;
+use App\Models\Process;
+use App\Models\Subprocess;
+use App\Models\TechnicalSheetDetail;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Validator;
 
 class TechnicalSheetDetailSettingsService
 {
@@ -70,6 +75,227 @@ class TechnicalSheetDetailSettingsService
         }
 
         return $errors;
+    }
+
+    /**
+     * Valida los valores de las tablas de cada detalle con las reglas guardadas en el servidor; las que llegan del navegador
+     * no cuentan. Mandan las de la configuración del puesto (proceso, subproceso u operación) si la tabla que llega tiene
+     * sus mismos campos; si no, las de la estructura que la ficha ya tenía guardada (una ficha sin «Actualizar estructura»).
+     * Cada valor deja su error en `technical_sheet_details.{id del puesto}.settings.{tabla}.values…`. $technical_sheet_id es
+     * la ficha guardada (o la de origen de una transformación). Con $only_changed solo se revisan las tablas cuyos valores
+     * cambian respecto a lo guardado.
+     */
+    public function validateValues($validator, mixed $details, ?int $technical_sheet_id, array $messages = [], bool $only_changed = false): void
+    {
+        $stored = $technical_sheet_id
+            ? TechnicalSheetDetail::where('technical_sheet_id', $technical_sheet_id)->get()->keyBy(fn ($detail) => $detail->model_type.':'.$detail->model_id)
+            : collect();
+
+        foreach (is_array($details) ? $details : [] as $detail) {
+            if (! is_array($detail) || ! is_array($detail['settings'] ?? null) || ! is_string($detail['model_type'] ?? null) || ! is_scalar($detail['model_id'] ?? null)) {
+                continue;
+            }
+
+            $id = $detail['model_id'];
+            $saved = $stored->get($detail['model_type'].':'.$id);
+            $saved_settings = json_decode(json_encode($saved?->settings), true) ?: [];
+            $model = in_array($detail['model_type'], [Process::class, Subprocess::class, Operation::class], true)
+                ? $detail['model_type']::withTrashed()->find($id)
+                : null;
+            $schema = json_decode(json_encode($model?->settings->schema ?? null), true) ?: [];
+
+            foreach (['dinamic', 'static'] as $part) {
+                $block = $detail['settings'][$part] ?? null;
+
+                if (! is_array($block)) {
+                    continue;
+                }
+
+                $values = is_array($block['values'] ?? null) ? $block['values'] : [];
+                $path = "technical_sheet_details.$id.settings.$part.values";
+
+                if ($only_changed && $saved && $this->comparable($values) === $this->comparable($saved_settings[$part]['values'] ?? [])) {
+                    continue;
+                }
+
+                if (! $values) {
+                    if (filter_var($block['insert_values'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                        $validator->errors()->add($path, $part === 'dinamic'
+                            ? 'Si la tabla va a recibir informacion, debe agregar al menos una fila.'
+                            : 'Si la tabla va a recibir informacion, debe rellenar los campos');
+                    }
+
+                    continue;
+                }
+
+                $definitions = $this->serverDefinitions($part, $block['body'] ?? null, $schema[$part]['body'] ?? null, $saved_settings[$part]['body'] ?? null);
+
+                if ($definitions === null) {
+                    $validator->errors()->add($path, 'La estructura de la tabla no corresponde a la configuración guardada.');
+
+                    continue;
+                }
+
+                $rules = [];
+                $unique_fields = [];
+
+                foreach ($definitions as $field => $definition) {
+                    $rules[$field] = $this->fieldRules($definition);
+
+                    if (collect($definition['rules'] ?? [])->contains(fn ($rule) => is_string($rule) && str_starts_with($rule, 'unique'))) {
+                        $unique_fields[] = $field;
+                    }
+                }
+
+                if ($part === 'static') {
+                    foreach (Validator::make($values, $rules, $messages)->errors()->messages() as $field => $field_messages) {
+                        foreach ($field_messages as $message) {
+                            $validator->errors()->add("$path.$field", $message);
+                        }
+                    }
+
+                    continue;
+                }
+
+                $seen = [];
+
+                foreach ($values as $index => $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+
+                    $row_path = $path.'.'.(isset($row['id']) && is_scalar($row['id']) ? $row['id'] : $index);
+
+                    foreach (Validator::make($row, $rules, $messages)->errors()->messages() as $field => $field_messages) {
+                        foreach ($field_messages as $message) {
+                            $validator->errors()->add("$row_path.$field", $message);
+                        }
+                    }
+
+                    // Un campo único no se repite entre las filas de la tabla
+                    foreach ($unique_fields as $field) {
+                        $value = $row[$field] ?? null;
+
+                        if ($value === null || ! is_scalar($value)) {
+                            continue;
+                        }
+
+                        if (isset($seen[$field][(string) $value])) {
+                            $validator->errors()->add("$row_path.$field", __('validation.unique'));
+                        }
+
+                        $seen[$field][(string) $value] = true;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Valor listo para comparar: llaves ordenadas, sin distinguir número de texto y sin vacíos (un formulario no envía los
+     * nulos ni las listas vacías).
+     */
+    public function comparable(mixed $value): mixed
+    {
+        if (is_object($value)) {
+            $value = json_decode(json_encode($value), true);
+        }
+
+        if (is_array($value)) {
+            $items = [];
+
+            foreach ($value as $key => $item) {
+                $item = $this->comparable($item);
+
+                if ($item !== null && $item !== [] && $item !== '') {
+                    $items[$key] = $item;
+                }
+            }
+
+            ksort($items);
+
+            return $items;
+        }
+
+        return is_bool($value) ? ($value ? 'true' : 'false') : ($value === null ? null : (string) $value);
+    }
+
+    /**
+     * Campos con su definición del servidor para la tabla que llega, o null si no corresponde a ninguna estructura guardada.
+     * Si no llega la estructura se toma la que la ficha ya tenía y, si no tenía, la del puesto.
+     */
+    protected function serverDefinitions(string $part, mixed $sent_body, mixed $schema_body, mixed $saved_body): ?array
+    {
+        $sent = array_keys($this->definitions($part, $sent_body));
+        $schema = $this->definitions($part, $schema_body);
+        $saved = $this->definitions($part, $saved_body);
+        sort($sent);
+
+        if (! $sent) {
+            return ($saved ?: $schema) ?: null;
+        }
+
+        foreach ([$schema, $saved] as $definitions) {
+            $fields = array_keys($definitions);
+            sort($fields);
+
+            if ($fields === $sent) {
+                return $definitions;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Campos de una tabla: [campo => definición]. La dinámica es una lista de columnas y la estática, filas de celdas (las
+     * de título no llevan valor).
+     */
+    protected function definitions(string $part, mixed $body): array
+    {
+        $cells = $part === 'dinamic'
+            ? (is_array($body) ? $body : [])
+            : collect(is_array($body) ? $body : [])->flatMap(fn ($row) => is_array($row) ? array_values($row) : [])->all();
+        $definitions = [];
+
+        foreach ($cells as $cell) {
+            if (is_array($cell) && is_string($cell['field'] ?? null) && $cell['field'] !== '' && ($cell['cell'] ?? null) !== 'th') {
+                $definitions[$cell['field']] = $cell;
+            }
+        }
+
+        return $definitions;
+    }
+
+    /**
+     * Reglas de un campo: las de su definición con las constantes resueltas (`App\Models\X::ITEM_ID`), sin `unique` (se
+     * revisa entre las filas) y con `numeric` si el campo es de tipo número, para que `min` y `max` comparen el número.
+     */
+    protected function fieldRules(array $definition): array
+    {
+        $rules = [];
+
+        foreach (is_array($definition['rules'] ?? null) ? $definition['rules'] : [] as $rule) {
+            if (! is_string($rule) || $rule === '' || str_starts_with($rule, 'unique')) {
+                continue;
+            }
+
+            preg_match_all('/([A-Za-z\\\\]+)::([A-Z_]+)/', $rule, $matches, PREG_SET_ORDER);
+
+            foreach ($matches as $match) {
+                if (defined("{$match[1]}::{$match[2]}")) {
+                    $rule = str_replace("{$match[1]}::{$match[2]}", constant("{$match[1]}::{$match[2]}"), $rule);
+                }
+            }
+
+            $rules[] = $rule;
+        }
+
+        if (($definition['type'] ?? null) === 'number' && ! in_array('numeric', $rules, true)) {
+            $rules[] = 'numeric';
+        }
+
+        return $rules;
     }
 
     protected function dynamicBodyErrors(mixed $body): array

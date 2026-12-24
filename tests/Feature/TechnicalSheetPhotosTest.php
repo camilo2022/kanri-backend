@@ -90,5 +90,27 @@ class TechnicalSheetPhotosTest extends TestCase
         ]);
 
         $send($front->id, $back->id)->assertJsonMissingValidationErrors(['technical_sheet.photo_d.file', 'technical_sheet.photo_t.file']);
+
+        // Sin archivo y sin la foto de origen, la ficha nueva no nace
+        $send(null, null)->assertJsonValidationErrors(['technical_sheet.photo_d.file', 'technical_sheet.photo_t.file']);
+
+        $with_files = $this->post('/api/technical_sheets/transformations/store', [
+            'technical_sheet_id' => $sheet->id,
+            'technical_sheet' => ['photo_d' => ['file' => $this->photo('ZT001-D')], 'photo_t' => ['file' => $this->photo('ZT001-T')]],
+        ], ['Accept' => 'application/json'])->assertStatus(422);
+        $this->assertSame(['El archivo debe llamarse -D.'], $with_files->json('errors')['technical_sheet.photo_d.file']);
+        $this->assertSame(['El archivo debe llamarse -T.'], $with_files->json('errors')['technical_sheet.photo_t.file']);
+    }
+
+    public function test_collection_management_asks_for_both_photos_only_on_a_new_sheet(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save']), 'sanctum');
+        $sheet = $this->sheet();
+
+        $send = fn (array $body) => $this->post('/api/management/collections/save', $body, ['Accept' => 'application/json'])->assertStatus(422);
+
+        $send(['photo_d' => ['name' => 'ZT001-D'], 'photo_t' => ['name' => 'ZT001-T']])->assertJsonValidationErrors(['photo_d.file', 'photo_t.file']);
+        $send(['photo_d' => ['file' => $this->photo('ZT001-D')], 'photo_t' => ['file' => $this->photo('ZT001-T')]])->assertJsonMissingValidationErrors(['photo_d.file', 'photo_t.file']);
+        $send(['id' => $sheet->id, 'photo_d' => ['name' => 'ZT001-D'], 'photo_t' => ['name' => 'ZT001-T']])->assertJsonMissingValidationErrors(['photo_d.file', 'photo_t.file']);
     }
 }

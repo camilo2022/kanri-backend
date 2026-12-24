@@ -21,6 +21,7 @@ use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use App\Traits\ModelTypes;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -30,6 +31,7 @@ use Illuminate\Support\Str;
  *     schema="TechnicalSheet",
  *     type="object",
  *     description="Ficha técnica de una referencia (una por producto). Las relaciones salen serializadas tal cual por Eloquent.",
+ *
  *     @OA\Property(property="id", type="integer", example=905),
  *     @OA\Property(property="model_id", type="integer", nullable=true, description="Solo en fichas creadas por una transformación: id de la ficha técnica original. `null` en las demás.", example=null),
  *     @OA\Property(property="model_type", type="string", nullable=true, description="Solo en fichas creadas por una transformación: `App\Models\TechnicalSheet`. `null` en las demás.", example=null),
@@ -59,8 +61,10 @@ use Illuminate\Support\Str;
  *         property="technical_sheet_details",
  *         type="array",
  *         description="Detalle por subproceso u operación: estado, tablas (`settings.static` / `settings.dinamic`) y tipología.",
+ *
  *         @OA\Items(
  *             type="object",
+ *
  *             @OA\Property(property="id", type="integer", example=7710),
  *             @OA\Property(property="technical_sheet_id", type="integer", example=905),
  *             @OA\Property(property="model_type", type="string", example="App\Models\Subprocess"),
@@ -91,6 +95,7 @@ use Illuminate\Support\Str;
  * @OA\Schema(
  *     schema="TechnicalSheetResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -109,6 +114,7 @@ use Illuminate\Support\Str;
  *     type="object",
  *     required={"date", "code", "product_id", "collection_id", "garment_type_id", "subgroup_id", "wash_tone_id", "color_id", "waistband_type_id", "measure_of_waistband", "boot_type_id", "yoke_type_id", "back_type_id", "pattern_maker_id", "physical_sample", "number_of_buttons", "photo_d", "photo_t", "supplies"},
  *     description="Se envía como `multipart/form-data` para adjuntar las fotos. Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos. Los ids de catálogo deben ser de su catálogo y estar activos.",
+ *
  *     @OA\Property(property="date", type="string", format="date", description="Formato `Y-m-d`, no posterior a hoy.", example="2026-05-14"),
  *     @OA\Property(property="code", type="string", maxLength=11, description="Único entre las fichas.", example="FT-2026-014"),
  *     @OA\Property(property="product_id", type="integer", description="Producto de la ficha. Cada producto tiene una sola ficha.", example=312),
@@ -148,8 +154,10 @@ use Illuminate\Support\Str;
  *         property="technical_sheet_details",
  *         type="array",
  *         description="Detalles por subproceso u operación. Los que van en secuencia exigen que la ficha tenga alguno de sus anteriores.",
+ *
  *         @OA\Items(
  *             type="object",
+ *
  *             @OA\Property(property="model_type", type="string", description="Modelo del detalle (no se valida en las reglas, pero se usa al guardar).", example="App\Models\Subprocess"),
  *             @OA\Property(property="model_id", type="integer", description="Id del subproceso u operación (no se valida en las reglas, pero se usa al guardar).", example=18),
  *             @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado"}, description="No se valida en las reglas, pero se usa al guardar.", example="Pendiente"),
@@ -163,6 +171,7 @@ use Illuminate\Support\Str;
  *     schema="TechnicalSheetUpdateRequest",
  *     type="object",
  *     description="Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan (cada uno exige `model_type`, `model_id` y `status`; si no se envía `settings` se conservan los guardados y si se envía, aunque vacío, se reemplazan), los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
+ *
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "En revision", "Aprobado", "Cancelado"}, example="En revision")
  * )
  */
@@ -177,17 +186,22 @@ class TechnicalSheetController extends Controller
      *     summary="Obtener una ficha técnica",
      *     description="Busca una sola ficha por **uno** de estos parámetros (se exige exactamente uno): `id`, `product_id` o `uuid`. Devuelve la ficha con sus catálogos de diseño, patronista, insumos, fotos y detalles por proceso. Permiso: `technical_sheets.find` o `technical_sheets.transformations.find`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(name="id", in="query", required=false, description="Id de la ficha. No se combina con `product_id` ni `uuid`.", @OA\Schema(type="integer", example=905)),
      *     @OA\Parameter(name="product_id", in="query", required=false, description="Id del producto de la ficha. No se combina con `id` ni `uuid`.", @OA\Schema(type="integer", example=312)),
      *     @OA\Parameter(name="uuid", in="query", required=false, description="UUID de la ficha. No se combina con `id` ni `product_id`.", @OA\Schema(type="string", format="uuid", example="3f8c2a10-5b7d-4e6a-9c21-8d4e0f1a7b52")),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Ficha técnica cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/TechnicalSheetResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="No se envió exactamente uno de los parámetros, o la ficha no existe.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -197,6 +211,7 @@ class TechnicalSheetController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -255,18 +270,24 @@ class TechnicalSheetController extends Controller
      *     summary="Crear una ficha técnica",
      *     description="Crea la ficha completa de una referencia: datos de diseño, insumos, fotos delantera y trasera y detalles por proceso. El consecutivo lo genera el servidor y la ficha recibe un `uuid` propio. Cada producto admite una sola ficha. Las fotos deben llamarse `<código de la referencia>-D` y `<código de la referencia>-T`. Se envía como `multipart/form-data`. Permiso: `technical_sheets.store`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/TechnicalSheetRequest"))
      *     ),
+     *
      *     @OA\Response(
      *         response=201,
      *         description="Ficha técnica creada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/TechnicalSheetResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -276,6 +297,7 @@ class TechnicalSheetController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -365,12 +387,16 @@ class TechnicalSheetController extends Controller
      *     summary="Editar una ficha técnica",
      *     description="Actualiza solo los campos que se envían (por ejemplo, únicamente `collection_id`); lo demás de la ficha no se toca. Si llegan, sincroniza sus insumos, guarda las fotos y actualiza los detalles por proceso. Lo que ya está Aprobado se conserva. Si se envían los detalles, deben ir completos: lo guardado que no llegue se quita de la ficha, salvo lo Aprobado, lo que algún lote ya trabajó y los subprocesos automáticos (esos dan 422 o los resuelve el sistema). Para adjuntar fotos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Permiso: `technical_sheets.update` o `technical_sheets.transformations.update`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TechnicalSheetUpdateRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
+     *
      *             @OA\Schema(
      *                 allOf={
      *                     @OA\Schema(ref="#/components/schemas/TechnicalSheetUpdateRequest"),
@@ -379,14 +405,18 @@ class TechnicalSheetController extends Controller
      *             )
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Ficha técnica editada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/TechnicalSheetResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos o ficha no registrada.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -396,6 +426,7 @@ class TechnicalSheetController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -530,8 +561,9 @@ class TechnicalSheetController extends Controller
                 $values
             );
 
-            if (isset($technical_sheet_detail['typology'])) {
-                $detail->auditSync('typology', $technical_sheet_detail['typology']);
+            // Si no llega la tipología se conserva la guardada; si llega vacía se quita
+            if (array_key_exists('typology', $technical_sheet_detail)) {
+                $detail->auditSync('typology', array_filter([$technical_sheet_detail['typology']]));
             }
         }
 
@@ -566,7 +598,7 @@ class TechnicalSheetController extends Controller
         $model = $field->model;
 
         // También los desactivados: la ficha guarda el id y el registro pudo desactivarse después (p. ej. PESPUNTE)
-        $record = in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($model), true)
+        $record = in_array(SoftDeletes::class, class_uses_recursive($model), true)
             ? $model::withTrashed()->find($value)
             : $model::find($value);
 
@@ -681,20 +713,26 @@ class TechnicalSheetController extends Controller
      *     tags={"Technical Sheets"},
      *     summary="Descargar el PDF de la ficha técnica de un lote (dirección firmada)",
      *     description="Sin token Bearer: la protege la firma de la URL (middleware `signed`), no la sesión. Es la dirección que envía la lista de órdenes en `technical_sheet_pdf_url` (firma sin vencimiento); la del código QR va sin `name` (ver la operación siguiente). Genera el PDF en ese momento. Responde el archivo `application/pdf` (`inline`), no JSON. El `uuid` es el de la **orden de producción**.",
+     *
      *     @OA\Parameter(name="uuid", in="path", required=true, description="UUID de la orden de producción (lote).", @OA\Schema(type="string", format="uuid", example="9b2f3c1e-7a44-4d0e-8f5a-2c61d0b7e913")),
      *     @OA\Parameter(name="name", in="path", required=true, description="Nombre del archivo (`TS-<referencia>-<lote>.pdf`), para que el navegador lo muestre y lo guarde con ese nombre.", @OA\Schema(type="string", example="TS-XJ1042-A.pdf")),
      *     @OA\Parameter(name="signature", in="query", required=true, description="Firma de la URL, generada por el servidor.", @OA\Schema(type="string", example="firma")),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="PDF de la ficha técnica del lote",
+     *
      *         @OA\MediaType(mediaType="application/pdf", @OA\Schema(type="string", format="binary"))
      *     ),
+     *
      *     @OA\Response(response=403, description="La firma de la URL no es válida."),
      *     @OA\Response(
      *         response=422,
      *         description="El `uuid` no corresponde a ninguna orden de producción.",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      *
@@ -703,19 +741,25 @@ class TechnicalSheetController extends Controller
      *     tags={"Technical Sheets"},
      *     summary="Descargar el PDF de la ficha técnica de un lote (enlace del QR)",
      *     description="Igual que la operación anterior pero sin `name`: es la dirección firmada permanente que lleva el código QR impreso en el PDF. Como no hay nombre, no usa el PDF guardado: lo genera cada vez. Sin token Bearer, protegida por la firma. Responde el archivo `application/pdf`.",
+     *
      *     @OA\Parameter(name="uuid", in="path", required=true, description="UUID de la orden de producción (lote).", @OA\Schema(type="string", format="uuid", example="9b2f3c1e-7a44-4d0e-8f5a-2c61d0b7e913")),
      *     @OA\Parameter(name="signature", in="query", required=true, description="Firma de la URL, generada por el servidor.", @OA\Schema(type="string", example="firma")),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="PDF de la ficha técnica del lote",
+     *
      *         @OA\MediaType(mediaType="application/pdf", @OA\Schema(type="string", format="binary"))
      *     ),
+     *
      *     @OA\Response(response=403, description="La firma de la URL no es válida."),
      *     @OA\Response(
      *         response=422,
      *         description="El `uuid` no corresponde a ninguna orden de producción.",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
@@ -746,7 +790,7 @@ class TechnicalSheetController extends Controller
                 'derivatives' => ['production_order' => ['technical_sheet' => ['product']]],
                 'reassignments' => ['model' => ['technical_sheet' => ['product']]],
             ])->where('uuid', $uuid)->firstOrFail();
-            
+
             $pdfUrl = URL::signedRoute(
                 'technical_sheets.pdf',
                 [
@@ -819,20 +863,26 @@ class TechnicalSheetController extends Controller
      *     tags={"Technical Sheets"},
      *     summary="Descargar el PDF de la ficha de procesos (dirección firmada)",
      *     description="Sin token Bearer: la protege la firma de la URL (middleware `signed`). Es la dirección que envía la lista de productos en `process_pdf_url` (firma sin vencimiento). Genera el PDF en ese momento. Responde el archivo `application/pdf` (`inline`), no JSON. El `uuid` es el de la **ficha técnica**.",
+     *
      *     @OA\Parameter(name="uuid", in="path", required=true, description="UUID de la ficha técnica.", @OA\Schema(type="string", format="uuid", example="3f8c2a10-5b7d-4e6a-9c21-8d4e0f1a7b52")),
      *     @OA\Parameter(name="name", in="path", required=true, description="Nombre del archivo (`WS-<referencia>.pdf`), para que el navegador lo muestre y lo guarde con ese nombre.", @OA\Schema(type="string", example="WS-XJ1042.pdf")),
      *     @OA\Parameter(name="signature", in="query", required=true, description="Firma de la URL, generada por el servidor.", @OA\Schema(type="string", example="firma")),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="PDF de la ficha de procesos",
+     *
      *         @OA\MediaType(mediaType="application/pdf", @OA\Schema(type="string", format="binary"))
      *     ),
+     *
      *     @OA\Response(response=403, description="La firma de la URL no es válida."),
      *     @OA\Response(
      *         response=422,
      *         description="El `uuid` no corresponde a una ficha técnica activa.",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      *
@@ -841,19 +891,25 @@ class TechnicalSheetController extends Controller
      *     tags={"Technical Sheets"},
      *     summary="Descargar el PDF de la ficha de procesos (enlace del QR)",
      *     description="Igual que la operación anterior pero sin `name`: es la dirección firmada permanente que lleva el código QR de la ficha de procesos. Como no hay nombre, no usa el PDF guardado: lo genera cada vez. Sin token Bearer, protegida por la firma. Responde el archivo `application/pdf`.",
+     *
      *     @OA\Parameter(name="uuid", in="path", required=true, description="UUID de la ficha técnica.", @OA\Schema(type="string", format="uuid", example="3f8c2a10-5b7d-4e6a-9c21-8d4e0f1a7b52")),
      *     @OA\Parameter(name="signature", in="query", required=true, description="Firma de la URL, generada por el servidor.", @OA\Schema(type="string", example="firma")),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="PDF de la ficha de procesos",
+     *
      *         @OA\MediaType(mediaType="application/pdf", @OA\Schema(type="string", format="binary"))
      *     ),
+     *
      *     @OA\Response(response=403, description="La firma de la URL no es válida."),
      *     @OA\Response(
      *         response=422,
      *         description="El `uuid` no corresponde a una ficha técnica activa.",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
@@ -876,7 +932,7 @@ class TechnicalSheetController extends Controller
                 'products' => ['trademark'],
             ])->withCount('production_orders')->where('uuid', $uuid)->firstOrFail();
 
-            $line =app(ProductivityDetailService::class)->sheetLine($technical_sheet);
+            $line = app(ProductivityDetailService::class)->sheetLine($technical_sheet);
 
             $technical_sheet->load(['created_by' => ['employee' => ['person']], 'updated_by' => ['employee' => ['person']]]);
             $technical_sheet->technical_sheet_details = $this->formatTechnicalSheetDetails($technical_sheet->technical_sheet_details);
