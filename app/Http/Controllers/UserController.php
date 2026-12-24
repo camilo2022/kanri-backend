@@ -950,13 +950,19 @@ class UserController extends Controller
      *         required=true,
      *
      *         @OA\JsonContent(
-     *             required={"permission_id"},
      *
      *             @OA\Property(
      *                 property="permission_id",
      *                 type="integer",
      *                 example=1,
-     *                 description="Identificador del Permiso"
+     *                 description="Identificador del Permiso. Obligatorio si no se envía permission_ids"
+     *             ),
+     *             @OA\Property(
+     *                 property="permission_ids",
+     *                 type="array",
+     *                 description="Varios permisos en una sola acción (una sola entrada en el historial). Obligatorio si no se envía permission_id",
+     *
+     *                 @OA\Items(type="integer", example=1)
      *             )
      *         )
      *     ),
@@ -1035,13 +1041,15 @@ class UserController extends Controller
     public function assign_authorization(UserAuthorizationAssignRequest $request, $id)
     {
         try {
-            $permission = Permission::findOrFail($request->integer('permission_id'));
+            $permissions = Permission::with('roles')->whereIn('id', $request->has('permission_ids') ? $request->input('permission_ids') : [$request->integer('permission_id')])->get();
             $user = User::findOrFail($id);
 
-            $user->givePermissionTo($permission);
+            $user->givePermissionTo($permissions);
 
-            if (! $user->hasRole($permission->roles)) {
-                $user->assignRole($permission->roles);
+            $roles = $permissions->flatMap->roles->unique('id')->values();
+
+            if ($roles->isNotEmpty() && ! $user->hasRole($roles)) {
+                $user->assignRole($roles);
             }
 
             $user->load(['employee' => ['person', 'position' => ['area']], 'roles', 'permissions', 'processes', 'subprocesses', 'operations']);
@@ -1082,13 +1090,19 @@ class UserController extends Controller
      *         required=true,
      *
      *         @OA\JsonContent(
-     *             required={"permission_id"},
      *
      *             @OA\Property(
      *                 property="permission_id",
      *                 type="integer",
      *                 example=1,
-     *                 description="Identificador del Permiso"
+     *                 description="Identificador del Permiso. Obligatorio si no se envía permission_ids"
+     *             ),
+     *             @OA\Property(
+     *                 property="permission_ids",
+     *                 type="array",
+     *                 description="Varios permisos en una sola acción (una sola entrada en el historial). Obligatorio si no se envía permission_id",
+     *
+     *                 @OA\Items(type="integer", example=1)
      *             )
      *         )
      *     ),
@@ -1248,10 +1262,10 @@ class UserController extends Controller
     public function remove_authorization(UserAuthorizationRemoveRequest $request, $id)
     {
         try {
-            $permission = Permission::findOrFail($request->integer('permission_id'));
+            $permissions = Permission::whereIn('id', $request->has('permission_ids') ? $request->input('permission_ids') : [$request->integer('permission_id')])->get();
             $user = User::findOrFail($id);
 
-            $user->revokePermissionTo($permission);
+            $user->revokePermissionTo($permissions->all());
 
             $user->roles->each(function ($role) use ($user) {
                 if ($user->permissions->pluck('name')->intersect($role->permissions->pluck('name'))->isEmpty()) {
@@ -1455,7 +1469,7 @@ class UserController extends Controller
 
             } elseif ($request->input('model_type') === Subprocess::class) {
 
-                $subprocess = Subprocess::with('operations')
+                $subprocess = Subprocess::with(['operations', 'process'])
                     ->findOrFail($request->integer('model_id'));
 
                 if ($subprocess->operations->isNotEmpty()) {
@@ -1464,11 +1478,24 @@ class UserController extends Controller
 
                 $user->auditDetach('subprocesses', $subprocess->id);
 
+                $this->detach_process_without_subprocesses($user, $subprocess->process->first());
+
             } elseif ($request->input('model_type') === Operation::class) {
 
-                $operation = Operation::findOrFail($request->integer('model_id'));
+                $operation = Operation::with(['subprocess' => ['operations', 'process']])->findOrFail($request->integer('model_id'));
 
                 $user->auditDetach('operations', $operation->id);
+
+                $subprocess = $operation->subprocess->first();
+
+                if ($subprocess && $user->subprocesses()->where('subitems.id', $subprocess->id)->exists()
+                    && ! $user->operations()->whereIn('subitems.id', $subprocess->operations->pluck('id'))->exists()) {
+                    $user->auditDetach('subprocesses', $subprocess->id);
+                }
+
+                if ($subprocess) {
+                    $this->detach_process_without_subprocesses($user, $subprocess->process->first());
+                }
 
             } else {
                 return $this->errorResponse([
@@ -1499,6 +1526,20 @@ class UserController extends Controller
                 ],
                 $this->getCode(class_basename($e))
             );
+        }
+    }
+
+    /** Al quitar el último subproceso de un proceso, el usuario deja de tener el proceso asignado. */
+    private function detach_process_without_subprocesses(User $user, ?Process $process): void
+    {
+        if (! $process || ! $user->processes()->where('subitems.id', $process->id)->exists()) {
+            return;
+        }
+
+        $process->load('subprocesses');
+
+        if (! $user->subprocesses()->whereIn('subitems.id', $process->subprocesses->pluck('id'))->exists()) {
+            $user->auditDetach('processes', $process->id);
         }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\NotificationEvent;
 use App\Models\Subitem;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
@@ -19,9 +20,21 @@ class AuditChanges
 {
     private const UNNAMED = 'Dato sin nombre';
 
+    /** Llave de auditoría cuyo texto, tras el prefijo, ya es el nombre visible del campo (campos de catálogo del insumo). */
+    public const LABEL_PREFIX = 'label:';
+
     private const CHANGED = 'Modificada';
 
     private const SECRET = 'Cambiada';
+
+    private const ASSIGNED = 'Asignada';
+
+    /** Etiquetas de columnas cuyo comentario en la base de datos nombra detalles internos (tabla.campo => texto). */
+    private const LABEL_OVERRIDES = [
+        'users.username' => 'Nombre de usuario (generado automáticamente)',
+        'employees.start_date' => 'Fecha Inicio de Contrato',
+        'employees.end_date' => 'Fecha Fin de Contrato',
+    ];
 
     /** No le dicen nada a quien revisa el historial. */
     private const HIDDEN = ['uuid', 'item_id', 'guard_name', 'metadata', 'model_type', 'remember_token'];
@@ -30,6 +43,20 @@ class AuditChanges
 
     /** Campos que no son columna de su tabla: relaciones que se asocian o sincronizan. */
     public const FIELD_LABELS = [
+        'collection' => 'Colección',
+        'color' => 'Color',
+        'trademark' => 'Marca',
+        'subgroup' => 'Subgrupo',
+        'garment_type' => 'Tipo de prenda',
+        'boot_type' => 'Tipo de bota',
+        'back_type' => 'Tipo de trasero',
+        'waistband_type' => 'Tipo de pretina',
+        'category' => 'Categoría',
+        'subcategory' => 'Subcategoría',
+        'wash_tone' => 'Tono de lavado',
+        'yoke_type' => 'Tipo de cotilla',
+        'operation' => 'Operación',
+        'account_types' => 'Tipos de cuenta',
         'after_processes' => 'Procesos siguientes',
         'after_subprocesses' => 'Subprocesos siguientes',
         'colors' => 'Colores',
@@ -39,9 +66,18 @@ class AuditChanges
         'fabric_id' => 'Tela',
         'file_type' => 'Tipo de archivo',
         'group' => 'Grupo',
+        'location_id' => 'Ubicación',
+        'location_type' => 'Nivel de la ubicación',
         'model_id' => 'Registro asociado',
         'permissions' => 'Permisos',
         'person_type' => 'Tipo de persona',
+        'recipient_operations' => 'Destinatarios: operaciones',
+        'recipient_permissions' => 'Destinatarios: roles y permisos',
+        'recipient_positions' => 'Destinatarios: cargos',
+        'recipient_processes' => 'Destinatarios: procesos',
+        'recipient_subprocesses' => 'Destinatarios: subprocesos',
+        'recipient_users' => 'Destinatarios: usuarios',
+        'photo' => 'Foto',
         'pieces' => 'Piezas',
         'process' => 'Proceso',
         'processes' => 'Procesos',
@@ -154,6 +190,8 @@ class AuditChanges
         'schema' => 'Tabla de la ficha',
         'static' => 'Tabla de la ficha',
     ];
+
+    private const FLOW_LABELS = ['sequence' => 'En secuencia', 'parallel' => 'En paralelo'];
 
     private const HIDDEN_SETTINGS = ['uuid', 'units_at'];
 
@@ -281,7 +319,7 @@ class AuditChanges
             }
             if (in_array($field, self::SECRETS, true)) {
                 if ($field === 'password') {
-                    $changes['new'][self::label($table, $field)] = self::SECRET;
+                    $changes['new'][self::label($table, $field)] = $audit->event === 'created' ? self::ASSIGNED : self::SECRET;
                 }
 
                 continue;
@@ -290,7 +328,11 @@ class AuditChanges
             $label = self::label($table, $field);
             foreach (['old' => $old, 'new' => $new] as $side => $values) {
                 if (array_key_exists($field, $values)) {
-                    $changes[$side][$label] = self::value($table, $field, $values[$field], $resolved, $type);
+                    if ($audit->event === 'created' && ($values[$field] === null || $values[$field] === '')) {
+                        continue;
+                    }
+
+                    $changes[$side][$label] = self::value($table, $field, $values[$field], $resolved, $field === 'location_id' ? ($values['location_type'] ?? $type) : $type);
                 }
             }
         }
@@ -321,6 +363,14 @@ class AuditChanges
 
     public static function label(?string $table, string $field): string
     {
+        if (str_starts_with($field, self::LABEL_PREFIX)) {
+            return substr($field, strlen(self::LABEL_PREFIX));
+        }
+
+        if (isset(self::LABEL_OVERRIDES["{$table}.{$field}"])) {
+            return self::LABEL_OVERRIDES["{$table}.{$field}"];
+        }
+
         $comment = $table ? (self::columns($table)[$field]['comment'] ?? null) : null;
 
         return $comment ?: (self::FIELD_LABELS[$field] ?? self::UNNAMED);
@@ -342,13 +392,17 @@ class AuditChanges
         if (is_array($value)) {
             return self::relationNames($value);
         }
-        if ($field === 'model_id') {
+        if ($field === 'model_id' || $field === 'location_id') {
             return self::morph($value, $type);
         }
         if (str_ends_with($field, '_id') && is_numeric($value)) {
             $name = $resolved[$field][(int) $value] ?? null;
 
-            return $name ? "{$name} (#{$value})" : "#{$value}";
+            if ($name) {
+                return "{$name} (#{$value})";
+            }
+
+            return AuditResolver::isResolvable($field) ? "#{$value} (registro que ya no existe)" : "#{$value}";
         }
         if ($table && (self::columns($table)[$field]['type'] ?? null) === 'tinyint') {
             return $value ? 'Sí' : 'No';
@@ -400,6 +454,10 @@ class AuditChanges
                 return is_numeric($item) ? "#{$item}" : $item;
             }
 
+            if (isset($item['employee']['person'])) {
+                return trim(($item['employee']['person']['names'] ?? '').' '.($item['employee']['person']['last_names'] ?? '')) ?: ($item['username'] ?? self::UNNAMED);
+            }
+
             return $item['title'] ?? $item['name'] ?? $item['names'] ?? $item['code'] ?? $item['consecutive'] ?? (isset($item['id']) ? "#{$item['id']}" : self::UNNAMED);
         }, $list));
     }
@@ -420,6 +478,11 @@ class AuditChanges
                 self::structure(self::STRUCTURE_LABELS[$key], $before, $after, $changes);
 
                 continue;
+            }
+            if (isset($new['event']) || isset($old['event'])) {
+                if (self::alert($key, $before, $after, $old, $new, $changes)) {
+                    continue;
+                }
             }
             $label = self::SETTINGS_LABELS[$key] ?? self::DETAIL_LABELS[$key] ?? self::humanize($key);
             if (self::isFlat($before) && self::isFlat($after)) {
@@ -444,9 +507,77 @@ class AuditChanges
         }
     }
 
+    /** @var array<string, object>|null */
+    private static ?array $events = null;
+
+    private static function eventOf($key)
+    {
+        self::$events ??= NotificationEvent::get()->mapWithKeys(fn ($event) => [($event->settings->key ?? '') => $event])->all();
+
+        return is_string($key) ? (self::$events[$key] ?? null) : null;
+    }
+
+    private static function triggerOf($event_key, $trigger_key)
+    {
+        foreach (self::eventOf($event_key)?->settings->triggers ?? [] as $trigger) {
+            if (($trigger->key ?? null) === $trigger_key) {
+                return $trigger;
+            }
+        }
+
+        return null;
+    }
+
+    private static function sentence(string $text): string
+    {
+        return Str::ucfirst(mb_strtolower($text));
+    }
+
+    /** Evento, disparador, condiciones y destinatarios de una alerta, con los nombres que ve quien la configura. */
+    private static function alert(string $key, $before, $after, array $old, array $new, array &$changes): bool
+    {
+        if (! in_array($key, ['event', 'trigger', 'conditions', 'recipients'], true)) {
+            return false;
+        }
+
+        $event_key = fn (array $values) => $values['event'] ?? null;
+        $text = function ($value, array $values) use ($key, $event_key) {
+            if ($value === null || $value === [] || $value === '') {
+                return null;
+            }
+
+            return match ($key) {
+                'event' => ($event = self::eventOf($value)) ? self::sentence($event->name) : $value,
+                'trigger' => self::triggerOf($event_key($values), $value)?->label ?? $value,
+                'conditions' => implode('; ', array_map(function ($condition) use ($values, $event_key) {
+                    $trigger = self::triggerOf($event_key($values), $values['trigger'] ?? null);
+                    $field = collect($trigger->fields ?? [])->firstWhere('key', $condition['field'] ?? null);
+                    $option = collect($field->options ?? [])->firstWhere('value', $condition['value'] ?? null);
+
+                    return ($field->label ?? $condition['field'] ?? self::UNNAMED).' '.($condition['operator'] ?? '=').' '.($option->label ?? $condition['value'] ?? '');
+                }, (array) $value)),
+                'recipients' => implode(', ', array_map(fn ($recipient) => (self::scalar($recipient['model_type'] ?? '') ?? self::UNNAMED).(($recipient['by_process'] ?? false) ? ' (solo quienes tienen el proceso)' : ''), (array) $value)),
+            };
+        };
+        $label = ['event' => 'Evento', 'trigger' => 'Disparador', 'conditions' => 'Condiciones', 'recipients' => 'Destinatarios'][$key];
+
+        if (($old_text = $text($before, $old)) !== null) {
+            $changes['old'][$label] = $old_text;
+        }
+        if (($new_text = $text($after, $new)) !== null) {
+            $changes['new'][$label] = $new_text;
+        }
+
+        return true;
+    }
+
     private static function setting(string $label, $before, $after, array &$changes, ?string $key = null): void
     {
         $format = function ($value) use ($key) {
+            if (in_array($key, ['subprocess_flow', 'operation_flow'], true) && isset(self::FLOW_LABELS[$value])) {
+                return self::FLOW_LABELS[$value];
+            }
+
             if ($key && str_ends_with($key, '_id') && is_numeric($value)) {
                 $class = 'App\\Models\\'.Str::studly(Str::beforeLast($key, '_id'));
                 $name = AuditResolver::labelsOf($class, [(int) $value])[(int) $value] ?? null;
@@ -531,6 +662,17 @@ class AuditChanges
             $after = (array) $after;
 
             foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $field) {
+                if ($field === 'deleted_at') {
+                    $was = ! empty($before[$field]);
+                    $now = ! empty($after[$field]);
+                    if ($was !== $now) {
+                        $feminine = str_starts_with((string) end($path), 'Validación');
+                        $states = $feminine ? ['Activa', 'Inactiva'] : ['Activo', 'Inactivo'];
+                        $lines[] = ['path' => [...$path, 'Estado'], 'kind' => 'changed', 'old' => $states[(int) $was], 'new' => $states[(int) $now]];
+                    }
+
+                    continue;
+                }
                 if (in_array($field, self::HIDDEN_DETAIL, true)) {
                     continue;
                 }
@@ -683,6 +825,7 @@ class AuditChanges
             $value = self::leaf($identity, $item[$identity]);
 
             return match (true) {
+                $identity === 'id' && $noun === 'Validación' && isset($item['message']) && is_string($item['message']) && $item['message'] !== '' => "Validación #{$value} (".Str::limit($item['message'], 40).')',
                 $identity === 'id' => ($noun ?? 'Elemento')." #{$value}",
                 str_ends_with($identity, '_id') => ($noun ?? self::keyLabel($identity))." {$value}",
                 default => $noun ? "{$noun} «{$value}»" : (string) $value,

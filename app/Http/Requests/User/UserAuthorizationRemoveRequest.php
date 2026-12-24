@@ -33,7 +33,9 @@ class UserAuthorizationRemoveRequest extends FormRequest
     {
         return [
             'id' => ['required', 'numeric', 'exists:users,id'],
-            'permission_id' => ['required', 'numeric', 'exists:permissions,id', 'exists:model_has_permissions,permission_id,model_type,'.User::class.',model_id,'.$this->route('id')]
+            'permission_id' => ['required_without:permission_ids', 'numeric', 'exists:permissions,id', 'exists:model_has_permissions,permission_id,model_type,'.User::class.',model_id,'.$this->route('id')],
+            'permission_ids' => ['required_without:permission_id', 'array', 'min:1'],
+            'permission_ids.*' => ['numeric', 'distinct', 'exists:permissions,id', 'exists:model_has_permissions,permission_id,model_type,'.User::class.',model_id,'.$this->route('id')]
         ];
     }
 
@@ -41,7 +43,9 @@ class UserAuthorizationRemoveRequest extends FormRequest
     {
         return [
             'id' => 'Identificador del usuario',
-            'permission_id' => 'Identificador del permiso'
+            'permission_id' => 'Identificador del permiso',
+            'permission_ids' => 'Identificadores de los permisos',
+            'permission_ids.*' => 'Identificador del permiso',
         ];
     }
 

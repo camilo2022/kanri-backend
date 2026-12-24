@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Query\Builder;
 
 /**
- * Filas del reporte de presupuesto (settings.source = budget en reports): una fila por presupuesto (correría, sucursal, vendedor y marca) con las
+ * Filas del reporte de presupuesto (settings.service de su reporte apunta a esta clase): una fila por presupuesto (correría, sucursal, vendedor y marca) con las
  * unidades presupuestadas y las que ese vendedor le pidió a esa sucursal, de esa marca y en esa correría, en una columna por estado de la referencia.
  * Debajo de cada vendedor y marca va su TOTAL y al final el TOTAL de todo lo filtrado. La página es por correría, vendedor y marca: un vendedor con su
  * marca nunca queda partido entre dos páginas.

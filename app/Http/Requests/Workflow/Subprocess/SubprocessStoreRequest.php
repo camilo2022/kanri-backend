@@ -5,7 +5,9 @@ namespace App\Http\Requests\Workflow\Subprocess;
 use App\Models\Operation;
 use App\Models\Process;
 use App\Models\Subprocess;
+use App\Models\WashTone;
 use App\Services\PermissionService;
+use App\Traits\ValidatesProductionOrderScope;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class SubprocessStoreRequest extends FormRequest
 {
-    use ValidatesWorkflowChain;
+    use ValidatesProductionOrderScope, ValidatesWorkflowChain;
 
     protected function failedValidation(Validator $validator)
     {
@@ -40,10 +42,11 @@ class SubprocessStoreRequest extends FormRequest
         return [
             'process_id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.Subprocess::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase'],
+            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,NULL,id,item_id,'.Subprocess::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.operations' => ['required', 'boolean'],
-            'settings.operation_flow' => ['nullable', 'required_if_accepted:settings.operations', 'in:'.implode(',', Process::FLOWS)],
+            // Cómo trabajan sus operaciones: se pide si tiene operaciones y pertenece a la orden de producción (withValidator)
+            'settings.operation_flow' => ['nullable', 'in:'.implode(',', Process::FLOWS)],
             'after_subprocesses' => ['nullable', 'array'],
             'after_subprocesses.*' => ['numeric', 'distinct', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID.',deleted_at,NULL'],
             'settings.in_technical_sheet' => ['required', 'boolean'],
@@ -70,7 +73,7 @@ class SubprocessStoreRequest extends FormRequest
             'settings.next_conditions.*.wash_tone_ids' => ['nullable', 'array'],
             'settings.next_conditions.*.except' => ['nullable', 'boolean'],
             'settings.next_conditions.*.returns' => ['nullable', 'boolean'],
-            'settings.next_conditions.*.wash_tone_ids.*' => ['integer', 'distinct', 'exists:subitems,id,item_id,'.\App\Models\WashTone::ITEM_ID.',deleted_at,NULL'],
+            'settings.next_conditions.*.wash_tone_ids.*' => ['integer', 'distinct', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
             'settings.time_multiplier_label' => ['nullable', 'required_if:settings.time_multiplier,manual', 'string', 'max:40'],
         ];
     }
@@ -96,6 +99,26 @@ class SubprocessStoreRequest extends FormRequest
                 if ($taken) {
                     $validator->errors()->add('settings.color', "Ese color ya lo tiene {$taken}: elige otro.");
                 }
+            }
+
+            // La productividad y la secuencia solo se configuran si el subproceso pertenece a la orden de producción
+            $settings = (array) $this->input('settings', []);
+            $in_production_order = (bool) ($settings['in_production_order'] ?? false);
+
+            $this->validateProductionOrderScope($validator, $in_production_order, [
+                'settings.productivity_measurement' => $settings['productivity_measurement'] ?? null,
+                'settings.units_entry' => $settings['units_entry'] ?? null,
+                'settings.schedule_units' => $settings['schedule_units'] ?? null,
+                'settings.time_multiplier' => $settings['time_multiplier'] ?? null,
+                'settings.time_multiplier_label' => $settings['time_multiplier_label'] ?? null,
+                'settings.operation_flow' => $settings['operation_flow'] ?? null,
+                'settings.only_after_previous' => $settings['only_after_previous'] ?? null,
+                'settings.next_conditions' => $settings['next_conditions'] ?? null,
+                'after_subprocesses' => $this->input('after_subprocesses'),
+            ], 'El subproceso');
+
+            if ($in_production_order && ($settings['operations'] ?? false) && empty($settings['operation_flow'])) {
+                $validator->errors()->add('settings.operation_flow', 'El campo Flujo de operaciones es obligatorio.');
             }
 
             // Las condiciones solo pueden ser de subprocesos que están en los siguientes, y tienen tonos o son un regreso

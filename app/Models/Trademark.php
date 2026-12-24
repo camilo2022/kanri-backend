@@ -98,7 +98,13 @@ class Trademark extends Model implements Auditable
 
                 $q->where(function (Builder $sq) use ($like) {
                     $sq->orWhere('name', 'LIKE', $like)
-                        ->orWhere('description', 'LIKE', $like);
+                        ->orWhere('description', 'LIKE', $like)
+                        ->orWhereHas('group', function (Builder $group) use ($like) {
+                            $group->where(function (Builder $match) use ($like) {
+                                $match->where('name', 'LIKE', $like)
+                                    ->orWhere('description', 'LIKE', $like);
+                            });
+                        });
                 });
             }
         });

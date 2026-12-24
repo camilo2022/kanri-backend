@@ -49,8 +49,9 @@ class ProductionOrderCollection extends ResourceCollection
                     ...($workstation ? ['estimate' => app(ProductivityDetailService::class)->estimate($production_order->resource, $workstation, $process)] : []),
                     // Anteriores de la cadena donde al lote aún le falta estar programado (la programación lo resuelve en vivo)
                     ...($workstation ? ['previous_missing' => app(ProductivityDetailService::class)
-                        ->previousMissing($production_order->resource, $workstation, $process, $request->integer('productivity_id') ?: null)
-                        ->map(fn ($previous) => ['model_type' => $previous::class, 'model_id' => $previous->id, 'name' => $previous->name])
+                        ->previousMissingGroups($production_order->resource, $workstation, $process, $request->integer('productivity_id') ?: null)
+                        // workstations: puestos donde se cumple el paso (con uno basta)
+                        ->map(fn ($previous) => ['model_type' => $previous['step']::class, 'model_id' => $previous['step']->id, 'name' => $previous['step']->name, 'workstations' => $previous['workstations']->map(fn ($item) => ['model_type' => $item::class, 'model_id' => $item->id])->values()])
                         ->values()] : []),
                     // Puestos que van antes en la cadena del lote: la programación arranca el puesto después de ellos (o a la
                     // vez, con el mismo grupo)

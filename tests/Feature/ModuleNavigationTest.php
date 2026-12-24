@@ -78,6 +78,19 @@ class ModuleNavigationTest extends TestCase
             ->assertJsonValidationErrors(['url', 'permission_id']);
     }
 
+    public function test_format_errors_explain_the_rule(): void
+    {
+        $this->admin();
+
+        $this->postJson('/api/navegation/modules/store', ['name' => 'Ztest 1', 'icon' => 'ztest', 'has_submodules' => false, 'url' => '/prueba-claude', 'permission_id' => $this->permission('formato')->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors([
+                'name' => 'Solo letras y espacios, sin números.',
+                'url' => 'Solo minúsculas y _; ej. /tipos_bota.',
+                'icon' => 'Nombre de ícono válido, ej. FaHome.',
+            ]);
+    }
+
     public function test_a_direct_page_needs_url_and_permission(): void
     {
         $this->admin();
@@ -124,7 +137,8 @@ class ModuleNavigationTest extends TestCase
 
         $this->putJson("/api/navegation/modules/update/{$folder->id}", ['has_submodules' => false, 'url' => '/zt_cambio', 'permission_id' => $permission->id])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['has_submodules']);
+            ->assertJsonValidationErrors(['has_submodules'])
+            ->assertJsonCount(1, 'errors.has_submodules');
 
         $submodule->delete();
 

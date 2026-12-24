@@ -10,9 +10,11 @@ use App\Models\Movement;
 use App\Models\MovementDetail;
 use App\Models\Process;
 use App\Models\Product;
+use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\Productivity;
 use App\Models\Size;
+use App\Models\TechnicalSheet;
 use App\Models\User;
 use App\Support\AuditOrigin;
 use Carbon\Carbon;
@@ -42,6 +44,9 @@ class AssistantActionService
 
     public const EXPIRED = 'expired';
 
+    /** Llaves de las tarjetas de lotes pendientes mientras se prepara una lista (null fuera de ella). */
+    private ?array $known_pending = null;
+
     // -------- Común: lista cerrada, proceso asignado, simulación, ticket, confirmación y ejecución ----
 
     /**
@@ -52,6 +57,16 @@ class AssistantActionService
     public function enabled(): array
     {
         return array_filter((array) config('assistant_chat.write.actions'), fn (array $action) => $action['enabled'] ?? false);
+    }
+
+    /**
+     * Las acciones activas que esta persona puede proponer: las que piden un permiso propio (como programar lotes) solo salen si lo tiene.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function enabledFor(User $user): array
+    {
+        return array_filter($this->enabled(), fn (array $action) => ! isset($action['permission']) || $user->getDirectPermissions()->contains('name', $action['permission']));
     }
 
     public function canWrite(User $user): bool
@@ -67,14 +82,60 @@ class AssistantActionService
         return $this->enabled() !== [] && $this->canWrite($user) && ! $with_files;
     }
 
+    /**
+     * La primera tarjeta anotada en el turno, o null (los traslados y turnos tienen una sola; las de lotes pueden ser muchas).
+     *
+     * @return array<string, mixed>|null
+     */
     public function registered(string $run_id): ?array
     {
-        return Cache::get('ai_run_action:'.$run_id);
+        return $this->registeredCards($run_id)[0] ?? null;
+    }
+
+    /**
+     * Todas las tarjetas anotadas en el turno.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function registeredCards(string $run_id): array
+    {
+        $stored = Cache::get('ai_run_action:'.$run_id);
+
+        if (! is_array($stored) || $stored === []) {
+            return [];
+        }
+
+        return isset($stored['ticket']) ? [$stored] : array_values($stored);
     }
 
     public function discard(string $run_id): void
     {
         Cache::forget('ai_run_action:'.$run_id);
+        Cache::forget('ai_run_failures:'.$run_id);
+        Cache::forget('ai_run_pending:'.$run_id);
+        Cache::forget('ai_run_pending_source:'.$run_id);
+    }
+
+    /**
+     * Las tarjetas de un mensaje: la lista actual o, en los mensajes guardados antes de las listas, la tarjeta única.
+     *
+     * @param  array<string, mixed>|null  $meta
+     * @return array<int, array<string, mixed>>
+     */
+    public function cardsOf(?array $meta): array
+    {
+        $meta ??= [];
+
+        if (isset($meta['actions']) && is_array($meta['actions'])) {
+            return array_values($meta['actions']);
+        }
+
+        return isset($meta['action']) && is_array($meta['action']) ? [$meta['action']] : [];
+    }
+
+    private function isLotKind(?string $kind): bool
+    {
+        return in_array($kind, ['lot_schedule', 'lot_unschedule', 'lot_approve'], true);
     }
 
     /**
@@ -86,21 +147,70 @@ class AssistantActionService
      */
     public function propose(User $user, string $run_id, string $conversation_id, string $action, array $data, bool $show_curve = false): array
     {
+        $config = $this->configFor($user, $action);
+
+        $this->ensureRoom($run_id, $action, $config);
+
+        return $this->build($user, $run_id, $conversation_id, $action, $config, $data, $show_curve);
+    }
+
+    /**
+     * La configuración de la acción si está activa y la persona puede proponerla.
+     *
+     * @return array<string, mixed>
+     */
+    private function configFor(User $user, string $action): array
+    {
         $config = $this->enabled()[$action] ?? null;
 
         if (! $config) {
             throw $this->failure('invalid', 'Esa acción no está disponible desde el chat. Dile a la persona que la haga en Kanri.');
         }
 
-        if ($this->registered($run_id)) {
+        if (isset($config['permission']) && ! $user->getDirectPermissions()->contains('name', $config['permission'])) {
+            throw $this->failure('permission', 'La persona no tiene permiso para programar fechas de lotes en Gestión de producción. Díselo con palabras simples (que se lo pida a un administrador) y no propongas la acción.');
+        }
+
+        return $config;
+    }
+
+    /**
+     * Traslados y turnos: una tarjeta por mensaje. Las de lotes pueden ser varias, pero todas de la misma acción.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function ensureRoom(string $run_id, string $action, array $config): void
+    {
+        $cards = $this->registeredCards($run_id);
+
+        if ($cards === []) {
+            return;
+        }
+
+        if (! $this->isLotKind($config['kind']) || collect($cards)->contains(fn (array $card) => ! $this->isLotKind($card['kind'] ?? null))) {
             throw $this->failure('limit', 'Solo puedes proponer una acción por mensaje. Termina tu turno y dile a la persona que confirme la tarjeta.');
         }
 
+        if (collect($cards)->contains(fn (array $card) => ($card['action'] ?? null) !== $action)) {
+            throw $this->failure('limit', 'Las tarjetas de una misma respuesta son de la misma acción: propón la otra acción cuando la persona confirme estas.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function build(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data, bool $show_curve): array
+    {
         return match ($config['kind']) {
             'send' => $this->proposeSend($user, $run_id, $conversation_id, $action, $config, $data),
             'create' => $this->proposeCreateShift($user, $run_id, $conversation_id, $action, $config, $data),
             'update' => $this->proposeUpdateShift($user, $run_id, $conversation_id, $action, $config, $data),
             'deactivate' => $this->proposeDeleteShift($user, $run_id, $conversation_id, $action, $config, $data),
+            'lot_schedule' => $this->proposeScheduleLot($user, $run_id, $conversation_id, $action, $config, $data),
+            'lot_unschedule' => $this->proposeUnscheduleLot($user, $run_id, $conversation_id, $action, $config, $data),
+            'lot_approve' => $this->proposeApproveLot($user, $run_id, $conversation_id, $action, $config, $data),
             default => $this->proposeDecision($user, $run_id, $conversation_id, $action, $config, $data, $show_curve),
         };
     }
@@ -127,7 +237,7 @@ class AssistantActionService
      */
     private function register(string $run_id, array $card): array
     {
-        Cache::put('ai_run_action:'.$run_id, $card, now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
+        Cache::put('ai_run_action:'.$run_id, [...$this->registeredCards($run_id), $card], now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
 
         return $card;
     }
@@ -157,16 +267,20 @@ class AssistantActionService
     }
 
     /**
-     * Al terminar el turno: guarda la tarjeta en el meta del mensaje final de Blessi.
+     * Al terminar el turno: guarda las tarjetas (y las filas que no se pudieron preparar y los items que faltan) en el meta del mensaje
+     * final de Blessi.
      *
-     * @return array{message_id: string, action: array<string, mixed>}|null
+     * @return array{message_id: string, action: array<string, mixed>|null, actions: array<int, array<string, mixed>>, failures: array<int, array<string, string>>, pending: int}|null
      */
     public function attach(string $run_id, string $conversation_id): ?array
     {
-        $card = $this->registered($run_id);
+        $cards = $this->registeredCards($run_id);
+        $failures = (array) Cache::get('ai_run_failures:'.$run_id, []);
+        $pending = Cache::get('ai_run_pending:'.$run_id);
+        $source = Cache::get('ai_run_pending_source:'.$run_id);
         $this->discard($run_id);
 
-        if (! $card) {
+        if ($cards === [] && $failures === [] && ! $pending) {
             return null;
         }
 
@@ -181,16 +295,44 @@ class AssistantActionService
         }
 
         $meta = $message->meta ?: [];
-        $meta['action'] = $card;
+
+        if ($cards !== []) {
+            // `action` es la primera tarjeta (la única en traslados y turnos): lo que ya leía la app y lo guardado antes de las listas
+            $meta['actions'] = $cards;
+            $meta['action'] = $cards[0];
+        }
+
+        if ($failures !== []) {
+            $meta['action_failures'] = $failures;
+        }
+
+        if ($pending) {
+            $meta['pending_items'] = $pending;
+        }
+
         $message->meta = $meta;
 
         if (trim((string) $message->content) === '') {
-            $message->content = 'Revisa la tarjeta y confirma si todo está bien.';
+            $message->content = $cards !== [] ? 'Revisa las tarjetas y confirma si todo está bien.' : 'No pude preparar las tarjetas.';
         }
 
         $message->save();
 
-        return ['message_id' => $message->id, 'action' => $card];
+        // Los items que se procesaron en este turno ya no están pendientes en el mensaje donde estaban
+        if ($source && $source !== $message->id && ($old = ConversationMessage::query()->find($source))) {
+            $old_meta = $old->meta ?: [];
+            unset($old_meta['pending_items']);
+            $old->meta = $old_meta;
+            $old->save();
+        }
+
+        return [
+            'message_id' => $message->id,
+            'action' => $cards[0] ?? null,
+            'actions' => $cards,
+            'failures' => $failures,
+            'pending' => $pending ? count($pending['items'] ?? []) : 0,
+        ];
     }
 
     /**
@@ -232,7 +374,7 @@ class AssistantActionService
         $ticket = $tickets->peek($code, $user);
 
         if (! $ticket) {
-            return $this->resolve($message, self::EXPIRED, 'La tarjeta venció sin confirmarse. Pídemelo de nuevo si todavía lo necesitas.');
+            return $this->resolve($message, $code, self::EXPIRED, 'La tarjeta venció sin confirmarse. Pídemelo de nuevo si todavía lo necesitas.');
         }
 
         $config = $this->enabled()[$ticket['action']] ?? null;
@@ -240,20 +382,27 @@ class AssistantActionService
         if (! $config || ! $this->canWrite($user)) {
             $tickets->claim($code, $user);
 
-            return $this->resolve($message, self::ERROR, 'Esta acción ya no está disponible desde el chat. Hazla en Kanri.');
+            return $this->resolve($message, $code, self::ERROR, 'Esta acción ya no está disponible desde el chat. Hazla en Kanri.');
         }
 
         if (isset($ticket['process_id']) && ! app(ProcessAccessService::class)->allows($user, [$ticket['process_id']])) {
             $tickets->claim($code, $user);
 
-            return $this->resolve($message, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');
+            return $this->resolve($message, $code, self::ERROR, 'Ya no tienes asignado el proceso de esta acción. Hazla en Kanri.');
+        }
+
+        // Gestión: si la fecha de ese proceso o el estado del lote cambiaron desde la propuesta, no se ejecuta (un cambio en otros campos no cuenta)
+        if (isset($ticket['guard']) && ! $this->guardHolds($ticket['guard'])) {
+            $tickets->claim($code, $user);
+
+            return $this->resolve($message, $code, self::ERROR, 'La fecha de ese proceso o el estado del lote cambió después de proponerlo. Pídeme la programación de nuevo para que la revise otra vez.');
         }
 
         $detail = isset($ticket['data']['movement_detail_id']) ? MovementDetail::with(['movement_detail_quantities'])->find($ticket['data']['movement_detail_id']) : null;
         $data = $this->executable($config, $ticket['data'], $input, $detail, $card['editable'] ?? $config['editable']);
 
         if (! $tickets->claim($code, $user)) {
-            return $this->resolve($message, self::EXPIRED, 'La tarjeta ya se usó o venció.');
+            return $this->resolve($message, $code, self::EXPIRED, 'La tarjeta ya se usó o venció.');
         }
 
         app()->instance(AuditOrigin::CHAT, true);
@@ -261,7 +410,7 @@ class AssistantActionService
         try {
             app(RouteGateway::class)->write($user, $config['method'], $ticket['path'] ?? $config['path'], $data);
         } catch (McpFailure $failure) {
-            return $this->resolve($message, self::ERROR, $this->failureText($failure));
+            return $this->resolve($message, $code, self::ERROR, $this->failureText($failure));
         } finally {
             app()->forgetInstance(AuditOrigin::CHAT);
         }
@@ -272,7 +421,7 @@ class AssistantActionService
             : (int) $detail?->movement_detail_quantities->sum('quantity');
         $extra = in_array($config['kind'], ['approve', 'decline', 'cancel', 'send'], true) ? ['units' => $units] : [];
 
-        return $this->resolve($message, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), $extra);
+        return $this->resolve($message, $code, self::CONFIRMED, str_replace('{reference}', (string) ($card['reference'] ?? ''), (string) $card['done']), $extra);
     }
 
     public function cancel(User $user, string $message_id, string $code): array
@@ -285,7 +434,7 @@ class AssistantActionService
 
         app(AssistantActionTicket::class)->claim($code, $user);
 
-        return $this->resolve($message, self::CANCELLED, 'Cancelaste la acción: no se hizo ningún cambio.');
+        return $this->resolve($message, $code, self::CANCELLED, 'Cancelaste la acción: no se hizo ningún cambio.');
     }
 
     /**
@@ -301,9 +450,9 @@ class AssistantActionService
             ->pluck('id');
 
         $message = ConversationMessage::query()->whereKey($message_id)->whereIn('conversation_id', $conversations)->first();
-        $card = $message ? (($message->meta ?: [])['action'] ?? null) : null;
+        $card = $message ? collect($this->cardsOf($message->meta ?: []))->first(fn (array $item) => ($item['ticket'] ?? null) === $code) : null;
 
-        if (! $card || ($card['ticket'] ?? null) !== $code) {
+        if (! $card) {
             throw new AssistantActionInvalid(['ticket' => 'La tarjeta no existe o no es tuya.']);
         }
 
@@ -316,10 +465,14 @@ class AssistantActionService
      *
      * @return array<string, mixed>
      */
-    private function resolve(ConversationMessage $message, string $status, string $result, array $extra = []): array
+    private function resolve(ConversationMessage $message, string $code, string $status, string $result, array $extra = []): array
     {
+        // Se relee el mensaje: otra tarjeta del mismo mensaje pudo resolverse mientras tanto
+        $message->refresh();
         $meta = $message->meta ?: [];
-        $card = $meta['action'] ?? [];
+        $cards = $this->cardsOf($meta);
+        $index = collect($cards)->search(fn (array $item) => ($item['ticket'] ?? null) === $code);
+        $card = $cards[$index] ?? [];
         $card['status'] = $status;
         $card['result'] = $result;
         $card = $extra + $card;
@@ -330,7 +483,12 @@ class AssistantActionService
             default => 'Resultado de la tarjeta: la persona la confirmó pero no se pudo ejecutar. '.$result,
         };
 
-        $meta['action'] = $card;
+        if ($index !== false) {
+            $cards[$index] = $card;
+        }
+
+        $meta['actions'] = $cards;
+        $meta['action'] = $cards[0] ?? $card;
         $message->meta = $meta;
         $message->save();
 
@@ -1084,6 +1242,486 @@ class AssistantActionService
         }
 
         return $shifts->first();
+    }
+
+    // -------- Gestión de producción: programar, reprogramar y quitar la fecha de un lote en un proceso ----
+
+    /**
+     * Programar o reprogramar: Blessi dice el lote (su referencia con el corte, o su id), el proceso por nombre y la fecha. Kanri resuelve el
+     * lote, revisa lo que la pantalla bloquea (cancelado, pendiente, lugar de producción) y arma el cuerpo de la ruta con SOLO el detalle de
+     * ese proceso: la cabecera, la tela, el color y la curva no viajan. El FormRequest real revisa lo demás (proceso ya trabajado, fecha
+     * pasada, orden entre procesos, proceso sin aprobar en la ficha).
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeScheduleLot(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->managementProcess((string) ($data['process'] ?? ''));
+        $order = $this->lotOf($data);
+        $date = $this->lotDate($data['date'] ?? null);
+        $reference = $this->lotReference($order);
+        [$detail, $current] = $this->lotDateOf($order->id, $process->id);
+
+        if ($order->status === ProductionOrder::CANCELLED) {
+            throw $this->failure('invalid', "El lote {$reference} está cancelado y un lote cancelado no se programa. Díselo a la persona.");
+        }
+
+        if ($error = app(ProductivityDetailService::class)->branchError($order, $process)) {
+            throw $this->failure('invalid', $error.' Díselo a la persona.');
+        }
+
+        if ($current === $date->toDateString()) {
+            throw $this->failure('invalid', "{$reference} ya tiene esa fecha ({$this->dayLabel($date)}) en {$process->name}. Díselo a la persona: no hay nada que programar.");
+        }
+
+        $body = $this->lotBody($order, $process, $detail, $date->toDateString());
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        $day = $this->dayLabel($date);
+        $again = $current !== null;
+
+        return $this->lotCard($user, $run_id, $conversation_id, $action, $config, $body, $order, $process, $reference, $current, [
+            'title' => $again ? 'Reprogramar lote' : 'Programar lote',
+            'confirm_label' => $again ? 'Reprogramar' : 'Programar',
+            'to' => $day,
+            'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'Se notificará la programación a otras personas.'],
+            'done' => "Listo: {$reference} quedó ".($again ? 'reprogramado' : 'programado')." en {$process->name} para el {$day}.",
+        ]);
+    }
+
+    /**
+     * Aprobar un lote (Pendiente → Aprobado): la misma ruta de la pantalla con solo el id y el estado. Kanri revisa antes lo que la ruta
+     * prohíbe para avisar temprano: un lote ya aprobado, cancelado (no se reactiva), con la ficha técnica Pendiente o ya empezado a
+     * trabajarse (su estado no cambia). Aprobarlo deja el lote listo para programarse y avisa del cambio a otras personas.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeApproveLot(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $order = $this->lotOf($data);
+        $reference = $this->lotReference($order);
+
+        if ($order->status === ProductionOrder::APPROVED) {
+            throw $this->failure('invalid', "{$reference} ya está aprobado: no hay nada que aprobar. Díselo a la persona.");
+        }
+
+        if ($order->status === ProductionOrder::CANCELLED) {
+            throw $this->failure('invalid', "{$reference} está cancelado y un lote cancelado no se reactiva. Díselo a la persona.");
+        }
+
+        if ($order->technical_sheet->status === TechnicalSheet::PENDING) {
+            throw $this->failure('invalid', "No se puede aprobar {$reference}: su ficha técnica está Pendiente y debe estar En revisión o Aprobado. Díselo a la persona.");
+        }
+
+        if (app(ProductionOrderCurveService::class)->isStarted($order->id)) {
+            throw $this->failure('invalid', "{$reference} ya se empezó a trabajar y su estado no se cambia. Díselo a la persona.");
+        }
+
+        $body = ['id' => $order->id, 'status' => ProductionOrder::APPROVED];
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        return $this->lotCard($user, $run_id, $conversation_id, $action, $config, $body, $order, null, $reference, null, [
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'from' => $order->status,
+            'to' => ProductionOrder::APPROVED,
+            'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'Aprobarlo lo deja listo para programarse.', 'Se notificará el cambio de estado a otras personas.'],
+            'done' => "Listo: {$reference} quedó aprobado.",
+        ]);
+    }
+
+    /**
+     * Quitar la fecha de un lote en un proceso: la misma ruta con la fecha vacía. Si no tiene fecha ahí, no hay nada que quitar.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function proposeUnscheduleLot(User $user, string $run_id, string $conversation_id, string $action, array $config, array $data): array
+    {
+        $data = Arr::only($data, $config['fields']);
+        $process = $this->managementProcess((string) ($data['process'] ?? ''));
+        $order = $this->lotOf($data);
+        $reference = $this->lotReference($order);
+        [$detail, $current] = $this->lotDateOf($order->id, $process->id);
+
+        if ($current === null) {
+            throw $this->failure('invalid', "{$reference} no tiene fecha en {$process->name}: no hay nada que quitar. Díselo a la persona.");
+        }
+
+        $body = $this->lotBody($order, $process, $detail, null);
+        $this->simulate($user, $config['method'], $config['path'], $body);
+
+        return $this->lotCard($user, $run_id, $conversation_id, $action, $config, $body, $order, $process, $reference, $current, [
+            'title' => $config['title'],
+            'confirm_label' => $config['confirm_label'],
+            'to' => 'sin fecha',
+            'summary' => ['Lote '.$order->cut.' de la referencia '.$order->technical_sheet->product->code, 'La fecha se quita; se puede volver a programar.'],
+            'done' => "Listo: a {$reference} se le quitó la fecha de {$process->name}.",
+        ]);
+    }
+
+    /**
+     * La tarjeta de un lote: referencia y proceso arriba, la colección, la fecha de antes → la de después y las líneas que arma Kanri. El
+     * ticket guarda la fecha actual del proceso y el estado del lote: si alguno cambia antes de confirmar, no se ejecuta.
+     *
+     * @param  array<string, mixed>  $config
+     * @param  array<string, mixed>  $body
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    /**
+     * Varias tarjetas de lotes de una sola vez (aprobar, programar o quitar la fecha): una tarjeta por item. Los items que no se pueden
+     * proponer (lote cancelado, fecha pasada, tarjeta ya pendiente para ese lote y proceso…) no hacen tarjeta y quedan en una lista de
+     * fallas con su motivo. El servidor dedica hasta `batch_seconds` a prepararlas; los items que no alcanza quedan guardados para
+     * «continúa». No hay tope de lotes.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array{prepared: int, failures: array<int, array{reference: string, process: string, reason: string}>, remaining: int}
+     */
+    public function proposeMany(User $user, string $run_id, string $conversation_id, string $action, array $items): array
+    {
+        $config = $this->configFor($user, $action);
+
+        if (! $this->isLotKind($config['kind'])) {
+            throw $this->failure('invalid', 'Las listas solo sirven para aprobar, programar o quitar la fecha de lotes. Los traslados y los turnos van de a uno por mensaje.');
+        }
+
+        $this->ensureRoom($run_id, $action, $config);
+
+        $items = array_values(array_filter($items, 'is_array'));
+
+        if ($items === []) {
+            throw $this->failure('invalid', 'No mandaste ningún lote. Pregúntale a la persona cuáles quiere.');
+        }
+
+        $started = microtime(true);
+        $budget = (int) config('assistant_chat.write.batch_seconds');
+        $prepared = 0;
+        $failures = [];
+        $remaining = [];
+        $this->known_pending = $this->pendingLotKeys($conversation_id, $run_id);
+
+        try {
+            foreach ($items as $index => $item) {
+                if (microtime(true) - $started >= $budget) {
+                    $remaining = array_slice($items, $index);
+
+                    break;
+                }
+
+                try {
+                    $this->build($user, $run_id, $conversation_id, $action, $config, $item, false);
+                    $prepared++;
+                } catch (McpFailure $failure) {
+                    $failures[] = [
+                        'reference' => (string) ($item['reference'] ?? 'lote '.($item['production_order_id'] ?? '?')),
+                        'process' => (string) ($item['process'] ?? ''),
+                        'reason' => $this->publicReason($failure),
+                    ];
+                }
+            }
+        } finally {
+            $this->known_pending = null;
+        }
+
+        $ttl = now()->addMinutes((int) config('assistant_chat.run_ttl_minutes'));
+
+        if ($failures !== []) {
+            Cache::put('ai_run_failures:'.$run_id, [...(array) Cache::get('ai_run_failures:'.$run_id, []), ...$failures], $ttl);
+        }
+
+        if ($remaining !== []) {
+            $kept = (array) Cache::get('ai_run_pending:'.$run_id, ['action' => $action, 'items' => []]);
+            Cache::put('ai_run_pending:'.$run_id, ['action' => $action, 'items' => [...($kept['items'] ?? []), ...$remaining]], $ttl);
+        }
+
+        return ['prepared' => $prepared, 'failures' => $failures, 'remaining' => count($remaining)];
+    }
+
+    /**
+     * «Continúa»: procesa los items que quedaron sin preparar en el último mensaje que los guardó, sin que Claude los reenvíe.
+     *
+     * @return array{prepared: int, failures: array<int, array{reference: string, process: string, reason: string}>, remaining: int}
+     */
+    public function continuePending(User $user, string $run_id, string $conversation_id): array
+    {
+        $message = Conversation::query()->findOrFail($conversation_id)->messages()
+            ->where('role', 'assistant')
+            ->where('status', 'completed')
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get()
+            ->first(fn (ConversationMessage $item) => ! empty(($item->meta ?: [])['pending_items']['items'] ?? null));
+
+        if (! $message) {
+            throw $this->failure('invalid', 'No hay lotes pendientes de preparar en esta conversación. Díselo a la persona.');
+        }
+
+        $pending = ($message->meta ?: [])['pending_items'];
+        Cache::put('ai_run_pending_source:'.$run_id, $message->id, now()->addMinutes((int) config('assistant_chat.run_ttl_minutes')));
+
+        return $this->proposeMany($user, $run_id, $conversation_id, (string) $pending['action'], (array) $pending['items']);
+    }
+
+    /**
+     * El motivo de una falla, como lo lee la persona: sin las instrucciones que van dirigidas a Blessi.
+     */
+    private function publicReason(McpFailure $failure): string
+    {
+        if (($failure->payload['type'] ?? null) === 'validation') {
+            return $this->failureText($failure);
+        }
+
+        $message = (string) ($failure->payload['message'] ?? 'Kanri no pudo preparar esta tarjeta.');
+
+        return trim((string) preg_replace('/\s+(Díselo|Ofrécele|Pregúntale|Pregúntaselo|Pregúntalo|Pídele|Calcúlala|Termina|No propongas|Si dijo)\b.*$/us', '', $message));
+    }
+
+    /**
+     * Las llaves «lote:proceso» de las tarjetas que siguen pendientes (en este turno y en los últimos mensajes): para no crear otra tarjeta
+     * del mismo lote y proceso mientras la anterior espera.
+     *
+     * @return array<int, string>
+     */
+    private function pendingLotKeys(string $conversation_id, string $run_id): array
+    {
+        $keys = collect($this->registeredCards($run_id))->pluck('lot_key')->filter()->all();
+
+        $messages = Conversation::query()->find($conversation_id)?->messages()
+            ->where('role', 'assistant')
+            ->where('status', 'completed')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get() ?? collect();
+
+        foreach ($messages as $message) {
+            foreach ($this->cardsOf($message->meta ?: []) as $card) {
+                if (isset($card['lot_key']) && ($this->view($card)['status'] ?? null) === self::PENDING) {
+                    $keys[] = $card['lot_key'];
+                }
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    private function lotCard(User $user, string $run_id, string $conversation_id, string $action, array $config, array $body, ProductionOrder $order, ?Process $process, string $reference, ?string $current, array $card): array
+    {
+        $key = $order->id.':'.($process?->id ?? 0);
+
+        if (in_array($key, $this->known_pending ?? $this->pendingLotKeys($conversation_id, $run_id), true)) {
+            throw $this->failure('invalid', 'Ya hay una tarjeta pendiente para este lote y este proceso: confírmala o cancélala antes de pedir otra.');
+        }
+
+        $guard = ['production_order_id' => $order->id, 'process_id' => $process?->id, 'date' => $current, 'status' => $order->status];
+        $ticket = app(AssistantActionTicket::class)->issue($user, $conversation_id, $action, $body, $config['path'], null, $guard);
+        $collection = $order->technical_sheet->collection?->name;
+
+        $registered = $this->register($run_id, [
+            'ticket' => $ticket['code'],
+            'action' => $action,
+            'kind' => $config['kind'],
+            'title' => $card['title'],
+            'confirm_label' => $card['confirm_label'],
+            'status' => self::PENDING,
+            'expires_at' => $ticket['expires_at'],
+            'lot_key' => $key,
+            'lot' => ['reference' => $order->technical_sheet->product->code, 'cut' => $order->cut, 'process' => $process?->name],
+            'reference' => $process ? "{$reference} · {$process->name}" : $reference,
+            'detail' => $collection ? "Colección {$collection}" : null,
+            'from' => $card['from'] ?? ($current ? $this->dayLabel(Carbon::createFromFormat('!Y-m-d', $current)) : 'sin fecha'),
+            'to' => $card['to'],
+            'target' => null,
+            'show_curve' => false,
+            'sizes' => [],
+            'summary' => $card['summary'],
+            'observation' => null,
+            'observation_required' => false,
+            'editable' => $config['editable'],
+            'done' => $card['done'],
+        ]);
+
+        if ($this->known_pending !== null) {
+            $this->known_pending[] = $key;
+        }
+
+        return $registered;
+    }
+
+    /**
+     * El proceso que dijo la persona entre los que se programan en Gestión de producción (sin importar mayúsculas ni tildes). No exige que
+     * la persona lo tenga asignado: la programación es de la programadora.
+     */
+    private function managementProcess(string $name): Process
+    {
+        $processes = Process::query()->where('settings->in_production_order', true)->orderBy('name')->get();
+
+        if (trim($name) === '') {
+            throw $this->failure('invalid', 'Falta el proceso. Los que se programan en Gestión de producción: '.$processes->pluck('name')->implode(', ').'. Pregúntale cuál con ask_clarification.');
+        }
+
+        $normalize = fn (string $text) => Str::upper(Str::ascii(trim($text)));
+        $process = $processes->first(fn (Process $item) => $normalize($item->name) === $normalize($name));
+
+        if (! $process) {
+            throw $this->failure('invalid', "«{$name}» no es un proceso que se programe en Gestión de producción. Los que se programan: ".$processes->pluck('name')->implode(', ').'. Díselo a la persona.');
+        }
+
+        return $process;
+    }
+
+    /**
+     * El lote que dijo la persona: por su referencia con el corte («ZC172031-A», también con una referencia Stara) o por su id.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function lotOf(array $data): ProductionOrder
+    {
+        $with = ['technical_sheet' => ['product', 'collection']];
+
+        if (filled($data['production_order_id'] ?? null)) {
+            $order = ProductionOrder::with($with)->find((int) $data['production_order_id']);
+
+            if (! $order) {
+                throw $this->failure('invalid', 'No encontré ese lote. Díselo a la persona y pídele la referencia con su corte, por ejemplo ZC172031-A.');
+            }
+
+            return $order;
+        }
+
+        $reference = trim((string) ($data['reference'] ?? ''));
+        $code = $reference;
+        $cut = null;
+
+        // «ZC172031-A» es la referencia con su corte; sin la letra final es solo la referencia
+        if (preg_match('/^(.+)-([A-Za-z])$/', $reference, $parts)) {
+            $code = $parts[1];
+            $cut = Str::upper($parts[2]);
+        }
+
+        if ($code === '') {
+            throw $this->failure('invalid', 'Falta el lote: pídele a la persona la referencia, por ejemplo ZC172031-A.');
+        }
+
+        $orders = ProductionOrder::with($with)
+            ->when($cut, fn ($query) => $query->where('cut', $cut))
+            ->whereHas('technical_sheet', fn ($sheet) => $sheet
+                ->whereHas('product', fn ($product) => $product->where('code', $code))
+                ->orWhereHas('products', fn ($product) => $product->where('code', $code)))
+            ->orderBy('cut')
+            ->get();
+
+        if ($orders->isEmpty()) {
+            throw $this->failure('invalid', "No encontré el lote {$reference}. Díselo a la persona y confirma la referencia y el corte.");
+        }
+
+        if ($cut === null) {
+            // Sin corte: si la referencia tiene un solo lote no cancelado es ese; si tiene varios, Blessi pregunta cuál (con su estado)
+            $open = $orders->reject(fn (ProductionOrder $order) => $order->status === ProductionOrder::CANCELLED)->values();
+
+            if ($open->isEmpty()) {
+                throw $this->failure('invalid', "Todos los lotes de {$code} están cancelados. Díselo a la persona.");
+            }
+
+            if ($open->count() > 1) {
+                throw $this->failure('invalid', "La referencia {$code} tiene varios lotes: ".$open->map(fn (ProductionOrder $order) => "{$order->cut} ({$order->status})")->implode(', ').'. Pregúntale cuál con ask_clarification, una opción por lote que muestre el corte y su estado (por ejemplo «A · Pendiente»).');
+            }
+
+            return $open->first();
+        }
+
+        if ($orders->count() > 1) {
+            throw $this->failure('invalid', "Hay más de un lote que coincide con {$reference}. Pídele a la persona que confirme la referencia.");
+        }
+
+        return $orders->first();
+    }
+
+    private function lotReference(ProductionOrder $order): string
+    {
+        return $order->technical_sheet->product->code.'-'.$order->cut;
+    }
+
+    /**
+     * La fecha que dijo la persona como AAAA-MM-DD. Nunca se supone: si es ambigua, Blessi la pregunta.
+     */
+    private function lotDate(mixed $value): Carbon
+    {
+        try {
+            $date = is_string($value) ? Carbon::createFromFormat('!Y-m-d', trim($value)) : null;
+        } catch (\Throwable) {
+            $date = null;
+        }
+
+        if (! $date || $date->format('Y-m-d') !== trim((string) $value)) {
+            throw $this->failure('invalid', 'Falta la fecha o no es válida. Calcúlala con la fecha de hoy del contexto y mándala como AAAA-MM-DD; si la persona no la dijo o es ambigua, pregúntasela y nunca propongas una fecha supuesta.');
+        }
+
+        return $date;
+    }
+
+    /**
+     * El detalle del proceso en el lote y su fecha de hoy (AAAA-MM-DD, o null si no tiene).
+     *
+     * @return array{0: ?ProductionOrderDetail, 1: ?string}
+     */
+    private function lotDateOf(int $production_order_id, int $process_id): array
+    {
+        $detail = ProductionOrderDetail::query()
+            ->where('production_order_id', $production_order_id)
+            ->where('model_type', Process::class)
+            ->where('model_id', $process_id)
+            ->whereNull('destination')
+            ->first();
+        $date = $detail?->settings->date ?? null;
+
+        return [$detail, filled($date) ? substr((string) $date, 0, 10) : null];
+    }
+
+    /**
+     * El cuerpo de la ruta: el id del lote y solo el detalle del proceso con su fecha (null para quitarla).
+     *
+     * @return array<string, mixed>
+     */
+    private function lotBody(ProductionOrder $order, Process $process, ?ProductionOrderDetail $detail, ?string $date): array
+    {
+        return [
+            'id' => $order->id,
+            'production_order_details' => [[
+                'id' => $detail?->id,
+                'model_type' => Process::class,
+                'model_id' => $process->id,
+                'destination' => null,
+                'settings' => ['date' => $date],
+            ]],
+        ];
+    }
+
+    /**
+     * ¿Siguen igual la fecha de ese proceso y el estado del lote? Es lo único que invalida una tarjeta de lote.
+     *
+     * @param  array<string, mixed>  $guard
+     */
+    private function guardHolds(array $guard): bool
+    {
+        $order = ProductionOrder::find($guard['production_order_id']);
+
+        if (! $order || $order->status !== $guard['status']) {
+            return false;
+        }
+
+        if (($guard['process_id'] ?? null) === null) {
+            return true;
+        }
+
+        return $this->lotDateOf($order->id, (int) $guard['process_id'])[1] === ($guard['date'] ?? null);
     }
 
     /**

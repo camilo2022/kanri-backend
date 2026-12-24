@@ -12,14 +12,15 @@ class SupplySheetImport implements ToCollection, WithHeadingRow
 
     public function collection(Collection $rows): void
     {
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
 
             if ($row->every(fn ($value) => blank($value) || $value === '-')) {
                 continue;
             }
 
             $this->builder->addSupply(
-                $row->toArray()
+                $this->builder->normalizeRow($row->toArray()),
+                $index + 2
             );
         }
     }

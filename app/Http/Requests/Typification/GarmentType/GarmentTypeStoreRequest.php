@@ -33,9 +33,9 @@ class GarmentTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,' . GarmentType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.GarmentType::ITEM_ID],
             'settings' => ['required', 'array'],
-            'settings.code' => ['required', 'numeric', 'digits_between:2,5'],
+            'settings.code' => ['required', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
         ];
     }
 

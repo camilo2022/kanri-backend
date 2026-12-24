@@ -78,11 +78,13 @@ class SizeStoreRequest extends FormRequest
                 'no_html',
                 'max:50',
                 $finished ? $regex('description') : null,
+                'unique:subitems,description,NULL,id,item_id,'.Size::ITEM_ID,
             ])),
             'settings' => ['required', 'array'],
             'settings.code' => array_values(array_filter([
                 'required',
                 'string',
+                'max:10',
                 $finished ? $regex('code') : null,
                 Rule::unique('subitems', 'settings->code')->where('item_id', Size::ITEM_ID),
             ])),

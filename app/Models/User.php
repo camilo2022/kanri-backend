@@ -97,8 +97,10 @@ class User extends Authenticatable implements Auditable
             foreach ($terms as $term) {
                 $q->orWhere(function (Builder $sq) use ($term) {
                     $sq->orWhere('username', 'LIKE', '%'.ltrim($term, '@').'%')
+                        ->when(ctype_digit($term), fn (Builder $id_query) => $id_query->orWhere('id', (int) $term))
                         ->orWhereHas('employee.person', function (Builder $employeeQuery) use ($term) {
                             $employeeQuery->where('names', 'LIKE', "%{$term}%")
+                                ->orWhere('document', 'LIKE', "%{$term}%")
                                 ->orWhere('last_names', 'LIKE', "%{$term}%")
                                 ->orWhereRaw("CONCAT_WS(' ', names, last_names) LIKE ?", ["%{$term}%"]);
                         });

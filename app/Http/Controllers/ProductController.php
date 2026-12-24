@@ -256,7 +256,7 @@ class ProductController extends Controller
     public function find(ProductFindRequest $request, $id)
     {
         try {
-            $product = Product::with(['trademark' => ['group', 'sizes'], 'subcategory' => ['category']])
+            $product = Product::with(['trademark' => ['group', 'sizes'], 'subcategory' => ['category'], 'products' => ['trademark', 'subcategory']])
                 ->findOrFail($id);
 
             return $this->successResponse(
@@ -317,6 +317,10 @@ class ProductController extends Controller
 
             if (!empty($request->boolean('reference_relation'))) {
                 $product->auditAttach('technical_sheets', $request->input('technical_sheet_id'));
+            }
+
+            if ($request->filled('products')) {
+                $product->auditSync('products', $request->input('products'));
             }
 
             return $this->successResponse(
@@ -389,6 +393,11 @@ class ProductController extends Controller
             }
 
             $product->save();
+
+            // Las prendas del conjunto; al pasar a una subcategoría que no es de conjuntos llegan vacías y se quitan
+            if ($request->has('products') || $request->has('subcategory_id')) {
+                $product->auditSync('products', $request->input('products', []));
+            }
 
             return $this->successResponse(
                 [

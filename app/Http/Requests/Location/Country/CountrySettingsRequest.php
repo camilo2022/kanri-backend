@@ -76,14 +76,18 @@ class CountrySettingsRequest extends FormRequest
             foreach ($this->input('settings.validations', []) as $i => $v) {
                 $regex = $v['regex'] ?? null;
 
+                if (blank($regex)) {
+                    continue;
+                }
+
                 if (! is_string($regex) || @preg_match($regex, '') === false) {
-                    $validator->errors()->add("settings.validations.$i.regex", 'Debe ser una expresión regular válida.');
+                    $validator->errors()->add("settings.validations.$i.regex", 'Debe ser una expresión regular válida, entre barras. Ej: /^[0-9]+$/');
 
                     continue;
                 }
 
                 if (isset($seen[$regex])) {
-                    $validator->errors()->add("settings.validations.$i.regex", 'Ya ha sido tomado en la validación n° '.($seen[$regex] + 1).'.');
+                    $validator->errors()->add("settings.validations.$i.regex", 'Ya está registrado.');
                 } else {
                     $seen[$regex] = $i;
                 }

@@ -19,20 +19,22 @@ use App\Models\TechnicalSheetDetail;
 use App\Services\ConsecutiveService;
 use App\Services\FileService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductivityDetailService;
+use App\Services\QrCodeService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Facades\URL;
-use App\Services\QrCodeService;
 use App\Traits\ModelTypes;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 
 /**
  * @OA\Schema(
  *     schema="TransformationResponse",
  *     type="object",
  *     description="Respuesta de crear una transformación: el producto nuevo creado (no la ficha ni el lote).",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -61,16 +63,19 @@ use App\Traits\ModelTypes;
  *     schema="TransformationRequest",
  *     type="object",
  *     required={"technical_sheet_id", "product", "technical_sheet", "production_order"},
- *     description="Crea, a partir de una ficha técnica original, una referencia nueva: producto, ficha, producto STARA opcional y lote con su curva. Se envía como `multipart/form-data` (las fotos son opcionales: si no se sube `file`, se copia la foto de la ficha original con `photo_d.id` / `photo_t.id`).",
+ *     description="Crea, a partir de una ficha técnica original, una referencia nueva: producto, ficha, producto STARA opcional y lote con su curva. Se envía como `multipart/form-data` (las fotos son opcionales: si no se sube `file`, se copia la foto de la ficha original con `photo_d.id` / `photo_t.id`). Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos.",
+ *
  *     @OA\Property(property="technical_sheet_id", type="integer", description="Ficha técnica original de la que se deriva la nueva (queda en `model_id` de la ficha nueva).", example=905),
  *     @OA\Property(property="reasigned_curve", type="boolean", description="Si es verdadero, `reassigned_origins` es obligatorio y se reasigna curva de esos lotes al lote nuevo. Ojo: el nombre del campo lleva una sola `s` (`reasigned`).", example=false),
  *     @OA\Property(
  *         property="reassigned_origins",
  *         type="array",
  *         description="Lotes de origen de la reasignación. Obligatorio si `reasigned_curve` es verdadero. No admite lotes que ya se empezaron a trabajar o están programados.",
+ *
  *         @OA\Items(
  *             type="object",
  *             required={"production_order_id", "selected_rows", "reassigned_details"},
+ *
  *             @OA\Property(property="production_order_id", type="integer", description="Orden de producción de origen.", example=1204),
  *             @OA\Property(property="selected_rows", type="array", description="Destinos seleccionados.", @OA\Items(type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}), example={"NACIONAL"}),
  *             @OA\Property(property="reassigned_details", type="array", description="Detalle de lo reasignado (estructura que consume `ProductionOrderCurveService`).", @OA\Items(type="object"))
@@ -148,9 +153,11 @@ use App\Traits\ModelTypes;
  *             property="production_order_details",
  *             type="array",
  *             description="Entre 1 y 5 destinos con su curva. Cada destino debe tener al menos una cantidad mayor que 0.",
+ *
  *             @OA\Items(
  *                 type="object",
  *                 required={"model_type", "destination", "sizes"},
+ *
  *                 @OA\Property(property="model_type", type="string", enum={"App\Models\Product"}, example="App\Models\Product"),
  *                 @OA\Property(property="model_id", type="integer", nullable=true, description="Lo resuelve el servidor: el producto nuevo o el STARA según `destination`.", example=null),
  *                 @OA\Property(property="destination", type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}, example="NACIONAL"),
@@ -158,8 +165,10 @@ use App\Traits\ModelTypes;
  *                     property="sizes",
  *                     type="array",
  *                     description="Cantidad por talla (no se valida en las reglas, pero se usa al guardar).",
+ *
  *                     @OA\Items(
  *                         type="object",
+ *
  *                         @OA\Property(property="size_id", type="integer", example=101),
  *                         @OA\Property(property="quantity", type="integer", example=24)
  *                     )
@@ -180,18 +189,23 @@ class TransformationController extends Controller
      *     summary="Obtener la ficha técnica de una transformación",
      *     description="Devuelve una ficha técnica con el mismo formato que `GET /technical_sheets/find`. Ojo: el `{id}` de la URL **no se usa**; la ficha se busca con **uno** de los parámetros de consulta `id`, `product_id` o `uuid` (se exige exactamente uno; sin ellos responde 422). A diferencia de la ficha normal, no carga la tipología de los detalles. Permiso: `technical_sheets.find` o `technical_sheets.transformations.find`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(name="id", in="path", required=true, description="Sin efecto (ver descripción).", @OA\Schema(type="integer", example=1)),
      *     @OA\Parameter(name="id", in="query", required=false, description="Id de la ficha. No se combina con `product_id` ni `uuid`.", @OA\Schema(type="integer", example=905)),
      *     @OA\Parameter(name="product_id", in="query", required=false, description="Id del producto de la ficha. No se combina con `id` ni `uuid`.", @OA\Schema(type="integer", example=318)),
      *     @OA\Parameter(name="uuid", in="query", required=false, description="UUID de la ficha. No se combina con `id` ni `product_id`.", @OA\Schema(type="string", format="uuid", example="3f8c2a10-5b7d-4e6a-9c21-8d4e0f1a7b52")),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Ficha técnica cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/TechnicalSheetResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="No se envió exactamente uno de los parámetros, o la ficha no existe.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -201,6 +215,7 @@ class TransformationController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -223,7 +238,7 @@ class TransformationController extends Controller
                 'pattern_maker' => ['person', 'position'],
                 'supplies' => ['supply_type'],
                 'product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']],
-                'products' => ['trademark']
+                'products' => ['trademark'],
             ])
                 ->when($request->filled('id'), function ($query) use ($request) {
                     $query->where('id', $request->integer('id'));
@@ -244,7 +259,7 @@ class TransformationController extends Controller
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ],
                 $this->getCode(class_basename($e))
             );
@@ -258,27 +273,35 @@ class TransformationController extends Controller
      *     summary="Crear una transformación",
      *     description="Desde una ficha técnica original crea una referencia nueva derivada, todo en una sola petición: el producto nuevo, su ficha técnica (con `model_id` apuntando a la original, consecutivo y `uuid` generados, insumos, fotos subidas o copiadas de la original y detalles por proceso), un producto STARA opcional ligado a la ficha, y un lote con su curva por destino. Si `reasigned_curve` es verdadero, además reasigna curva de los lotes de `reassigned_origins` al lote nuevo. Responde con el **producto** creado, no con la ficha. Se envía como `multipart/form-data`. Permiso: `technical_sheets.transformations.store`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TransformationRequest")),
      *         @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/TransformationRequest"))
      *     ),
+     *
      *     @OA\Response(
      *         response=201,
      *         description="Transformación creada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/TransformationResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"product.code": "Código de la Referencia del Producto", "product.trademark_id": "Marca", "product.subcategory_id": "Subcategoría", "technical_sheet.date": "Fecha de aporbación del producto"},
+     *                 "attributes": {"product.code": "Código de la Referencia del Producto", "product.trademark_id": "Marca", "product.subcategory_id": "Subcategoría", "technical_sheet.date": "Fecha de aprobación del producto"},
      *                 "errors": {"product.code": {"Ya está registrado."}}
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -287,7 +310,7 @@ class TransformationController extends Controller
     public function store(TransformationStoreRequest $request)
     {
         try {
-            $product = new Product();
+            $product = new Product;
 
             $product->code = $request->input('product.code');
             $product->trademark_id = $request->input('product.trademark_id');
@@ -296,7 +319,7 @@ class TransformationController extends Controller
             $product->save();
 
             $result = DB::selectOne('CALL generate_technical_sheet_consecutive()');
-            $technical_sheet = new TechnicalSheet();
+            $technical_sheet = new TechnicalSheet;
 
             $technical_sheet->uuid = Str::uuid();
             $technical_sheet->consecutive = $result->consecutive;
@@ -330,16 +353,17 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('technical_sheet.photo_d.file'),
-                    $request->integer('technical_sheet.photo_d.photo_type_id'),
-                    $request->integer('technical_sheet.photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             } elseif ($request->input('technical_sheet.photo_d.id')) {
                 $original_file = File::find($request->input('technical_sheet.photo_d.id'));
 
                 if ($original_file) {
-                    app(FileService::class)->replicate($original_file, $technical_sheet, $request->input('product.code') . '-D');
+                    app(FileService::class)->replicate($original_file, $technical_sheet, $request->input('product.code').'-D');
                 }
             }
 
@@ -347,25 +371,30 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('technical_sheet.photo_t.file'),
-                    $request->integer('technical_sheet.photo_t.photo_type_id'),
-                    $request->integer('technical_sheet.photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             } elseif ($request->input('technical_sheet.photo_t.id')) {
                 $original_file = File::find($request->input('technical_sheet.photo_t.id'));
 
                 if ($original_file) {
-                    app(FileService::class)->replicate($original_file, $technical_sheet, $request->input('product.code') . '-T');
+                    app(FileService::class)->replicate($original_file, $technical_sheet, $request->input('product.code').'-T');
                 }
             }
 
-            $this->save($request->input('technical_sheet.technical_sheet_details', []), $technical_sheet->id);
+            // La ficha nace con la línea básica y los subprocesos automáticos de sus procesos, aunque no lleguen
+            $technical_sheet_details = $request->input('technical_sheet.technical_sheet_details', []);
+            $technical_sheet_details = [...$technical_sheet_details, ...app(ProductivityDetailService::class)->sheetDefaultDetails($technical_sheet_details, $request->integer('technical_sheet.wash_tone_id') ?: null)];
+
+            $this->save($technical_sheet_details, $technical_sheet->id);
 
             $product_stara = null;
 
-            if (!empty($request->input('product_stara'))) {
-                $product_stara = new Product();
+            if (! empty($request->input('product_stara'))) {
+                $product_stara = new Product;
 
                 $product_stara->code = $request->input('product_stara.code');
                 $product_stara->trademark_id = $request->input('product_stara.trademark_id');
@@ -376,7 +405,7 @@ class TransformationController extends Controller
                 $product_stara->auditAttach('technical_sheets', $technical_sheet->id);
             }
 
-            $production_order = new ProductionOrder();
+            $production_order = new ProductionOrder;
 
             $production_order->uuid = Str::uuid();
             $production_order->technical_sheet_id = $technical_sheet->id;
@@ -400,7 +429,7 @@ class TransformationController extends Controller
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ],
                 $this->getCode(class_basename($e))
             );
@@ -414,11 +443,16 @@ class TransformationController extends Controller
      *     summary="Editar la ficha técnica de una transformación",
      *     description="Comparte el Request de `PUT /technical_sheets/update/{id}` (mismos campos y validaciones), por lo que acepta `removed_details`, pero esta ruta **no** lo aplica: no quita subprocesos ni operaciones. Reemplaza los datos de la ficha, sincroniza insumos, guarda las fotos que lleguen y actualiza los detalles por proceso, sin descartar los subprocesos automáticos que no aplican. Para adjuntar fotos el frontend envía **POST** a esta URL con `_method=PUT`. Permiso: `technical_sheets.update` o `technical_sheets.transformations.update`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/TechnicalSheetUpdateRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
+     *
      *             @OA\Schema(
      *                 allOf={
      *                     @OA\Schema(ref="#/components/schemas/TechnicalSheetUpdateRequest"),
@@ -427,23 +461,28 @@ class TransformationController extends Controller
      *             )
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Ficha técnica editada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/TechnicalSheetResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos o ficha no registrada.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
-     *                 "attributes": {"date": "Fecha de aporbación del producto", "removed_details": "Subprocesos y operaciones quitados de la ficha"},
+     *                 "attributes": {"date": "Fecha de aprobación del producto", "removed_details": "Subprocesos y operaciones quitados de la ficha"},
      *                 "errors": {"date": {"Debe ser una fecha anterior o igual a 2026-11-25."}}
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -481,10 +520,11 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_d.file'),
-                    $request->integer('photo_d.photo_type_id'),
-                    $request->integer('photo_d.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-D'
                 );
             }
 
@@ -492,10 +532,11 @@ class TransformationController extends Controller
                 app(FileService::class)->save(
                     $technical_sheet,
                     $request->file('photo_t.file'),
-                    $request->integer('photo_t.photo_type_id'),
-                    $request->integer('photo_t.photo_subtype_id'),
+                    TechnicalSheet::PHOTO_TYPE_ID,
+                    TechnicalSheet::PHOTO_SUBTYPE_ID,
                     'public',
-                    'technical_sheet'
+                    'technical_sheet',
+                    '-T'
                 );
             }
 
@@ -512,7 +553,7 @@ class TransformationController extends Controller
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ],
                 $this->getCode(class_basename($e))
             );
@@ -535,8 +576,9 @@ class TransformationController extends Controller
                 ]
             );
 
-            if (isset($technical_sheet_detail['typology'])) {
-                $detail->auditSync('typology', $technical_sheet_detail['typology']);
+            // Si no llega la tipología se conserva la guardada; si llega vacía se quita
+            if (array_key_exists('typology', $technical_sheet_detail)) {
+                $detail->auditSync('typology', array_filter([$technical_sheet_detail['typology']]));
             }
         }
     }
@@ -574,7 +616,7 @@ class TransformationController extends Controller
     private function resolveDynamicField($field, $value)
     {
 
-        if (empty($field->model) || empty($value) || !class_exists($field->model)) {
+        if (empty($field->model) || empty($value) || ! class_exists($field->model)) {
             return $value;
         }
 
@@ -582,14 +624,14 @@ class TransformationController extends Controller
 
         $record = $model::find($value);
 
-        if (!$record) {
+        if (! $record) {
             return $value;
         }
 
         $config = collect($this->getModelTypes())
             ->firstWhere('model', $model);
 
-        if (!$config) {
+        if (! $config) {
             return $record->id;
         }
 
@@ -597,7 +639,7 @@ class TransformationController extends Controller
 
         if (is_array($option)) {
             return collect($option)
-                ->map(fn($path) => data_get($record, $path))
+                ->map(fn ($path) => data_get($record, $path))
                 ->filter()
                 ->implode(' ');
         }
@@ -612,8 +654,8 @@ class TransformationController extends Controller
 
             if (
                 isset($settings->dinamic) &&
-                !empty($settings->dinamic->values) &&
-                !empty($settings->dinamic->body)
+                ! empty($settings->dinamic->values) &&
+                ! empty($settings->dinamic->body)
             ) {
 
                 $body = collect($settings->dinamic->body);
@@ -623,12 +665,13 @@ class TransformationController extends Controller
                         foreach (get_object_vars($row) as $field => $value) {
                             $definition = $body->firstWhere('field', $field);
 
-                            if (!$definition) {
+                            if (! $definition) {
                                 continue;
                             }
 
                             if (($definition->type ?? null) === 'boolean') {
                                 $row->{$field} = $value ? 'Sí' : 'No';
+
                                 continue;
                             }
 
@@ -646,8 +689,8 @@ class TransformationController extends Controller
 
             if (
                 isset($settings->static) &&
-                !empty($settings->static->values) &&
-                !empty($settings->static->body)
+                ! empty($settings->static->values) &&
+                ! empty($settings->static->body)
             ) {
 
                 $body = collect($settings->static->body)
@@ -657,12 +700,13 @@ class TransformationController extends Controller
 
                     $definition = $body->firstWhere('field', $field);
 
-                    if (!$definition) {
+                    if (! $definition) {
                         continue;
                     }
 
                     if (($definition->type ?? null) === 'boolean') {
                         $settings->static->values->{$field} = $value ? 'Sí' : 'No';
+
                         continue;
                     }
 
@@ -696,7 +740,7 @@ class TransformationController extends Controller
                 'pattern_maker' => ['person', 'position'],
                 'supplies' => ['supply_type'],
                 'product' => ['trademark' => ['group'], 'subcategory' => ['category']],
-                'products' => ['trademark']
+                'products' => ['trademark'],
             ])->where('uuid', $uuid)->firstOrFail();
 
             $production_order = ProductionOrder::with([
@@ -704,7 +748,7 @@ class TransformationController extends Controller
                 'production_order_details' => ['production_order_detail_quantities', 'model'],
                 'fabric' => ['model'],
                 'pieces',
-                'rolls'
+                'rolls',
             ])->where('id', $request->production_order_id)
                 ->where('technical_sheet_id', $technical_sheet->id)
                 ->firstOrFail();
@@ -746,26 +790,26 @@ class TransformationController extends Controller
             $canvas->page_text(
                 270,
                 815,
-                "Página {PAGE_NUM} de {PAGE_COUNT}",
+                'Página {PAGE_NUM} de {PAGE_COUNT}',
                 null,
                 9,
                 [0, 0, 0]
             );
 
             $has_stara = $production_order->production_order_details->contains(
-                fn($item) => $item->destination === 'STARA'
+                fn ($item) => $item->destination === 'STARA'
             );
 
-            $fileName = 'TS-' .
-                ($production_order->technical_sheet->product->code ?? 'SIN-CODIGO') .
-                '-' .
+            $fileName = 'TS-'.
+                ($production_order->technical_sheet->product->code ?? 'SIN-CODIGO').
+                '-'.
                 ($production_order->cut ?? 'SIN-LOTE');
 
             if ($has_stara) {
                 $staraReference = optional($production_order->technical_sheet->products->first())->code;
 
                 if ($staraReference) {
-                    $fileName .= ', ' . $staraReference . '-' . ($production_order->cut ?? 'SIN-LOTE');
+                    $fileName .= ', '.$staraReference.'-'.($production_order->cut ?? 'SIN-LOTE');
                 }
             }
 
@@ -776,7 +820,7 @@ class TransformationController extends Controller
                 200,
                 [
                     'Content-Type' => 'application/pdf',
-                    'Content-Disposition' => 'inline;  filename="' . $fileName . '"'
+                    'Content-Disposition' => 'inline;  filename="'.$fileName.'"',
                 ]
             );
         } catch (\Throwable $e) {
@@ -784,7 +828,7 @@ class TransformationController extends Controller
             return $this->errorResponse(
                 [
                     'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ],
                 $this->getCode(class_basename($e))
             );

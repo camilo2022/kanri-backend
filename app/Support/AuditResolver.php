@@ -27,6 +27,7 @@ class AuditResolver
         'output_size_id' => \App\Models\Size::class,
         'workstation_id' => \App\Models\Subitem::class,
         'pattern_maker_id' => \App\Models\Employee::class,
+        'phone_country_id' => \App\Models\Country::class,
     ];
 
     /** Modelos cuyo nombre legible no está en una columna propia. */
@@ -55,9 +56,12 @@ class AuditResolver
         'BootType' => 'Tipo de Bota',
         'Category' => 'Categoría',
         'ClothingLine' => 'Linea',
+        'City' => 'Ciudad',
         'Collection' => 'Colección',
         'Color' => 'Color',
         'CompensationFund' => 'Caja de Compensación',
+        'Country' => 'País',
+        'Department' => 'Departamento',
         'DocumentType' => 'Tipo de Documento',
         'Employee' => 'Empleado',
         'File' => 'Archivo',
@@ -133,7 +137,7 @@ class AuditResolver
         'Variant' => 'Variante',
         'WaistbandType' => 'Tipo de Pretina',
         'WashTone' => 'Tono de Lavado',
-        'YokeType' => 'Tipo de Canesú',
+        'YokeType' => 'Tipo de Cotilla',
     ];
 
     /** Columnas que sirven de nombre legible, en orden de preferencia. */
@@ -199,6 +203,12 @@ class AuditResolver
         }
 
         return $result;
+    }
+
+    /** Si la llave foránea se traduce a un nombre (su modelo existe); sirve para decir que el registro ya no existe. */
+    public static function isResolvable(string $field): bool
+    {
+        return self::resolveField($field) !== null;
     }
 
     /** @return array<string, int[]> campo => ids que ese registro menciona (antes y después) */

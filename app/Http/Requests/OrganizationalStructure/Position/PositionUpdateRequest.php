@@ -37,7 +37,7 @@ class PositionUpdateRequest extends FormRequest
             'id' => ['required', 'exists:subitems,id,item_id,' . Position::ITEM_ID],
             'area_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,' . Area::ITEM_ID],
             'name' => ['sometimes', 'required', 'string', 'uppercase', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . Position::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255']
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Position::ITEM_ID]
         ];
     }
 

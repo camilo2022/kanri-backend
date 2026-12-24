@@ -5,6 +5,7 @@ namespace App\Http\Requests\Productivity\ProductivityDetail;
 use App\Services\PermissionService;
 use Carbon\Carbon;
 use App\Services\ProductivityDetailService;
+use App\Services\RollRedistributionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -46,6 +47,13 @@ class ProductivityDetailFinishRequest extends FormRequest
             'quantities.*.quantity' => ['required', 'integer', 'min:0', 'max:100000'],
             // Puestos que digitan el total al finalizar (sin +1)
             'units' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            // Metros realmente utilizados de cada rollo de la orden (solo el puesto que registra la curva)
+            'rolls' => ['nullable', 'array'],
+            'rolls.*.production_order_detail_id' => ['required', 'integer', 'distinct'],
+            'rolls.*.used' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'rolls.*.redistribute' => ['nullable', 'array'],
+            'rolls.*.redistribute.*.production_order_id' => ['required', 'integer'],
+            'rolls.*.redistribute.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
         ];
     }
 
@@ -85,6 +93,46 @@ class ProductivityDetailFinishRequest extends FormRequest
                     : sprintf('Hay una parada en curso (%s). Termínala antes de finalizar el trabajo.', $open->settings->name ?? ''));
 
                 return;
+            }
+
+            // Tela realmente utilizada: el puesto que registra la curva dice cuántos metros gastó de cada rollo de la orden.
+            // Puede ser menos de lo asignado (el resto queda libre para otra orden de la misma tela) o más, hasta lo que
+            // el rollo tenga libre; lo asignado siempre se acepta (rollos migrados con más metros asignados que su largo)
+            if (! $service->createsIngress($process, $workstation)) {
+                if ($this->filled('rolls')) {
+                    $validator->errors()->add('rolls', 'Este puesto no registra la tela utilizada.');
+                }
+            } else {
+                $rolls = $productivity_detail->production_order->rolls()->with(['model'])->get()->keyBy('id');
+
+                foreach ($this->input('rolls') ?? [] as $i => $roll) {
+                    $production_order_detail = $rolls->get((int) $roll['production_order_detail_id']);
+
+                    if (! $production_order_detail) {
+                        $validator->errors()->add("rolls.$i.production_order_detail_id", 'El rollo no es de la orden que se está trabajando.');
+
+                        continue;
+                    }
+
+                    $assigned = (float) ($production_order_detail->settings->quantity ?? 0);
+                    $supply = $production_order_detail->model;
+                    $available = $supply
+                        ? max($assigned, round((float) ($supply->settings->values->meters ?? 0) - $supply->committedMeters($production_order_detail->production_order_id), 2))
+                        : $assigned;
+
+                    if ((float) $roll['used'] > $available) {
+                        $validator->errors()->add("rolls.$i.used", sprintf('Del rollo %s solo hay %s m disponibles para esta orden.', $supply->name ?? '', $available));
+                    }
+
+                    // Lo que sobró del rollo se puede pasar a otras órdenes de la misma tela
+                    foreach (app(RollRedistributionService::class)->errors($production_order_detail, (float) $roll['used'], $roll['redistribute'] ?? null) as $key => $message) {
+                        $validator->errors()->add("rolls.$i.$key", $message);
+                    }
+                }
+
+                if ($rolls->keys()->diff(collect($this->input('rolls'))->pluck('production_order_detail_id')->map(fn ($id) => (int) $id))->isNotEmpty()) {
+                    $validator->errors()->add('rolls', 'Registra cuántos metros se utilizaron de cada rollo de la orden.');
+                }
             }
 
             // Sin +1: digitan cuántas hicieron, hasta lo que le falta al lote en el paso (su parte es solo la meta)
@@ -141,6 +189,12 @@ class ProductivityDetailFinishRequest extends FormRequest
             'quantities.*.size_id' => 'Talla',
             'quantities.*.quantity' => 'Unidades',
             'units' => 'Unidades hechas',
+            'rolls' => 'Tela utilizada',
+            'rolls.*.production_order_detail_id' => 'Rollo',
+            'rolls.*.redistribute' => 'Tela redistribuida',
+            'rolls.*.redistribute.*.production_order_id' => 'Orden que recibe',
+            'rolls.*.redistribute.*.quantity' => 'Metros redistribuidos',
+            'rolls.*.used' => 'Metros utilizados',
         ];
     }
 

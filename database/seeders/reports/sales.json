@@ -1,0 +1,702 @@
+{
+    "name": "REPORTE DE VENTAS",
+    "description": "REFERENCIAS PEDIDAS POR CORRERÍA, CON LAS TALLAS EN COLUMNAS Y LOS DATOS DEL CLIENTE, LA SUCURSAL Y EL VENDEDOR",
+    "permission": "reports.view.sales",
+    "settings": {
+        "model": "App\\Models\\OrderDetail",
+        "fields": {
+            "order": {
+                "label": "Pedido",
+                "fields": {
+                    "collection": {
+                        "label": "Correría",
+                        "data_key": "order.collection.name"
+                    },
+                    "created_at": {
+                        "label": "Fecha del pedido",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                },
+                                {
+                                    "label": "yyyy-mm-dd hh:mm AM/PM",
+                                    "value": "Y-m-d h:i A"
+                                },
+                                {
+                                    "label": "dd/mm/yyyy hh:mm AM/PM",
+                                    "value": "d/m/Y h:i A"
+                                },
+                                {
+                                    "label": "yyyy/mm/dd hh:mm AM/PM",
+                                    "value": "Y/m/d h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "order.created_at"
+                    },
+                    "consecutive": {
+                        "label": "Pedido",
+                        "data_key": "order.consecutive"
+                    },
+                    "headquarter": {
+                        "label": "Sede",
+                        "data_key": "order.headquarter.name"
+                    },
+                    "dispatch_date": {
+                        "label": "Fecha de despacho",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy",
+                                    "value": "d-m-Y"
+                                },
+                                {
+                                    "label": "yyyy-mm-dd",
+                                    "value": "Y-m-d"
+                                },
+                                {
+                                    "label": "dd/mm/yyyy",
+                                    "value": "d/m/Y"
+                                }
+                            ]
+                        },
+                        "data_key": "order.dispatch_date"
+                    },
+                    "dispatch_type": {
+                        "label": "Tipo de despacho",
+                        "data_key": "order.dispatch_type"
+                    },
+                    "status_seller": {
+                        "label": "Estado vendedor",
+                        "display": {
+                            "type": "status",
+                            "styles": {
+                                "Aprobado": {
+                                    "color": "#166534",
+                                    "background": "#DCFCE7",
+                                    "borderLeft": "4px solid #22C55E"
+                                },
+                                "Cancelado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Pendiente": {
+                                    "color": "#92400E",
+                                    "background": "#FEF3C7",
+                                    "borderLeft": "4px solid #F59E0B"
+                                }
+                            },
+                            "default": "badge"
+                        },
+                        "data_key": "order.status_seller",
+                        "relations": {
+                            "style": {
+                                "property": "status_seller",
+                                "relation": "order",
+                                "property_relation": null
+                            }
+                        }
+                    },
+                    "status_managed": {
+                        "label": "Estado cartera",
+                        "display": {
+                            "type": "status",
+                            "styles": {
+                                "Aprobado": {
+                                    "color": "#166534",
+                                    "background": "#DCFCE7",
+                                    "borderLeft": "4px solid #22C55E"
+                                },
+                                "Cancelado": {
+                                    "color": "#64748B",
+                                    "background": "#F1F5F9",
+                                    "borderLeft": "4px solid #CBD5E1"
+                                },
+                                "Pendiente": {
+                                    "color": "#92400E",
+                                    "background": "#FEF3C7",
+                                    "borderLeft": "4px solid #F59E0B"
+                                },
+                                "Rechazado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Autorizado": {
+                                    "color": "#1D4ED8",
+                                    "background": "#DBEAFE",
+                                    "borderLeft": "4px solid #3B82F6"
+                                }
+                            },
+                            "default": "badge"
+                        },
+                        "data_key": "order.status_managed",
+                        "relations": {
+                            "style": {
+                                "property": "status_managed",
+                                "relation": "order",
+                                "property_relation": null
+                            }
+                        }
+                    },
+                    "observation_seller": {
+                        "label": "Observación comercial",
+                        "data_key": "order.observation_seller"
+                    },
+                    "observation_managed": {
+                        "label": "Observación cartera",
+                        "data_key": "order.observation_managed"
+                    }
+                }
+            },
+            "sizes": {
+                "url": "/sizes/all",
+                "label": "Tallas",
+                "model": "App\\Models\\Sizes",
+                "params": {
+                    "is_finished_product": true
+                },
+                "dynamic": true,
+                "relations": {
+                    "style": null,
+                    "value": {
+                        "property": "quantity",
+                        "relation": "quantities",
+                        "property_relation": "size_id"
+                    }
+                }
+            },
+            "seller": {
+                "label": "Vendedor",
+                "fields": {
+                    "seller": {
+                        "label": "Vendedor",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "order.created_by.employee.person"
+                    },
+                    "seller_area": {
+                        "label": "Área",
+                        "data_key": "order.created_by.employee.position.area.0.name"
+                    },
+                    "seller_names": {
+                        "label": "Nombres",
+                        "data_key": "order.created_by.employee.person.names"
+                    },
+                    "seller_document": {
+                        "label": "Documento",
+                        "data_key": "order.created_by.employee.person.document"
+                    },
+                    "seller_position": {
+                        "label": "Cargo",
+                        "data_key": "order.created_by.employee.position.name"
+                    },
+                    "seller_username": {
+                        "label": "Usuario",
+                        "data_key": "order.created_by.username"
+                    },
+                    "seller_last_names": {
+                        "label": "Apellidos",
+                        "data_key": "order.created_by.employee.person.last_names"
+                    }
+                }
+            },
+            "totals": {
+                "label": "Totales",
+                "fields": {
+                    "total": {
+                        "label": "Total pedido",
+                        "display": {
+                            "type": "operation",
+                            "value": {
+                                "property": "quantity",
+                                "relation": "quantities",
+                                "operation": "SUM"
+                            }
+                        },
+                        "data_key": "total"
+                    },
+                    "dispatched": {
+                        "label": "Total despachado",
+                        "display": {
+                            "type": "operation",
+                            "value": {
+                                "property": "quantity",
+                                "relation": "dispatched_quantities",
+                                "operation": "SUM"
+                            }
+                        },
+                        "data_key": "dispatched"
+                    }
+                }
+            },
+            "product": {
+                "label": "Referencia",
+                "fields": {
+                    "group": {
+                        "label": "Grupo",
+                        "data_key": "product.trademark.group.0.name"
+                    },
+                    "status": {
+                        "label": "Estado referencia",
+                        "display": {
+                            "type": "status",
+                            "styles": {
+                                "Agotado": {
+                                    "color": "#64748B",
+                                    "background": "#F1F5F9",
+                                    "borderLeft": "4px solid #CBD5E1"
+                                },
+                                "Aprobado": {
+                                    "color": "#166534",
+                                    "background": "#DCFCE7",
+                                    "borderLeft": "4px solid #22C55E"
+                                },
+                                "Cancelado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Pendiente": {
+                                    "color": "#92400E",
+                                    "background": "#FEF3C7",
+                                    "borderLeft": "4px solid #F59E0B"
+                                },
+                                "Rechazado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Despachado": {
+                                    "color": "#14532D",
+                                    "background": "#BBF7D0",
+                                    "borderLeft": "4px solid #16A34A"
+                                },
+                                "Suspendido": {
+                                    "color": "#64748B",
+                                    "background": "#F1F5F9",
+                                    "borderLeft": "4px solid #CBD5E1"
+                                },
+                                "Comprometido": {
+                                    "color": "#1D4ED8",
+                                    "background": "#DBEAFE",
+                                    "borderLeft": "4px solid #3B82F6"
+                                }
+                            },
+                            "default": "badge"
+                        },
+                        "data_key": "status",
+                        "relations": {
+                            "style": {
+                                "property": "status"
+                            }
+                        }
+                    },
+                    "category": {
+                        "label": "Categoría",
+                        "data_key": "product.subcategory.category.0.name"
+                    },
+                    "reference": {
+                        "label": "Referencia",
+                        "data_key": "product.code"
+                    },
+                    "trademark": {
+                        "label": "Marca",
+                        "data_key": "product.trademark.name"
+                    },
+                    "warehouse": {
+                        "label": "Bodega",
+                        "data_key": "warehouse.name"
+                    },
+                    "subcategory": {
+                        "label": "Subcategoría",
+                        "data_key": "product.subcategory.name"
+                    },
+                    "detail_created_at": {
+                        "label": "Fecha de la referencia",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "created_at"
+                    }
+                }
+            },
+            "customer": {
+                "label": "Cliente",
+                "fields": {
+                    "city": {
+                        "label": "Ciudad",
+                        "morph": {
+                            "paths": {
+                                "App\\Models\\City": "name"
+                            },
+                            "relation": "order.branch.location"
+                        },
+                        "data_key": "order.branch.location.city"
+                    },
+                    "zone": {
+                        "label": "Zona",
+                        "data_key": "order.branch.location.zone.0.name"
+                    },
+                    "level": {
+                        "label": "Nivel",
+                        "data_key": "order.branch.company.level.0.name"
+                    },
+                    "range": {
+                        "label": "Rango",
+                        "data_key": "order.branch.range.0.name"
+                    },
+                    "branch": {
+                        "label": "Sucursal",
+                        "data_key": "order.branch.name"
+                    },
+                    "address": {
+                        "label": "Dirección",
+                        "data_key": "order.branch.address"
+                    },
+                    "company": {
+                        "label": "Razón social",
+                        "data_key": "order.branch.company.name"
+                    },
+                    "country": {
+                        "label": "País",
+                        "morph": {
+                            "paths": {
+                                "App\\Models\\City": "department.country.name",
+                                "App\\Models\\Country": "name",
+                                "App\\Models\\Department": "country.name"
+                            },
+                            "relation": "order.branch.location"
+                        },
+                        "data_key": "order.branch.location.country"
+                    },
+                    "subzone": {
+                        "label": "Subzona",
+                        "data_key": "order.branch.location.subzone.0.name"
+                    },
+                    "customer": {
+                        "label": "Cliente",
+                        "data_key": "order.branch.company.customer.name"
+                    },
+                    "document": {
+                        "label": "NIT",
+                        "data_key": "order.branch.company.document"
+                    },
+                    "department": {
+                        "label": "Departamento",
+                        "morph": {
+                            "paths": {
+                                "App\\Models\\City": "department.name",
+                                "App\\Models\\Department": "name"
+                            },
+                            "relation": "order.branch.location"
+                        },
+                        "data_key": "order.branch.location.department"
+                    },
+                    "branch_code": {
+                        "label": "Código sucursal",
+                        "data_key": "order.branch.code"
+                    }
+                }
+            }
+        },
+        "filters": {
+            "status": {
+                "data": "order_detail_statuses",
+                "type": "select",
+                "label": "Estado referencia",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Aprobado",
+                        "value": "Aprobado"
+                    },
+                    {
+                        "label": "Suspendido",
+                        "value": "Suspendido"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    },
+                    {
+                        "label": "Rechazado",
+                        "value": "Rechazado"
+                    },
+                    {
+                        "label": "Agotado",
+                        "value": "Agotado"
+                    },
+                    {
+                        "label": "Comprometido",
+                        "value": "Comprometido"
+                    },
+                    {
+                        "label": "Despachado",
+                        "value": "Despachado"
+                    }
+                ],
+                "data_key": "status",
+                "show_by_default": false
+            },
+            "created_at": {
+                "data": "created_at",
+                "type": "date_range",
+                "label": "Fecha del pedido",
+                "data_key": "order.created_at",
+                "show_by_default": true
+            },
+            "dispatch_type": {
+                "data": "dispatch_types",
+                "type": "select",
+                "label": "Tipo de despacho",
+                "options": [
+                    {
+                        "label": "Inmediato",
+                        "value": "Inmediato"
+                    },
+                    {
+                        "label": "Antes",
+                        "value": "Antes"
+                    },
+                    {
+                        "label": "Después",
+                        "value": "Después"
+                    }
+                ],
+                "data_key": "order.dispatch_type",
+                "show_by_default": false
+            },
+            "status_seller": {
+                "data": "order_seller_statuses",
+                "type": "select",
+                "label": "Estado vendedor",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Aprobado",
+                        "value": "Aprobado"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    }
+                ],
+                "data_key": "order.status_seller",
+                "show_by_default": true
+            },
+            "status_managed": {
+                "data": "order_managed_statuses",
+                "type": "select",
+                "label": "Estado cartera",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Aprobado",
+                        "value": "Aprobado"
+                    },
+                    {
+                        "label": "Autorizado",
+                        "value": "Autorizado"
+                    },
+                    {
+                        "label": "Rechazado",
+                        "value": "Rechazado"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    }
+                ],
+                "data_key": "order.status_managed",
+                "show_by_default": true
+            },
+            "App\\Models\\City": {
+                "data": "cities",
+                "type": "morph",
+                "label": "Ciudad",
+                "morph": {
+                    "App\\Models\\City": "id"
+                },
+                "data_key": "order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\User": {
+                "data": "users",
+                "type": "select",
+                "label": "Vendedor",
+                "data_key": "order.created_by.id",
+                "show_by_default": true
+            },
+            "App\\Models\\Zone": {
+                "data": "zones",
+                "type": "morph",
+                "label": "Zona",
+                "morph": {
+                    "App\\Models\\City": "zone.id"
+                },
+                "data_key": "order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Group": {
+                "data": "groups",
+                "type": "select",
+                "label": "Grupo",
+                "data_key": "product.trademark.group.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Level": {
+                "data": "levels",
+                "type": "select",
+                "label": "Nivel",
+                "data_key": "order.branch.company.level.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Range": {
+                "data": "ranges",
+                "type": "select",
+                "label": "Rango",
+                "data_key": "order.branch.range.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Branch": {
+                "data": "branches",
+                "type": "select",
+                "label": "Sucursal",
+                "data_key": "order.branch_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Company": {
+                "data": "companies",
+                "type": "select",
+                "label": "Razón social",
+                "data_key": "order.branch.company_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Country": {
+                "data": "countries",
+                "type": "morph",
+                "label": "País",
+                "morph": {
+                    "App\\Models\\City": "department.country_id",
+                    "App\\Models\\Country": "id",
+                    "App\\Models\\Department": "country_id"
+                },
+                "data_key": "order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Subzone": {
+                "data": "subzones",
+                "type": "morph",
+                "label": "Subzona",
+                "morph": {
+                    "App\\Models\\City": "subzone.id"
+                },
+                "data_key": "order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Category": {
+                "data": "categories",
+                "type": "select",
+                "label": "Categoría",
+                "data_key": "product.subcategory.category.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Customer": {
+                "data": "customers",
+                "type": "select",
+                "label": "Cliente",
+                "data_key": "order.branch.company.customer_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Trademark": {
+                "data": "trademarks",
+                "type": "select",
+                "label": "Marca",
+                "data_key": "product.trademark_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Warehouse": {
+                "data": "warehouses",
+                "type": "select",
+                "label": "Bodega",
+                "data_key": "warehouse_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Collection": {
+                "data": "collections",
+                "type": "select",
+                "label": "Correría",
+                "data_key": "order.collection_id",
+                "required_export": true,
+                "show_by_default": true
+            },
+            "App\\Models\\Department": {
+                "data": "departments",
+                "type": "morph",
+                "label": "Departamento",
+                "morph": {
+                    "App\\Models\\City": "department_id",
+                    "App\\Models\\Department": "id"
+                },
+                "data_key": "order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Headquarter": {
+                "data": "headquarters",
+                "type": "select",
+                "label": "Sede",
+                "data_key": "order.headquarter_id",
+                "required": true,
+                "required_export": true,
+                "show_by_default": true,
+                "own_headquarters": true
+            },
+            "App\\Models\\Subcategory": {
+                "data": "subcategories",
+                "type": "select",
+                "label": "Subcategoría",
+                "data_key": "product.subcategory_id",
+                "show_by_default": false
+            }
+        },
+        "paginate": true,
+        "service": null
+    }
+}

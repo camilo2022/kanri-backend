@@ -14,6 +14,7 @@ use App\Models\Supply;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductionOrderSheetService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -51,7 +52,7 @@ class ProductionOrderUpdateRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:production_orders,id'],
-            'efficiency' => ['sometimes', 'required', 'numeric', 'min:1'],
+            'efficiency' => ['sometimes', 'required', 'numeric', 'min:1', 'max:100'],
             'cut' => ['sometimes', 'required', 'string', 'regex:/^[A-Z]$/'],
             'fabric_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
             'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
@@ -76,8 +77,8 @@ class ProductionOrderUpdateRequest extends FormRequest
             'removed_details.*.model_id' => ['required', 'integer'],
             'removed_details.*.destination' => ['nullable', 'string', 'in:NACIONAL,MEDELLIN,STARA'],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.*.large' => ['required', 'numeric'],
-            'settings.*.quantity' => ['required', 'integer', 'min:1', 'distinct'],
+            'settings.*.large' => ['required', 'numeric', 'gt:0', 'max:100'],
+            'settings.*.quantity' => ['required', 'integer', 'min:1', 'max:100000', 'distinct'],
             'strokes_file' => ['nullable', 'array'],
             'strokes_file.file' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
         ];
@@ -124,7 +125,7 @@ class ProductionOrderUpdateRequest extends FormRequest
     private function traceLines(mixed $lines): array
     {
         return collect(json_decode(json_encode($lines), true) ?? [])
-            ->filter(fn ($line) => is_array($line))
+            ->filter(fn ($line) => is_array($line) && array_key_exists('large', $line))
             ->map(fn ($line) => (float) ($line['large'] ?? 0).'|'.(int) ($line['quantity'] ?? 0))
             ->sort()
             ->values()
@@ -145,6 +146,10 @@ class ProductionOrderUpdateRequest extends FormRequest
             }
 
             if ($this->boolean('reasigned_curve')) {
+                if ($receiver_error = app(ProductionOrderCurveService::class)->receiverError($this->has('status') ? $this->input('status') : $order->status)) {
+                    $validator->errors()->add('reassigned_origins', $receiver_error);
+                }
+
                 $started_orders = app(ProductionOrderCurveService::class)->startedAmong(collect($this->input('reassigned_origins'))->pluck('production_order_id')->all());
 
                 $reassign_origins = $this->input('reassigned_origins');
@@ -186,6 +191,12 @@ class ProductionOrderUpdateRequest extends FormRequest
                 $validator->errors()->add('status', 'Una orden cancelada no se puede reactivar.');
             }
 
+            // Un lote no pasa a Aprobado si su ficha técnica no está En revisión o Aprobado
+            if ($this->has('status') && $this->input('status') === ProductionOrder::APPROVED && $order->status !== ProductionOrder::APPROVED
+                && $sheet_error = app(ProductionOrderSheetService::class)->approvalError($order->technical_sheet_id)) {
+                $validator->errors()->add('status', $sheet_error);
+            }
+
             if ($curve_service->isStarted($order->id)) {
                 foreach ($curve_service->startedChanges($order, $this->has('status') ? $this->input('status') : null, $details, $this->boolean('reasigned_curve'), $this->has('cut') ? $this->input('cut') : null) as $change) {
                     $validator->errors()->add(match ($change['field']) {
@@ -225,6 +236,13 @@ class ProductionOrderUpdateRequest extends FormRequest
                     }
                 }
 
+                // Quitar destinos no deja el lote sin unidades (si además recibe curva de otro lote, esas unidades entran después)
+                if ($plan['zero_products'] && ! $this->boolean('reasigned_curve') && $empty_error = $curve_service->emptyCurveError($order->id, $details, $plan['zero_products'])) {
+                    foreach (ProductionOrderDetail::whereIn('id', $plan['zero_products'])->pluck('destination') as $destination) {
+                        $validator->errors()->add('production_order_details.'.Product::class.".$destination.model_id", $empty_error);
+                    }
+                }
+
                 if ($curve_service->isStarted($order->id)) {
                     foreach (ProductionOrderDetail::whereIn('id', $plan['zero_products'])->pluck('destination') as $destination) {
                         $validator->errors()->add('production_order_details.'.Product::class.".$destination.model_id", 'No se puede quitar este destino: el lote ya se empezó a trabajar.');
@@ -259,7 +277,7 @@ class ProductionOrderUpdateRequest extends FormRequest
             // Lugar de producción y proveedor van en pareja: el satélite exige proveedor y en BLESS no aplica
             if ($this->has('production_place') || $this->has('supplier_id')) {
                 if ($place === ProductionOrder::SATELITE && empty($supplier_id)) {
-                    $validator->errors()->add('supplier_id', 'Es obligatorio para la producción en satélite.');
+                    $validator->errors()->add('supplier_id', 'Debes elegir el satélite.');
                 }
 
                 if ($place === ProductionOrder::BLESS && $this->has('supplier_id') && ! empty($this->input('supplier_id'))) {
@@ -381,6 +399,10 @@ class ProductionOrderUpdateRequest extends FormRequest
                         );
                     }
 
+                    if ($product_error = app(ProductionOrderSheetService::class)->productError($order->technical_sheet, $destination, $detail['model_id'])) {
+                        $validator->errors()->add("production_order_details.$model.$destination.model_id", $product_error);
+                    }
+
                     if (array_sum(array_column($detail['sizes'], 'quantity')) === 0) {
                         $validator->errors()->add(
                             "production_order_details.$model.$destination.model_id",
@@ -417,7 +439,7 @@ class ProductionOrderUpdateRequest extends FormRequest
                             $rows = [];
 
                             if (collect($detail['rows'])->flatMap(fn ($row) => $row['sizes'] ?? [])->sum('quantity') <= 0) {
-                                $validator->errors()->add("production_order_details.fabric.rows", 'La tela debe tener cantidades por talla.');
+                                $validator->errors()->add('production_order_details.fabric.rows', 'La tela debe tener cantidades por talla.');
                             }
 
                             foreach ($detail['rows'] as $i => $row) {
@@ -456,7 +478,7 @@ class ProductionOrderUpdateRequest extends FormRequest
                             }
                         }
                     } elseif ((int) $detail['model_id'] === $fabric_id) {
-                        $validator->errors()->add("production_order_details.fabric.rows", 'La tela debe tener cantidades por talla.');
+                        $validator->errors()->add('production_order_details.fabric.rows', 'La tela debe tener cantidades por talla.');
                     } else {
                         $supply = Supply::find($detail['model_id']);
 
@@ -486,31 +508,9 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                         $supply_quantity = (float) data_get($supply, 'settings.values.meters', 0);
 
-                        $used_quantity_query = ProductionOrderDetail::query()
-                            ->where('model_type', Supply::class)
-                            ->where('model_id', $detail['model_id']);
+                        $available_quantity = round($supply_quantity - $supply->committedMeters($this->route('id') ? (int) $this->route('id') : null), 2);
 
-                        if ($this->route('id')) {
-                            $production_order_id = $this->route('id');
-
-                            $used_quantity_query->where(function ($query) use ($production_order_id) {
-                                $query->where('production_order_id', '!=', $production_order_id);
-                            });
-                        }
-
-                        $used_quantity = $used_quantity_query
-                            ->get()
-                            ->sum(function ($production_detail) {
-                                return (float) data_get(
-                                    $production_detail,
-                                    'settings.quantity',
-                                    0
-                                );
-                            });
-
-                        $available_quantity = $supply_quantity - $used_quantity;
-
-                       if ($quantity > $available_quantity) {
+                        if ($quantity > $available_quantity) {
                             $validator->errors()->add(
                                 "production_order_details.$index.settings.quantity",
                                 "La cantidad solicitada ({$quantity}) supera la cantidad disponible del rollo ({$available_quantity})."
@@ -520,8 +520,8 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                 }
 
-                if ($model === Piece::class && (! is_numeric($quantity) || $quantity <= 0)) {
-                    $validator->errors()->add("production_order_details.$index.settings.quantity", 'La cantidad de la pieza debe ser un valor numérico mayor que cero.');
+                if ($model === Piece::class && $piece_error = app(ProductionOrderSheetService::class)->pieceQuantityError($quantity)) {
+                    $validator->errors()->add("production_order_details.$index.settings.quantity", $piece_error);
                 }
 
                 if ($model === Color::class) {

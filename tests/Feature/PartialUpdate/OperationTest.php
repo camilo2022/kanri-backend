@@ -39,7 +39,7 @@ class OperationTest extends TestCase
 
     private function subprocess(string $name, string $flow): Subprocess
     {
-        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['operations' => true, 'operation_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
+        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST '.$name, 'settings' => ['operations' => true, 'operation_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
         $subprocess->process()->sync([$this->process->id]);
 
         return $subprocess;
@@ -47,7 +47,7 @@ class OperationTest extends TestCase
 
     private function operation(Subprocess $subprocess, string $name, array $settings = []): Operation
     {
-        $operation = $this->make('Operation', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['in_technical_sheet' => true, 'in_production_order' => false]]);
+        $operation = $this->make('Operation', ['name' => $name, 'description' => 'ZTEST '.$name, 'settings' => $settings + ['in_technical_sheet' => true, 'in_production_order' => true]]);
         $operation->subprocess()->sync([$subprocess->id]);
 
         return $operation;
@@ -77,7 +77,7 @@ class OperationTest extends TestCase
 
     private function settings(array $override = []): array
     {
-        return $override + ['in_technical_sheet' => true, 'in_production_order' => false, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
+        return $override + ['in_technical_sheet' => true, 'in_production_order' => true, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
     }
 
     public function test_name_description_and_settings_change_alone_and_the_chains_stay(): void
@@ -209,7 +209,7 @@ class OperationTest extends TestCase
         $this->edit($operation, [])->assertStatus(422)->assertJsonPath('errors.fields.0', 'No enviaste ningún campo para actualizar.');
         $this->edit($operation, [
             'name' => ' ZTEST OPERACION UNO ',
-            'description' => 'ZTEST',
+            'description' => $operation->description,
             'settings' => $this->settings(),
             'after_operations' => [$next->id],
             'before_operations' => [],
@@ -226,7 +226,7 @@ class OperationTest extends TestCase
         $this->edit($operation, [
             'subprocess_id' => $this->sequence->id,
             'name' => 'ZTEST OPERACION UNO',
-            'description' => 'ZTEST',
+            'description' => $operation->description,
             'after_operations' => [$next->id],
             'after_subprocesses' => [],
             'settings' => $this->settings(),

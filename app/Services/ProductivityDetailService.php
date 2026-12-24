@@ -18,13 +18,13 @@ use App\Models\Subprocess;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use Carbon\Carbon;
+use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use OwenIt\Auditing\Contracts\Auditor;
-use DomainException;
 
 /**
  * Registro de trabajo en un puesto (escaneo del QR del puesto → referencia → empleados → iniciar → paradas →
@@ -582,6 +582,76 @@ class ProductivityDetailService
     }
 
     /**
+     * Subprocesos con los que nace una ficha además de los que trae, de cada proceso de la ficha: los automáticos que
+     * aplican (en Lavandería la línea básica: LAVADO 1, CENTRIFUGADO 1…) y, si el proceso va en secuencia, el subproceso
+     * «según la ficha» por donde empieza su cadena (MANUALIDADES SIN QUÍMICOS), salvo que la ficha traiga una operación
+     * que abre la línea después de él (RESINA). Van sin operaciones y con el estado de su proceso.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function sheetDefaultDetails(array $technical_sheet_details, ?int $wash_tone_id): array
+    {
+        $sent = collect($technical_sheet_details)->filter(fn ($detail) => is_array($detail));
+        $keys = $sent->map(fn ($detail) => ($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''))->unique()->values();
+        $processes = Process::with(['subprocesses'])
+            ->whereIn('id', $sent->where('model_type', Process::class)->pluck('model_id'))
+            ->get();
+        $subprocesses = $processes->flatMap(fn (Process $process) => $process->subprocesses
+            ->map(fn (Subprocess $subprocess) => ['subprocess' => $subprocess, 'process' => $process, 'status' => $sent->where('model_type', Process::class)->firstWhere('model_id', $process->id)['status'] ?? TechnicalSheetDetail::PENDING]));
+        $missing = fn (array $item) => ! $keys->contains(Subprocess::class.':'.$item['subprocess']->id);
+        $detail = fn (array $item) => [
+            'model_type' => Subprocess::class,
+            'model_id' => $item['subprocess']->id,
+            'status' => $item['status'],
+            'settings' => [
+                'dinamic' => [...(array) ($item['subprocess']->settings->schema->dinamic ?? []), 'insert_values' => false, 'values' => []],
+                'static' => [...(array) ($item['subprocess']->settings->schema->static ?? []), 'insert_values' => false, 'values' => (object) []],
+            ],
+        ];
+
+        $starts = $subprocesses
+            ->filter(fn (array $item) => $missing($item) && $this->startsChain($item['subprocess'], $item['process']) && $this->lineOpenersOver($item['subprocess'], $keys)->isEmpty())
+            ->values();
+        $keys = $keys->concat($starts->map(fn (array $item) => Subprocess::class.':'.$item['subprocess']->id));
+        $automatic = $subprocesses
+            ->filter(fn (array $item) => $missing($item) && ! ($item['subprocess']->settings->in_technical_sheet ?? false) && $this->sheetSubprocessApplies($item['subprocess'], $keys, $wash_tone_id))
+            ->values();
+
+        return $starts->concat($automatic)->map($detail)->all();
+    }
+
+    /**
+     * ¿Es el subproceso «según la ficha» por donde empieza la cadena de su proceso? El proceso va en secuencia, no tiene
+     * anteriores (los regresos no cuentan) y sí siguientes.
+     */
+    public function startsChain(Subprocess $subprocess, Process $process): bool
+    {
+        return ($subprocess->settings->in_technical_sheet ?? false)
+            && $this->inSequence($process, 'subprocess_flow')
+            && $this->beforeSubprocesses($subprocess)->isEmpty()
+            && $subprocess->after_subprocesses()->exists();
+    }
+
+    /**
+     * Operaciones que la ficha trae y abren la línea en un siguiente del subproceso (RESINA → LAVADO 1 frente a
+     * MANUALIDADES SIN QUÍMICOS → LAVADO 1): con ellas el lote empieza ahí y no pasa por este subproceso.
+     *
+     * @param  Collection<int, string>  $keys  «Modelo:id» de lo que la ficha tendrá marcado
+     */
+    public function lineOpenersOver(Subprocess $subprocess, Collection $keys): Collection
+    {
+        if (! ($subprocess->settings->in_technical_sheet ?? false)) {
+            return collect();
+        }
+
+        return $subprocess->after_subprocesses()->get()
+            ->flatMap(fn (Subprocess $after) => $after->before_operations()->get())
+            ->filter(fn (Operation $operation) => $keys->contains(Operation::class.':'.$operation->id))
+            ->unique('id')
+            ->values();
+    }
+
+    /**
      * Puestos donde se registra el trabajo de un subproceso: él mismo o sus últimas operaciones.
      */
     protected function leaves(Subprocess $subprocess): Collection
@@ -770,6 +840,27 @@ class ProductivityDetailService
                 : "{$model->name} va en secuencia después de {$names}: para registrarlo en la ficha, debe tener al menos uno de ellos.";
         }
 
+        // Con una operación que abre la línea (RESINA → LAVADO 1) el lote empieza ahí: la ficha no puede traer además el
+        // subproceso que va antes de ese siguiente (MANUALIDADES SIN QUÍMICOS), ni él ni sus operaciones
+        $subprocesses = $keys
+            ->map(fn (string $key) => explode(':', $key))
+            ->map(fn (array $key) => match ($key[0]) {
+                Subprocess::class => Subprocess::find($key[1] ?? null),
+                Operation::class => Operation::find($key[1] ?? null)?->subprocess()->first(),
+                default => null,
+            })
+            ->filter()
+            ->unique('id');
+
+        foreach ($subprocesses as $subprocess) {
+            $openers = $this->lineOpenersOver($subprocess, $keys)->reject(fn (Operation $operation) => $operation->subprocess()->first()?->id === $subprocess->id);
+
+            if ($openers->isNotEmpty()) {
+                $names = $openers->pluck('name')->implode(' o ');
+                $errors[(int) $subprocess->id] = "Si lleva {$names}, no puede llevar {$subprocess->name}: quítalo de la ficha.";
+            }
+        }
+
         return $errors;
     }
 
@@ -787,7 +878,7 @@ class ProductivityDetailService
         $production_order->loadMissing(['technical_sheet' => ['product']]);
         $lot = collect([$production_order->technical_sheet?->product?->code, $production_order->cut])->filter()->implode('-');
 
-        $groups = $this->previousInRoute($production_order, $workstation, $process)->map(fn (Model $previous) => collect([$previous]));
+        $groups = $this->previousGroups($production_order, $workstation, $process);
         $own_process = $process ?? $this->processOfWorkstation($workstation);
 
         if ($own_process && $this->typedUnits($own_process, $workstation)) {
@@ -939,14 +1030,48 @@ class ProductivityDetailService
      */
     public function previousMissing(ProductionOrder $production_order, Model $workstation, Process $process, ?int $productivity_id = null): Collection
     {
-        return $this->previousInRoute($production_order, $workstation, $process)
-            ->reject(fn (Model $previous) => ProductivityDetail::where('model_type', $previous::class)
+        return $this->previousMissingGroups($production_order, $workstation, $process, $productivity_id)->pluck('step');
+    }
+
+    /**
+     * Lo mismo que previousMissing, por paso: el paso que falta (el subproceso, si la ficha no le marca operaciones) y los
+     * puestos donde se cumple; con uno de ellos programado o trabajado, el paso ya no falta.
+     *
+     * @return Collection<int, array{step: Model, workstations: Collection<int, Model>}>
+     */
+    public function previousMissingGroups(ProductionOrder $production_order, Model $workstation, Process $process, ?int $productivity_id = null): Collection
+    {
+        return $this->previousGroups($production_order, $workstation, $process)
+            ->reject(fn (Collection $group) => $group->contains(fn (Model $previous) => ProductivityDetail::where('model_type', $previous::class)
                 ->where('model_id', $previous->id)
                 ->where('production_order_id', $production_order->id)
                 ->when($productivity_id, fn ($query) => $query->where(fn ($rows) => $rows
                     ->where('productivity_id', '!=', $productivity_id)
                     ->orWhereNotNull('settings->scanned_at')))
-                ->exists())
+                ->exists()))
+            ->map(fn (Collection $group) => [
+                'step' => $group->count() > 1 ? ($this->routeStep($production_order, $group->first(), $process) ?? $group->first()) : $group->first(),
+                'workstations' => $group->values(),
+            ])
+            ->values();
+    }
+
+    /**
+     * Anteriores de la cadena agrupados por paso de la ruta: las operaciones de un subproceso al que la ficha no le marca
+     * ninguna son un solo paso (LAVADO 1 sin operaciones elegidas) y se cumple en cualquiera de ellas; lo demás, cada uno
+     * es su propio paso.
+     *
+     * @return Collection<int, Collection<int, Model>>
+     */
+    protected function previousGroups(ProductionOrder $production_order, Model $workstation, ?Process $process): Collection
+    {
+        return $this->previousInRoute($production_order, $workstation, $process)
+            ->groupBy(function (Model $previous) use ($production_order, $process) {
+                $step = $process ? ($this->routeStep($production_order, $previous, $process) ?? $previous) : $previous;
+
+                return $step::class.':'.$step->id;
+            })
+            ->map(fn (Collection $group) => $group->values())
             ->values();
     }
 
@@ -1695,7 +1820,32 @@ class ProductivityDetailService
             'type' => $stop->settings->type ?? ProductivityDetailModel::UNPROGRAMMED,
             'start' => $stop->settings->start,
             'end' => $stop->settings->end ?? $end->format('Y-m-d H:i:s'),
+            'people' => $stop->settings->people ?? null,
         ]);
+    }
+
+    /**
+     * Minutos-persona parados: en cada tramo entre inicios y fines de parada paran todas las personas del registro si
+     * alguna parada es de todo el registro (sin `people`), o las de las paradas parciales sumadas, sin pasar del total.
+     */
+    protected function deadPeopleMinutes(Collection $stops, int $people): float
+    {
+        $points = $stops->flatMap(fn ($stop) => [$stop['start'], $stop['end']])->unique()->sort()->values();
+        $dead = 0;
+
+        foreach ($points as $index => $from) {
+            $to = $points[$index + 1] ?? null;
+            $active = $to === null ? collect() : $stops->filter(fn ($stop) => $stop['start'] <= $from && $stop['end'] >= $to);
+
+            if ($active->isEmpty()) {
+                continue;
+            }
+
+            $stopped = $active->contains(fn ($stop) => empty($stop['people'])) ? $people : min($people, (int) $active->sum('people'));
+            $dead += $this->minutes(Carbon::parse($from), Carbon::parse($to)) * $stopped;
+        }
+
+        return $dead;
     }
 
     /**
@@ -1757,12 +1907,12 @@ class ProductivityDetailService
 
         // Por unidades la regla es lo que tarda una unidad: el estándar se multiplica por lo que hizo el registro (con
         // el +1, o la curva que se registra al finalizar en ETIQUETADO)
-        $by_units = $detail->model && $this->measuredByUnits($detail->model);
+        $by_units = $this->detailMeasuredByUnits($detail);
         $units = $by_units ? ($units ?? $this->producedBy($detail)) : null;
 
         $duration = $this->minutes($start, $end);
         $available = $duration * $people;
-        $dead_people = $dead * $people;
+        $dead_people = $this->deadPeopleMinutes($stops, $people);
         $worked = $available - $dead_people;
         // Por unidades la regla es lo que tarda una persona en una unidad: el estándar en minutos-persona es eso × unidades
         $standard_people = $standard === null ? null : ($by_units ? $standard * $units : $standard * $people);
@@ -1966,6 +2116,17 @@ class ProductivityDetailService
         $multiplier = $this->multiplierOf($workstation);
 
         return $multiplier ? array_merge($multiplier, ['factor' => $this->factor($production_order, $workstation, $manual)]) : null;
+    }
+
+    /**
+     * Si el registro se mide por unidades: la medición congelada en el trabajo (`settings.standard.measurement`) y, si no la
+     * tiene, la del puesto hoy. Así cambiar la configuración del proceso no cambia la eficiencia de los registros viejos.
+     */
+    public function detailMeasuredByUnits(ProductivityDetail $detail): bool
+    {
+        $stored = $detail->settings->standard->measurement ?? null;
+
+        return $stored !== null ? $stored === 'units' : (bool) ($detail->model && $this->measuredByUnits($detail->model));
     }
 
     public function measuredByUnits(Model $workstation): bool
@@ -2574,7 +2735,7 @@ class ProductivityDetailService
      * Pasos de un proceso en la línea de trabajo de la ficha: sus subprocesos en el orden de la cadena (siguientes, sin
      * regresos) que la ruta del lote lleva (marcados en la ficha, automáticos y flechas por tono) y, de cada uno, las
      * operaciones que la ficha marca, también si se desactivaron en el catálogo después (la ficha las guarda por id). Si
-     * no marca ninguna, las que la ruta toma; un subproceso sin operaciones es un paso por sí mismo.
+     * no marca ninguna, el subproceso es un paso por sí mismo: nunca se agregan operaciones que la ficha no trae.
      *
      * @return array<int, array{name: string, group: ?string}>
      */
@@ -2601,14 +2762,9 @@ class ProductivityDetailService
 
         return $ordered
             ->filter(fn (Subprocess $subprocess) => $this->routeStep($production_order, $subprocess, $process, $marked))
-            ->flatMap(function (Subprocess $subprocess) use ($production_order, $process, $marked) {
-                $operations = $subprocess->operations()->withTrashed()->get();
-                $chosen = $operations->filter(fn (Operation $operation) => $marked->contains(Operation::class.':'.$operation->id));
-
-                if ($chosen->isEmpty()) {
-                    $chosen = $operations->whereNull('deleted_at')
-                        ->filter(fn (Operation $operation) => $this->routeStep($production_order, $operation, $process, $marked));
-                }
+            ->flatMap(function (Subprocess $subprocess) use ($marked) {
+                $chosen = $subprocess->operations()->withTrashed()->get()
+                    ->filter(fn (Operation $operation) => $marked->contains(Operation::class.':'.$operation->id));
 
                 return $chosen->isEmpty()
                     ? [['name' => $subprocess->name, 'group' => null]]

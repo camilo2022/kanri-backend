@@ -23,6 +23,8 @@ class SupplierTypeCollection extends ResourceCollection
                     'updated_at' => $this->formatDate($supplier_type->updated_at),
                     'deleted_at' => $this->formatDate($supplier_type->deleted_at),
                     'settings' => $supplier_type->settings,
+                    'active_suppliers' => $supplier_type->suppliers()->count(),
+                    'restorable_suppliers' => $supplier_type->deleted_at ? $supplier_type->suppliers()->onlyTrashed()->where('subitems.deleted_at', $supplier_type->deleted_at)->count() : 0,
                     'item' => $supplier_type->item,
                 ];
             }),

@@ -138,7 +138,7 @@ class RunAssistantTurn implements ShouldQueue
                 'reply' => ['type' => 'text', 'text' => $text]
                     + ($tables || $links || $clarification || $action ? ['message_id' => ($tables ?? $links ?? $clarification ?? $action)['message_id']] : [])
                     + ($clarification ? ['clarification' => $clarification['clarification']] : [])
-                    + ($action ? ['action' => $action['action']] : [])
+                    + ($action ? array_filter(['action' => $action['action'], 'actions' => $action['actions'] ?: null, 'action_failures' => $action['failures'] ?: null, 'pending_count' => $action['pending'] ?: null], fn ($value) => $value !== null) : [])
                     + ($tables ? ['tables' => $tables['tables']] : [])
                     + ($links ? ['links' => $links['links']] : []),
                 'usage' => $service->usage($user),

@@ -7,6 +7,7 @@ use App\Http\Resources\Audit\AuditCollection;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\Stop;
+use App\Models\Supplier;
 use App\Support\AuditResolver;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -33,7 +34,7 @@ use OwenIt\Auditing\Models\Audit;
  *                 type="object",
  *
  *                 @OA\Property(property="id", type="integer", example=1842),
- *                 @OA\Property(property="event", type="string", description="Tipo de cambio, o `units` para un bloque de +1 y −1.", enum={"created", "updated", "deleted", "restored", "attach", "detach", "sync", "units"}, example="updated"),
+ *                 @OA\Property(property="event", type="string", description="Tipo de cambio (`deactivated` y `activated` son el borrado lógico y su restauración), o `units` para un bloque de +1 y −1.", enum={"created", "updated", "deleted", "restored", "deactivated", "activated", "attach", "detach", "sync", "units"}, example="updated"),
  *                 @OA\Property(property="clicks", type="object", nullable=true, description="Solo en `units`: clics del bloque.", @OA\Property(property="plus", type="integer", example=84), @OA\Property(property="minus", type="integer", example=2)),
  *                 @OA\Property(property="started_at", type="string", nullable=true, description="Solo en `units`: hora del primer clic.", example="2026-10-28 17:46:57"),
  * *                 @OA\Property(property="record", type="string", nullable=true, description="Nombre del registro modificado.", example="BO100000"),
@@ -1033,7 +1034,7 @@ class AuditController extends Controller
         try {
             $model = $request->route('model');
             $record = AuditResolver::queryOf($model)->findOrFail($id);
-            $blocks = $this->timeline_block($record instanceof Productivity ? $record->auditTrail() : [$model => [$record->id]]);
+            $blocks = $this->timeline_block($record instanceof Productivity || $record instanceof Supplier ? $record->auditTrail() : [$model => [$record->id]]);
 
             $page = Audit::query()->fromSub($blocks, 'blocks')
                 ->selectRaw('MIN(id) as first_id, MAX(id) as last_id, MAX(is_click) as is_click, SUM(is_plus) as plus, SUM(is_minus) as minus, MAX(created_at) as last_at')

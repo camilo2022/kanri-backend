@@ -35,7 +35,7 @@ class StopTypeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,'.StopType::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.StopType::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.StopType::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.has_defined_time_range' => ['required_with:settings', 'boolean'],
         ];
@@ -65,6 +65,14 @@ class StopTypeUpdateRequest extends FormRequest
             }
 
             $record = \App\Models\StopType::find($this->route('id'));
+
+            if ($this->has('settings.has_defined_time_range')
+                && $this->boolean('settings.has_defined_time_range') !== (bool) data_get($record?->settings, 'has_defined_time_range', false)
+                && $record?->stops()->withTrashed()->exists()) {
+                $validator->errors()->add('settings.has_defined_time_range', 'No se puede cambiar: el tipo ya tiene paradas.');
+
+                return;
+            }
 
             if (app(PartialUpdateService::class)->unchanged($record, $this->only(['name', 'description', 'settings']))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');

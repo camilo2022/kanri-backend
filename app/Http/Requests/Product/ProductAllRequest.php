@@ -68,5 +68,12 @@ class ProductAllRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge(['with_trashed' => $this->boolean('with_trashed')]);
+
+        // Por la URL llegan como texto ("true"), que la regla boolean no acepta
+        foreach (['original', 'with_orders', 'sheet_not_pending'] as $filter) {
+            if ($this->has($filter)) {
+                $this->merge([$filter => $this->boolean($filter)]);
+            }
+        }
     }
 }

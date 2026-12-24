@@ -41,12 +41,12 @@ class WorkflowStoreTest extends TestCase
 
     private function process(string $name, string $flow = 'sequence'): Process
     {
-        return $this->make('Process', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['subprocesses' => true, 'subprocess_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
+        return $this->make('Process', ['name' => $name, 'description' => $name, 'settings' => ['subprocesses' => true, 'subprocess_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
     }
 
     private function subprocess(Process $process, string $name, string $flow = 'sequence'): Subprocess
     {
-        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['operations' => true, 'operation_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
+        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => $name, 'settings' => ['operations' => true, 'operation_flow' => $flow, 'in_technical_sheet' => false, 'in_production_order' => false]]);
         $subprocess->process()->sync([$process->id]);
 
         return $subprocess;
@@ -54,7 +54,7 @@ class WorkflowStoreTest extends TestCase
 
     private function operation(Subprocess $subprocess, string $name): Operation
     {
-        $operation = $this->make('Operation', ['name' => $name, 'description' => 'ZTEST', 'settings' => ['in_technical_sheet' => false, 'in_production_order' => false]]);
+        $operation = $this->make('Operation', ['name' => $name, 'description' => $name, 'settings' => ['in_technical_sheet' => false, 'in_production_order' => false]]);
         $operation->subprocess()->sync([$subprocess->id]);
 
         return $operation;
@@ -64,7 +64,7 @@ class WorkflowStoreTest extends TestCase
     {
         return $override + [
             'name' => 'ZTEST PROCESO NUEVO',
-            'description' => 'ZTEST',
+            'description' => 'ZTEST PROCESO NUEVO',
             'after_processes' => [],
             'settings' => ['subprocesses' => false, 'in_technical_sheet' => false, 'in_production_order' => false],
         ];
@@ -75,9 +75,9 @@ class WorkflowStoreTest extends TestCase
         return $override + [
             'process_id' => $process->id,
             'name' => 'ZTEST SUBPROCESO NUEVO',
-            'description' => 'ZTEST',
+            'description' => 'ZTEST SUBPROCESO NUEVO',
             'after_subprocesses' => [],
-            'settings' => ['operations' => false, 'in_technical_sheet' => false, 'in_production_order' => false],
+            'settings' => ['operations' => false, 'in_technical_sheet' => false, 'in_production_order' => true],
         ];
     }
 
@@ -86,8 +86,8 @@ class WorkflowStoreTest extends TestCase
         return $override + [
             'subprocess_id' => $subprocess->id,
             'name' => 'ZTEST OPERACION NUEVA',
-            'description' => 'ZTEST',
-            'settings' => ['in_technical_sheet' => false, 'in_production_order' => false],
+            'description' => 'ZTEST OPERACION NUEVA',
+            'settings' => ['in_technical_sheet' => false, 'in_production_order' => true],
         ];
     }
 
@@ -109,7 +109,7 @@ class WorkflowStoreTest extends TestCase
 
         $this->post_to('Process', $this->processBody(['name' => 'ZTEST PROCESO EXISTENTE']))->assertStatus(422)->assertJsonValidationErrors(['name']);
         $this->post_to('Process', $this->processBody(['settings' => ['subprocesses' => false]]))->assertStatus(422)->assertJsonValidationErrors(['settings.in_technical_sheet', 'settings.in_production_order']);
-        $this->post_to('Process', $this->processBody(['settings' => ['subprocesses' => true, 'in_technical_sheet' => false, 'in_production_order' => false]]))->assertStatus(422)->assertJsonValidationErrors(['settings.subprocess_flow']);
+        $this->post_to('Process', $this->processBody(['settings' => ['subprocesses' => true, 'in_technical_sheet' => false, 'in_production_order' => true, 'productivity_measurement' => 'lots']]))->assertStatus(422)->assertJsonValidationErrors(['settings.subprocess_flow']);
     }
 
     public function test_a_subprocess_is_created_with_siblings_as_next_in_a_sequence(): void
@@ -172,7 +172,71 @@ class WorkflowStoreTest extends TestCase
         $this->post_to('Operation', $this->operationBody($in_parallel, ['before_operations' => [$parallel_operation->id]]))->assertSuccessful();
 
         // Subprocesos siguientes: del mismo proceso
-        $this->post_to('Operation', $this->operationBody($in_sequence, ['name' => 'ZTEST OPERACION D', 'after_subprocesses' => [$foreign_subprocess->id]]))->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses.0']);
+        $this->post_to('Operation', $this->operationBody($in_sequence, ['name' => 'ZTEST OPERACION D', 'description' => 'ZTEST OPERACION D', 'after_subprocesses' => [$foreign_subprocess->id]]))->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses.0']);
+    }
+
+    public function test_a_process_outside_the_production_order_takes_no_productivity_data(): void
+    {
+        $outside = ['subprocesses' => true, 'in_technical_sheet' => false, 'in_production_order' => false];
+
+        $this->post_to('Process', $this->processBody(['settings' => $outside + ['subprocess_flow' => 'sequence', 'productivity_measurement' => 'units', 'any_workstation' => true, 'reprocesses' => true]]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['settings.subprocess_flow', 'settings.productivity_measurement', 'settings.any_workstation', 'settings.reprocesses']);
+        $this->assertNull(Process::where('name', 'ZTEST PROCESO NUEVO')->first());
+
+        // Sin pertenecer a la orden no se pide cómo trabajan sus subprocesos; perteneciendo, sí
+        $this->post_to('Process', $this->processBody(['settings' => ['in_production_order' => true, 'productivity_measurement' => 'units'] + $outside]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['settings.subprocess_flow']);
+        $this->post_to('Process', $this->processBody(['settings' => $outside + ['any_workstation' => false, 'reprocesses' => false, 'subprocess_flow' => null]]))->assertSuccessful();
+    }
+
+    public function test_a_subprocess_outside_the_production_order_takes_no_productivity_nor_sequence(): void
+    {
+        $process = $this->process('ZTEST PROCESO SECUENCIA');
+        $sibling = $this->subprocess($process, 'ZTEST SUBPROCESO HERMANO');
+        $outside = ['operations' => false, 'in_technical_sheet' => false, 'in_production_order' => false];
+
+        $this->post_to('Subprocess', $this->subprocessBody($process, [
+            'after_subprocesses' => [$sibling->id],
+            'settings' => $outside + ['productivity_measurement' => 'units', 'units_entry' => 'plus', 'only_after_previous' => true],
+        ]))->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses', 'settings.productivity_measurement', 'settings.units_entry', 'settings.only_after_previous']);
+
+        $this->post_to('Subprocess', $this->subprocessBody($process, ['settings' => $outside + ['productivity_measurement' => null, 'only_after_previous' => false]]))->assertSuccessful();
+    }
+
+    public function test_an_operation_outside_the_production_order_takes_no_productivity_nor_sequence(): void
+    {
+        $process = $this->process('ZTEST PROCESO SECUENCIA');
+        $subprocess = $this->subprocess($process, 'ZTEST SUBPROCESO UNO');
+        $next_subprocess = $this->subprocess($process, 'ZTEST SUBPROCESO DOS');
+        $sibling = $this->operation($subprocess, 'ZTEST OPERACION HERMANA');
+        $outside = ['in_technical_sheet' => false, 'in_production_order' => false];
+
+        $this->post_to('Operation', $this->operationBody($subprocess, [
+            'after_operations' => [$sibling->id],
+            'after_subprocesses' => [$next_subprocess->id],
+            'settings' => $outside + ['productivity_measurement' => 'units', 'time_multiplier' => 'buttons'],
+        ]))->assertStatus(422)->assertJsonValidationErrors(['after_operations', 'after_subprocesses', 'settings.productivity_measurement', 'settings.time_multiplier']);
+
+        $this->post_to('Operation', $this->operationBody($subprocess, ['settings' => $outside]))->assertSuccessful();
+    }
+
+    public function test_leaving_the_production_order_needs_the_productivity_and_sequence_emptied(): void
+    {
+        $process = $this->process('ZTEST PROCESO SECUENCIA');
+        $first = $this->subprocess($process, 'ZTEST SUBPROCESO PRIMERO');
+        $second = $this->subprocess($process, 'ZTEST SUBPROCESO SEGUNDO');
+        $first->after_subprocesses()->sync([$second->id]);
+        $settings = ['operations' => false, 'in_technical_sheet' => false, 'in_production_order' => false];
+
+        $this->actingAsUpdater('Subprocess');
+
+        // Solo la configuración: los siguientes guardados siguen ahí y no pertenece a la orden
+        $this->putJson($this->updateUri('Subprocess', $first), ['settings' => $settings])->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses']);
+        $this->putJson($this->updateUri('Subprocess', $first), ['settings' => $settings, 'after_subprocesses' => []])->assertSuccessful();
+        $this->assertSame([], $first->fresh()->after_subprocesses()->pluck('subitems.id')->all());
+        $this->assertFalse($first->fresh()->settings->in_production_order);
     }
 
     public function test_a_subprocess_chain_cannot_form_a_cycle_when_created_through_an_edit_of_the_next_one(): void
@@ -183,7 +247,7 @@ class WorkflowStoreTest extends TestCase
         $first->after_subprocesses()->sync([$second->id]);
 
         $this->actingAsUpdater('Subprocess');
-        $body = ['process_id' => $process->id, 'name' => $second->name, 'description' => 'ZTEST', 'after_subprocesses' => [$first->id], 'settings' => ['operations' => true, 'operation_flow' => 'sequence', 'in_technical_sheet' => false, 'in_production_order' => false]];
+        $body = ['process_id' => $process->id, 'name' => $second->name, 'description' => 'ZTEST', 'after_subprocesses' => [$first->id], 'settings' => ['operations' => true, 'operation_flow' => 'sequence', 'in_technical_sheet' => false, 'in_production_order' => true]];
 
         $this->putJson($this->updateUri('Subprocess', $second), $body)->assertStatus(422)->assertJsonValidationErrors(['after_subprocesses']);
     }

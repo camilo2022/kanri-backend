@@ -35,7 +35,7 @@ class PersonTypeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,'.PersonType::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.PersonType::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.PersonType::ITEM_ID],
         ];
     }
 
@@ -71,6 +71,8 @@ class PersonTypeUpdateRequest extends FormRequest
 
     protected function prepareForValidation()
     {
+        // El nombre no se edita: si llega se ignora y solo cuenta la descripción
+        $this->replace($this->except('name'));
         $this->merge(['id' => $this->route('id')]);
     }
 }

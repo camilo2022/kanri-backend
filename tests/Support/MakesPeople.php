@@ -83,8 +83,8 @@ trait MakesPeople
         foreach ($attributes + [
             'document_type_id' => $this->documentType('ZTEST DOCUMENTO '.$this->people_sequence),
             'document' => (string) random_int(1000000, 99999999),
-            'names' => 'Persona Prueba',
-            'last_names' => 'Apellido Prueba',
+            'names' => 'PERSONA PRUEBA',
+            'last_names' => 'APELLIDO PRUEBA',
             'gender_id' => $this->catalog('Gender', 'ZTEST GENERO '.$this->people_sequence),
             'birth_date' => '1990-05-20',
             'blood_type_id' => $this->catalog('BloodType', 'ZTEST SANGRE '.$this->people_sequence),

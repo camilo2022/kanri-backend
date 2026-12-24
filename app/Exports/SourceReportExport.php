@@ -5,7 +5,7 @@ namespace App\Exports;
 use Maatwebsite\Excel\Events\AfterSheet;
 
 /**
- * Excel de los reportes con filas calculadas (settings.source: trazabilidad, productividad): el mismo formato de
+ * Excel de los reportes con filas calculadas (settings.service: trazabilidad, productividad, inventario): el mismo formato de
  * ReportExport (no se modifica) más la agrupación de filas de Excel (+ / −): los renglones de cada proceso en el nivel 2,
  * el subtotal del proceso en el 1 y la franja de la referencia y su total sin agrupar, con el resumen debajo.
  */

@@ -65,7 +65,7 @@ class AuthorizationTest extends TestCase
     {
         $this->actingAsUpdater('Role');
 
-        foreach ([['name', 'zt_rol_nuevo'], ['title', 'ZTEST ROL NUEVO'], ['description', 'ZTEST DESCRIPCION NUEVA']] as [$field, $value]) {
+        foreach ([['title', 'ZTEST ROL NUEVO'], ['description', 'ZTEST DESCRIPCION NUEVA']] as [$field, $value]) {
             $before = $this->attributes($this->role);
 
             $this->edit('Role', $this->role, [$field => $value])->assertOk();
@@ -86,12 +86,16 @@ class AuthorizationTest extends TestCase
         $this->edit('Role', $this->role, ['name' => 'zt_rol_uno', 'title' => 'ZTEST ROL OTRO'])->assertOk();
     }
 
-    public function test_the_name_of_a_role_the_code_looks_up_cannot_change(): void
+    public function test_the_technical_name_of_any_role_cannot_change(): void
     {
         $this->actingAsUpdater('Role');
         $assistant = Role::where('name', 'assistant')->firstOrFail();
 
-        $this->edit('Role', $assistant, ['name' => 'otro_nombre'])->assertStatus(422)->assertJsonValidationErrors(['name']);
+        $this->edit('Role', $assistant, ['name' => 'otro_nombre'])->assertStatus(422)
+            ->assertJsonPath('errors.name.0', 'El nombre técnico de un rol no se puede cambiar; edita el título o la descripción.');
+        $this->edit('Role', $this->role, ['name' => 'zt_rol_renombrado'])->assertStatus(422)
+            ->assertJsonPath('errors.name.0', 'El nombre técnico de un rol no se puede cambiar; edita el título o la descripción.');
+        $this->assertSame('zt_rol_uno', $this->role->fresh()->name);
         $this->edit('Role', $assistant, ['title' => 'ZTEST TITULO ASISTENTE', 'name' => 'assistant'])->assertOk();
 
         $this->assertSame('assistant', $assistant->fresh()->name);
@@ -105,7 +109,7 @@ class AuthorizationTest extends TestCase
         Cache::put('ztest_otra_cache', 'intacta');
         $this->assertTrue(Cache::has($this->permissionCache()));
 
-        $this->edit('Role', $this->role, ['name' => 'zt_rol_renombrado'])->assertOk();
+        $this->edit('Role', $this->role, ['title' => 'ZTEST ROL RETITULADO'])->assertOk();
 
         $this->assertFalse(Cache::has($this->permissionCache()));
         $this->assertSame('intacta', Cache::get('ztest_otra_cache'));

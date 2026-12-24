@@ -112,6 +112,25 @@ class SupplyListsPhotosTest extends TestCase
         $this->assertNotSame($file_id, $this->supply->files()->first()->id);
     }
 
+    public function test_a_photo_that_is_assigned_or_changed_is_audited_with_the_visible_name_of_its_field(): void
+    {
+        $user = $this->actingAsUpdater('Supply');
+        $user->givePermissionTo('supply_types.supplies.audit');
+        $audit = fn () => collect($this->getJson('/api/typification/supply_types/supplies/audit/'.$this->supply->id)->assertSuccessful()->json('data.audits'))
+            ->filter(fn ($item) => array_key_exists('FOTO', $item['new_values']))
+            ->values();
+
+        $this->send(['photos' => ['photo' => $this->image()]])->assertSuccessful();
+        $this->assertSame('Asignada', $audit()->first()['new_values']['FOTO']);
+        $this->assertArrayNotHasKey('FOTO', $audit()->first()['old_values']);
+
+        $this->send(['photos' => ['photo' => $this->image('otra.png')]])->assertSuccessful();
+        $changed = $audit()->first();
+        $this->assertSame('Asignada', $changed['old_values']['FOTO']);
+        $this->assertSame('Cambiada', $changed['new_values']['FOTO']);
+        $this->assertCount(2, $audit());
+    }
+
     public function test_the_associated_list_is_replaced_only_when_sent_and_keeps_the_legacy_keys(): void
     {
         $this->actingAsUpdater('Supply');

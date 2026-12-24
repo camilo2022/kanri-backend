@@ -39,7 +39,7 @@ class NotificationTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:100', 'unique:subitems,name,NULL,id,item_id,'.NotificationType::ITEM_ID],
-            'description' => ['nullable', 'uppercase', 'string', 'max:255'],
+            'description' => ['nullable', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.NotificationType::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.event' => ['required', 'string'],
             'settings.trigger' => ['required', 'string'],
@@ -217,10 +217,12 @@ class NotificationTypeStoreRequest extends FormRequest
             $title = $normalize($this->input('settings.title'));
             $message = $normalize(html_entity_decode(strip_tags(app(NotificationService::class)->clean($html))));
 
+            $option_missing = count($conditions) < count($trigger->fields ?? []);
+
             foreach (NotificationType::get() as $alert) {
                 $alert_conditions = collect($alert->settings->conditions ?? [])->map(fn ($condition) => $condition->field.'='.$condition->value)->sort()->values()->all();
 
-                if (($alert->settings->event ?? null) === $event->settings->key && ($alert->settings->trigger ?? null) === $trigger->key && $alert_conditions === $conditions && $this->parametersOf($alert) === $parameters) {
+                if (! $option_missing && ($alert->settings->event ?? null) === $event->settings->key && ($alert->settings->trigger ?? null) === $trigger->key && $alert_conditions === $conditions && $this->parametersOf($alert) === $parameters) {
                     $validator->errors()->add('settings.trigger', 'Ya existe una alerta con este disparador y esta opción.');
 
                     if ($conditions !== []) {

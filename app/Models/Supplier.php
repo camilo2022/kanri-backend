@@ -77,6 +77,18 @@ class Supplier extends Model implements Auditable
         return $this->morphMany(BankAccount::class, 'model');
     }
 
+    /**
+     * Registros que forman el historial del proveedor: él, sus cuentas bancarias y sus personas, también las desactivadas.
+     */
+    public function auditTrail(): array
+    {
+        return [
+            self::class => [$this->id],
+            BankAccount::class => $this->bank_account()->withTrashed()->pluck('id')->all(),
+            Person::class => $this->person()->withTrashed()->pluck('people.id')->all(),
+        ];
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
@@ -92,7 +104,8 @@ class Supplier extends Model implements Auditable
 
                 $q->where(function (Builder $sq) use ($like) {
                     $sq->orWhere('name', 'LIKE', $like)
-                        ->orWhere('description', 'LIKE', $like);
+                        ->orWhere('description', 'LIKE', $like)
+                        ->orWhere('settings->code', 'LIKE', $like);
                 });
             }
         });
@@ -104,6 +117,7 @@ class Supplier extends Model implements Auditable
             'id' => 'id',
             'name' => 'name',
             'description' => 'description',
+            'code' => 'settings->code:numeric',
             'created_at' => 'created_at',
             'updated_at' => 'updated_at',
             'deleted_at' => 'deleted_at',

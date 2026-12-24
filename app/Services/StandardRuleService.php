@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\DB;
  * - si tiene subproceso u operación, son los del puesto;
  * - cada maestro que tenga (marca, grupo, categoría, subcategoría, subgrupo, color…) coincide con la referencia.
  *
- * Entre las que aplican gana la más específica: la que suma más puntos según los pesos de los maestros
- * (items.settings.weights del ítem de Reglas). En un empate, la de alcance más preciso (operación > subproceso).
+ * Entre las que aplican gana la de alcance más preciso (operación > subproceso > proceso); en un empate de alcance, la que
+ * suma más puntos según los pesos de los maestros (items.settings.weights del ítem de Reglas).
  */
 class StandardRuleService
 {
@@ -173,7 +173,7 @@ class StandardRuleService
 
             $depth = (isset($values['operation']) ? 2 : 0) + (isset($values['subprocess']) ? 1 : 0);
 
-            if (! $best || $points > $best['points'] || ($points === $best['points'] && $depth > $best['depth'])) {
+            if (! $best || $depth > $best['depth'] || ($depth === $best['depth'] && $points > $best['points'])) {
                 $best = ['rule' => $rule, 'points' => $points, 'depth' => $depth, 'matched' => $matched, 'values' => $values];
             }
         }

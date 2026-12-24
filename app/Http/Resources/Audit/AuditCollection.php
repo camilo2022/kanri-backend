@@ -5,6 +5,7 @@ namespace App\Http\Resources\Audit;
 use App\Support\AuditChanges;
 use App\Support\AuditResolver;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class AuditCollection extends ResourceCollection
@@ -12,6 +13,10 @@ class AuditCollection extends ResourceCollection
     private const KEEP_WITHOUT_CHANGES = ['created', 'deleted', 'restored'];
 
     private const UNITS = 'Unidades';
+
+    private const ACTIVE = 'Activo';
+
+    private const INACTIVE = 'Inactivo';
 
     public function toArray($request)
     {
@@ -27,6 +32,15 @@ class AuditCollection extends ResourceCollection
                         'new' => [self::UNITS => AuditChanges::producedUnits($audit->new_values)],
                     ]
                     : AuditChanges::of($audit, $resolved[$audit->id] ?? []);
+                $event = $first_click ? 'units' : $audit->event;
+                if (in_array($event, ['deleted', 'restored'], true) && $this->isSoftDeleted($audit->auditable_type)) {
+                    $deactivated = $event === 'deleted';
+                    $event = $deactivated ? 'deactivated' : 'activated';
+                    $changes = [
+                        'old' => ['status' => $deactivated ? self::ACTIVE : self::INACTIVE],
+                        'new' => ['status' => $deactivated ? self::INACTIVE : self::ACTIVE],
+                    ];
+                }
                 if (! $changes['old'] && ! $changes['new'] && ! in_array($audit->event, self::KEEP_WITHOUT_CHANGES, true)) {
                     return null;
                 }
@@ -34,11 +48,11 @@ class AuditCollection extends ResourceCollection
 
                 return [
                     'id' => $audit->id,
-                    'event' => $first_click ? 'units' : $audit->event,
+                    'event' => $event,
                     'clicks' => $first_click ? $audit->clicks : null,
                     'started_at' => $first_click ? Carbon::parse($first_click->created_at)->format('Y-m-d H:i:s') : null,
                     'record' => $names[$audit->auditable_type][$audit->auditable_id] ?? null,
-                    'user' => $person ? trim($person->names . ' ' . $person->last_names) : ($audit->user?->email ?? 'Sistema'),
+                    'user' => $person ? trim($person->names.' '.$person->last_names) : ($audit->user?->email ?? 'Sistema'),
                     'url' => $audit->url,
                     'ip_address' => $audit->ip_address,
                     'user_agent' => $audit->user_agent,
@@ -58,6 +72,11 @@ class AuditCollection extends ResourceCollection
                 ],
             ],
         ];
+    }
+
+    private function isSoftDeleted(string $type): bool
+    {
+        return class_exists($type) && in_array(SoftDeletes::class, class_uses_recursive($type), true);
     }
 
     /** @return array<string, array<int, string>> tipo => [id => nombre del registro] */

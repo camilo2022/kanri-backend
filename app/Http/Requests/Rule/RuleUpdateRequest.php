@@ -54,7 +54,7 @@ class RuleUpdateRequest extends FormRequest
         return [
             'rule_id' => ['required', 'exists:subitems,id,item_id,'.Rule::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:255', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Rule::ITEM_ID],
-            'description' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Rule::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.capacities' => ['required_with:settings', 'array', 'min:1'],
             'settings.capacities.*.people' => ['required', 'integer', 'between:1,100', 'distinct'],

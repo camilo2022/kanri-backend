@@ -157,16 +157,16 @@ use Illuminate\Support\Str;
  * @OA\Schema(
  *     schema="ManagementProductionOrderSaveRequest",
  *     type="object",
- *     required={"technical_sheet_id", "cut", "status", "production_place", "priority", "production_order_details"},
+ *     description="Sin `id` crea y exige technical_sheet_id, cut, status, production_place, priority, color_id y production_order_details con una tela y al menos un producto. Con `id` edita: se envía el id y solo lo que cambió.",
  *
- *     @OA\Property(property="id", type="integer", nullable=true, description="Orden a editar. Si no se envía, se crea una nueva con consecutivo y UUID.", example=null),
- *     @OA\Property(property="technical_sheet_id", type="integer", example=905),
+ *     @OA\Property(property="id", type="integer", nullable=true, description="Orden a editar: con id solo se envía lo que cambió y el resto queda igual. Si no se envía, se crea una nueva con consecutivo y UUID.", example=null),
+ *     @OA\Property(property="technical_sheet_id", type="integer", description="Obligatorio al crear. Al editar no se cambia: si se envía debe ser la ficha guardada («No se puede cambiar la ficha de un lote.»).", example=905),
  *     @OA\Property(property="cut", type="string", maxLength=2, description="En MAYÚSCULAS. Al crear debe ser el siguiente al último corte de la ficha (el primero es A).", example="B"),
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "Aprobado", "Cancelado"}, example="Pendiente"),
  *     @OA\Property(property="production_place", type="string", enum={"BLESS", "SATELITE"}, example="SATELITE"),
- *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.", example=340),
+ *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si el lugar de producción (el enviado o, al editar, el guardado) es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.", example=340),
  *     @OA\Property(property="priority", type="integer", enum={1, 2, 3, 4, 5}, example=4),
- *     @OA\Property(property="color_id", type="integer", nullable=true, description="Color de la orden; debe estar asociado a la tela. No está en las reglas (ver pendientes).", example=377),
+ *     @OA\Property(property="color_id", type="integer", nullable=true, description="Color de la orden: obligatorio al crear. Debe estar asociado a la tela (la enviada o, al editar, la guardada); cambiar solo el color o solo la tela se valida contra lo guardado.", example=377),
  *     @OA\Property(property="settings", type="object", nullable=true, description="Lista de filas (`[{large, quantity}]`, como la tienen las órdenes migradas) u objeto (por ejemplo `priority_checks`). Si no se envía: una orden nueva queda con `{}` y una existente conserva lo guardado; con `null` o vacío queda `{}`.", example={"priority_checks": {"current_run": true, "supply": true, "sale": true, "rolls": false}}),
  *     @OA\Property(property="reasigned_curve", type="boolean", description="true si la orden recibe unidades de otras órdenes.", example=false),
  *     @OA\Property(
@@ -186,8 +186,7 @@ use Illuminate\Support\Str;
  *     @OA\Property(
  *         property="production_order_details",
  *         type="array",
- *         minItems=1,
- *         description="Debe incluir al menos una tela (Supply) y al menos un producto (curva de un destino). Basta con un destino; cada destino enviado exige cantidades mayores que 0.",
+ *         description="Al crear debe incluir al menos una tela (Supply) y al menos un producto (curva de un destino); cada destino nuevo exige cantidades mayores que 0. Al editar es opcional y lleva solo lo que cambió: la tela con el id de su detalle, la curva de cada destino con el id de su detalle y solo las tallas modificadas, y las fechas de proceso cambiadas o quitadas. Lo que no se envía queda igual.",
  *
  *         @OA\Items(
  *             type="object",
@@ -197,7 +196,7 @@ use Illuminate\Support\Str;
  *             @OA\Property(property="model_type", type="string", enum={"App\Models\Product", "App\Models\Supply", "App\Models\Color", "App\Models\Process", "App\Models\Piece", "App\Models\ProductionOrder"}, example="App\Models\Product"),
  *             @OA\Property(property="model_id", type="integer", example=1460),
  *             @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}, description="Obligatorio en detalles Product.", example="NACIONAL"),
- *             @OA\Property(property="settings", type="object", nullable=true, description="En detalles Process: `date` (Y-m-d). Dos procesos no pueden tener la misma fecha y debe respetarse el orden entre procesos anteriores y posteriores.", example={"date": "2026-11-03"}),
+ *             @OA\Property(property="settings", type="object", nullable=true, description="En detalles Process: `date` (Y-m-d). Varios procesos pueden tener la misma fecha; no puede ser anterior a la del proceso previo ni posterior a la del siguiente (se compara con la enviada o, si no viene, con la guardada). Con `date` vacío se quita la fecha.", example={"date": "2026-11-03"}),
  *             @OA\Property(property="sizes", type="array", description="Solo en detalles Product: cantidades por talla.", @OA\Items(type="object", @OA\Property(property="id", type="integer", nullable=true, example=null), @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", example=120)))
  *         )
  *     )
@@ -213,7 +212,7 @@ use Illuminate\Support\Str;
  *         @OA\Property(
  *             property="production_order",
  *             type="object",
- *             description="Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. No incluye `priority` (ver pendientes).",
+ *             description="Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. Incluye `priority` e `in_traceability`.",
  *             *             @OA\Property(property="id", type="integer", example=1312),
  *             @OA\Property(property="technical_sheet_id", type="integer", example=905),
  *             @OA\Property(property="consecutive", type="string", example="PO261022001"),
@@ -300,7 +299,6 @@ class ManagementProductionController extends Controller
                     ->get()
                 : collect();
 
-            // Lotes con movimientos o productividad: la pantalla no deja reasignarles curva (el Request también lo impide)
             $started_orders = app(ProductionOrderCurveService::class)->startedAmong($technical_sheets->flatMap(fn ($technical_sheet) => $technical_sheet->production_orders->pluck('id'))->all());
 
             foreach ($technical_sheets as $technical_sheet) {
@@ -338,7 +336,7 @@ class ManagementProductionController extends Controller
      *     path="/management/production/save",
      *     tags={"Management › Production"},
      *     summary="Crear o actualizar una orden de producción",
-     *     description="Guarda una orden completa: datos generales (corte, estado, lugar de producción, proveedor, prioridad), color, detalles (tela, curva por destino con cantidades por talla, procesos con fecha de programación…) y, si `reasigned_curve` es true, descuenta de las órdenes de origen las unidades reasignadas (por talla, recorriendo los destinos elegidos en orden NACIONAL → MEDELLIN → STARA). Si es nueva, le asigna consecutivo y UUID. El frontend envía una petición por cada orden modificada. ⚠️ Con tela y color, la validación del color hoy puede fallar con 500 (ver pendientes).",
+     *     description="Crea o edita una orden de producción (lote). **Sin `id` crea**: exige los datos generales (ficha, corte, estado, lugar de producción, prioridad, color), la tela y la curva, y le asigna consecutivo y UUID. **Con `id` edita solo lo que se envía**: lo que no llega queda como está, `production_order_details` es opcional y cada regla que cruza datos (estado para programar, color y tela, lugar y proveedor, orden de las fechas entre procesos) usa lo enviado o, si no llega, lo guardado. Sin ningún campo responde 422 «No enviaste ningún campo para actualizar.» y con todo igual a lo guardado «No hiciste ningún cambio para actualizar.» (llave `fields`). La ficha técnica de un lote no se cambia. Los detalles ya guardados se actualizan con su `id`: la curva de un destino que ya existe se envía con el id de su detalle y solo las tallas que cambiaron, y una tela o un producto sin `id` para algo que ya existe da 422. Una fecha de proceso sola se compara con las fechas guardadas de los procesos previo y siguiente. Con detalles (tela, curva por destino con cantidades por talla, procesos con fecha de programación…) y, si `reasigned_curve` es true, descuenta de las órdenes de origen las unidades reasignadas (por talla, recorriendo los destinos elegidos en orden NACIONAL → MEDELLIN → STARA). Devuelve el lote completo y ya actualizado. El frontend envía una petición por cada orden modificada, solo con lo que cambió. ⚠️ Con tela y color, la validación del color hoy puede fallar con 500 (ver pendientes).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\RequestBody(
@@ -362,21 +360,28 @@ class ManagementProductionController extends Controller
      *
      *     @OA\Response(
      *         response=200,
-     *         description="Orden de producción guardada correctamente (también al crearla: responde 200, no 201).",
+     *         description="Orden de producción editada: devuelve el lote completo y ya actualizado.",
+     *
+     *         @OA\JsonContent(ref="#/components/schemas/ManagementProductionOrderResponse")
+     *     ),
+     *
+     *     @OA\Response(
+     *         response=201,
+     *         description="Orden de producción creada (sin `id`).",
      *
      *         @OA\JsonContent(ref="#/components/schemas/ManagementProductionOrderResponse")
      *     ),
      *
      *     @OA\Response(
      *         response=422,
-     *         description="Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos repetidas o fuera de orden, fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
+     *         description="Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos fuera de orden (anterior al proceso previo o posterior al siguiente, con las enviadas o las guardadas), cambiar la ficha de un lote, tela o producto sin id para algo que ya existe, sin campos o sin cambios (llave `fields`), fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
      *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"technical_sheet_id": "Identificador de la ficha técnica", "cut": "Identificador de lote", "fabric_id": "Identificador de la tela", "status": "Estado de la orden de producción"},
-     *                 "errors": {"cut": {"No es consecutivo."}, "fabric_id": {"Es obligatorio."}, "production_order_details.24.settings.date": {"La fecha de programación de este proceso ya está asignada a otro proceso."}}
+     *                 "errors": {"cut": {"No es consecutivo."}, "fabric_id": {"Es obligatorio."}, "production_order_details.24.settings.date": {"La fecha de programación del proceso CORTE no puede ser anterior a la fecha de programación del proceso DISEÑO."}}
      *             }
      *         )
      *     ),
@@ -395,30 +400,44 @@ class ManagementProductionController extends Controller
     {
         try {
             $production_order = ProductionOrder::firstOrNew(['id' => $request->input('id')]);
+            $creating = ! $production_order->exists;
 
-            if (! $production_order->exists) {
+            if ($creating) {
                 $production_order->uuid = Str::uuid();
             }
 
-            $production_order->technical_sheet_id = $request->integer('technical_sheet_id');
-            $production_order->cut = $request->input('cut');
-            $production_order->status = $request->input('status');
-            $production_order->production_place = $request->input('production_place');
-            $production_order->priority = $request->input('priority');
-
-            if ($request->has('settings') || ! $production_order->exists) {
-                $production_order->settings = $request->input('settings') ?: (object) [];
+            // Crear asigna todo; editar asigna solo lo que llega y el resto queda como estaba
+            if ($creating || $request->has('technical_sheet_id')) {
+                $production_order->technical_sheet_id = $request->integer('technical_sheet_id');
             }
 
-            $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
-                ? $request->integer('supplier_id')
-                : null;
+            foreach (['cut', 'status', 'production_place', 'priority'] as $field) {
+                if ($creating || $request->has($field)) {
+                    $production_order->{$field} = $request->input($field);
+                }
+            }
+
+            // Lo que llega de settings (prioridad) se une a lo guardado: las líneas del trazo del lote se conservan
+            if ($request->has('settings') || $creating) {
+                $production_order->settings = $production_order->mergedSettings($request->input('settings'));
+            }
+
+            // El proveedor solo existe en SATELITE: en BLESS queda vacío
+            if ($creating || $request->has('production_place') || $request->has('supplier_id')) {
+                $production_order->supplier_id = $production_order->production_place === ProductionOrder::SATELITE
+                    ? ($request->has('supplier_id') ? $request->integer('supplier_id') : $production_order->supplier_id)
+                    : null;
+            }
 
             $production_order->exists
                 ? $production_order->save()
                 : app(ConsecutiveService::class)->save($production_order, 'generate_production_order_consecutive');
 
-            $production_order->color()->sync([$request->integer('color_id')]);
+            if ($creating) {
+                $production_order->color()->sync([$request->integer('color_id')]);
+            } elseif ($request->has('color_id') && $production_order->color()->pluck('subitems.id')->all() !== [$request->integer('color_id')]) {
+                $production_order->auditSync('color', [$request->integer('color_id')]);
+            }
 
             $this->save_details($request->input('production_order_details', []), $production_order->id);
 
@@ -426,7 +445,8 @@ class ManagementProductionController extends Controller
                 app(ProductionOrderCurveService::class)->reassign($request->input('reassigned_origins', []), $production_order->id);
             }
 
-            $production_order->load(['production_order_details' => ['model', 'production_order_detail_quantities']]);
+            // El lote completo y ya actualizado, para que la pantalla lo reemplace
+            $production_order->load(['technical_sheet', 'production_order_details' => ['model', 'production_order_detail_quantities'], 'fabric' => ['model'], 'color', 'supplier', 'reassignments']);
 
             return $this->successResponse(
                 new ProductionOrderResource($production_order),
@@ -463,26 +483,29 @@ class ManagementProductionController extends Controller
                 if ($production_order_detail_item['model_type'] === Product::class) {
                     $quantities = $production_order_detail_item['sizes'];
 
-                    if (array_sum(array_column($quantities, 'quantity')) === 0) {
+                    if (array_sum(array_column($quantities, 'quantity')) === 0 && empty($production_order_detail_item['id'])) {
                         continue;
                     }
                 }
 
-                if ($production_order_detail_item['id']) {
+                if ($production_order_detail_item['id'] ?? null) {
                     $production_order_detail = ProductionOrderDetail::findOrFail($production_order_detail_item['id']);
 
-                    $production_order_detail->update([
-                        'model_id' => $production_order_detail_item['model_id'],
-                        'model_type' => $production_order_detail_item['model_type'],
-                        'destination' => $production_order_detail_item['destination'],
-                        'settings' => $production_order_detail_item['settings'] ?? [],
-                    ]);
+                    // Lo que no llega no se toca (la tela y la curva no pierden su destino ni sus datos)
+                    $production_order_detail->update(array_merge(
+                        [
+                            'model_id' => $production_order_detail_item['model_id'],
+                            'model_type' => $production_order_detail_item['model_type'],
+                        ],
+                        array_key_exists('destination', $production_order_detail_item) ? ['destination' => $production_order_detail_item['destination']] : [],
+                        array_key_exists('settings', $production_order_detail_item) ? ['settings' => $production_order_detail_item['settings'] ?? []] : [],
+                    ));
                 } else {
                     $production_order_detail = ProductionOrderDetail::create([
                         'production_order_id' => $production_order_id,
                         'model_id' => $production_order_detail_item['model_id'],
                         'model_type' => $production_order_detail_item['model_type'],
-                        'destination' => $production_order_detail_item['destination'],
+                        'destination' => $production_order_detail_item['destination'] ?? null,
                         'settings' => $production_order_detail_item['settings'] ?? [],
                     ]);
                 }

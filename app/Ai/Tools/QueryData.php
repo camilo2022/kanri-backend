@@ -60,13 +60,13 @@ class QueryData implements Tool
             $runner = app(SqlRunner::class);
 
             if ($only_for_me) {
-                return $this->read($this->closedNotice($runner->run($this->user, $sql, $max_rows, $include_deleted)), $max_rows);
+                return $this->read($this->scopeNotice($this->closedNotice($runner->run($this->user, $sql, $max_rows, $include_deleted)), $sql), $max_rows);
             }
 
             $result = $runner->run($this->user, $sql, $service->inlineMax() + 1, $include_deleted);
 
             if (! $result['truncated']) {
-                return $this->closedNotice($result);
+                return $this->scopeNotice($this->closedNotice($result), $sql);
             }
 
             if (count($service->registered($this->run_id)) >= config('assistant_chat.table_max_per_answer')) {
@@ -114,6 +114,32 @@ class QueryData implements Tool
 
         $result['closed_catalogs'] = $closed;
         $result['message'] = 'La consulta no devolvió filas y esta persona no puede ver estos catálogos de Kanri: '.implode(', ', $closed).'. Si la consulta los usa (por ejemplo las tallas), pueden ser la razón: nunca respondas «no hay» ni «no existe». Dile que no pudiste verlo con sus permisos y que se lo pida a un administrador, o revisa que la consulta una los catálogos con LEFT JOIN.';
+
+        return $result;
+    }
+
+    /**
+     * El trabajo y los traslados se leen solo de los procesos asignados: quien no tiene ninguno recibe vacío en esas tablas sin que
+     * signifique que no haya datos. Una consulta vacía sobre ellas lo dice, para que Blessi no responda «no hay».
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function scopeNotice(array $result, string $sql): array
+    {
+        if ($result['row_count'] !== 0 || isset($result['message']) || $this->user->processes()->exists()) {
+            return $result;
+        }
+
+        $scoped = collect(array_keys((array) config('assistant_tables.row_scope', [])))
+            ->contains(fn (string $table) => preg_match('/\b'.preg_quote($table, '/').'\b/i', $sql) === 1);
+
+        if (! $scoped) {
+            return $result;
+        }
+
+        $result['message'] = 'La consulta usa trabajo o traslados por proceso y esta persona no tiene procesos asignados, así que no ve esa información: la lista vacía NO significa que no haya nada. Nunca respondas «no hay» ni «no existe»; dile que no pudiste calcularla con sus procesos asignados y que la mire en la pantalla correspondiente.';
+        $result['scope_notice'] = true;
 
         return $result;
     }

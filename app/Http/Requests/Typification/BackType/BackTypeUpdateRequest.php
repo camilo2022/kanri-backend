@@ -35,9 +35,9 @@ class BackTypeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:subitems,id,item_id,' . BackType::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,' . $this->route('id') . ',id,item_id,' . BackType::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.BackType::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
-            'settings.code' => ['required_with:settings', 'numeric', 'digits_between:2,5'],
+            'settings.code' => ['required_with:settings', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
         ];
     }
 
@@ -61,6 +61,20 @@ class BackTypeUpdateRequest extends FormRequest
                 return;
             }
 
+            if ($this->filled('settings.code') && ! $validator->errors()->has('settings.code')) {
+                $exists = BackType::withTrashed()
+                    ->where('settings->code', $this->input('settings.code'))
+                    ->whereKeyNot($this->route('id'))
+                    ->exists();
+
+                if ($exists) {
+                    $validator->errors()->add(
+                        'settings.code',
+                        __('validation.unique')
+                    );
+                }
+            }
+
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -71,22 +85,6 @@ class BackTypeUpdateRequest extends FormRequest
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
 
                 return;
-            }
-
-            if (!$this->filled('settings.code')) {
-                return;
-            }
-
-            $exists = BackType::withTrashed()
-                ->where('settings->code', $this->input('settings.code'))
-                ->whereKeyNot($this->route('id'))
-                ->exists();
-
-            if ($exists) {
-                $validator->errors()->add(
-                    'settings.code',
-                    __('validation.unique')
-                );
             }
         });
     }

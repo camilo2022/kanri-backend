@@ -33,12 +33,12 @@ class SupplierTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.SupplierType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.SupplierType::ITEM_ID],
             'settings' => ['required', 'array'],
             'settings.has_person' => ['required', 'boolean'],
             'settings.has_account_bank' => ['required', 'boolean'],
             'settings.in_production_order' => ['required', 'boolean'],
-            'settings.paragraph' => ['required_if:settings.in_production_order,true', 'in:production'],
+            'settings.paragraph' => ['nullable', 'required_if:settings.in_production_order,true', 'in:production'],
         ];
     }
 
@@ -67,15 +67,25 @@ class SupplierTypeStoreRequest extends FormRequest
                 $settings = $supplier_type->settings;
 
                 return ! empty($settings->in_production_order)
-                    && $settings->paragraph === $this->settings['paragraph'];
+                    && $settings->paragraph === ($this->settings['paragraph'] ?? null);
             });
 
             if ($exist) {
                 $validator->errors()->add(
-                    'paragraph',
-                    'Ya existe un tipo de insumo configurado con este apartado. Solo puede existir uno por apartado.'
+                    'settings.paragraph',
+                    'Ya existe un tipo de proveedor configurado con este apartado. Solo puede existir uno por apartado.'
                 );
             }
         });
+    }
+
+    protected function prepareForValidation()
+    {
+        $settings = $this->input('settings');
+
+        if (is_array($settings) && ! filter_var($settings['in_production_order'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            unset($settings['paragraph']);
+            $this->merge(['settings' => $settings]);
+        }
     }
 }

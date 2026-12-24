@@ -124,6 +124,21 @@ class SupplyTest extends TestCase
         $this->assertSame([$this->trademarks[1]->id], $this->brandIds());
     }
 
+    public function test_a_catalog_field_that_changes_is_audited_with_its_visible_name_and_the_names_of_its_records(): void
+    {
+        $user = $this->actingAsUpdater('Supply');
+        $user->givePermissionTo('supply_types.supplies.audit');
+        $audit = fn () => collect($this->getJson('/api/typification/supply_types/supplies/audit/'.$this->supply->id)->assertSuccessful()->json('data.audits'))
+            ->first(fn ($item) => array_key_exists('COLOR_ID', $item['new_values']));
+
+        $this->assertNull($audit());
+
+        $this->edit(['class' => ['color_id' => [$this->colors[1]->id, $this->colors[3]->id]]])->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['ZTEST COLOR 1', 'ZTEST COLOR 2'], $audit()['old_values']['COLOR_ID']);
+        $this->assertEqualsCanonicalizing(['ZTEST COLOR 1', 'ZTEST COLOR 3'], $audit()['new_values']['COLOR_ID']);
+    }
+
     public function test_legacy_keys_of_migrated_rolls_are_always_kept(): void
     {
         $this->actingAsUpdater('Supply');

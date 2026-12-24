@@ -5,6 +5,7 @@ namespace App\Http\Resources\Rule;
 use App\Traits\ModelTypes;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Support\AuditResolver;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,8 @@ class RuleCollection extends ResourceCollection
 
         $loaded_models = $pivot_rows
             ->groupBy('model_class')
-            ->map(fn ($rows, $model_class) => $model_class::whereKey($rows->pluck('model_id')->unique())
+            ->map(fn ($rows, $model_class) => (in_array(SoftDeletes::class, class_uses_recursive($model_class), true) ? $model_class::withTrashed() : $model_class::query())
+                ->whereKey($rows->pluck('model_id')->unique())
                 ->get()
                 ->keyBy(fn ($model) => $model->getKey()));
 

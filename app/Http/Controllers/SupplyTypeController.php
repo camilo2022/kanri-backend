@@ -11,6 +11,7 @@ use App\Http\Requests\Typification\SupplyType\SupplyTypeStoreRequest;
 use App\Http\Requests\Typification\SupplyType\SupplyTypeUpdateRequest;
 use App\Http\Resources\Typification\SupplyType\SupplyTypeCollection;
 use App\Http\Resources\Typification\SupplyType\SupplyTypeResource;
+use App\Models\Supply;
 use App\Models\SupplyType;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -460,7 +461,9 @@ class SupplyTypeController extends Controller
     {
         try {
             $supply_type = SupplyType::findOrFail($id);
+            $supply_ids = $supply_type->supplies()->pluck('subitems.id');
             $supply_type->delete();
+            Supply::whereKey($supply_ids)->toBase()->update(['deleted_at' => $supply_type->deleted_at]);
 
             return $this->successResponse(
                 new SupplyTypeResource($supply_type),
@@ -505,7 +508,9 @@ class SupplyTypeController extends Controller
     {
         try {
             $supply_type = SupplyType::withTrashed()->findOrFail($id);
+            $supply_ids = $supply_type->supplies()->onlyTrashed()->where('subitems.deleted_at', $supply_type->deleted_at)->pluck('subitems.id');
             $supply_type->restore();
+            Supply::withTrashed()->whereKey($supply_ids)->toBase()->update(['deleted_at' => null]);
 
             return $this->successResponse(
                 new SupplyTypeResource($supply_type),
@@ -561,7 +566,7 @@ class SupplyTypeController extends Controller
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"settings": "Configuración", "settings.schema": "Esquema", "settings.schema.dinamic": "Estructura dinámica", "settings.schema.static": "Estructura estática"},
-     *                 "errors": {"settings.form.1.label": {"El nombre visible del campo ya ha sido tomado."}, "settings.form.0.rules.min": {"El mínimo no puede ser mayor o igual al maximo."}}
+     *                 "errors": {"settings.form.1.label": {"El nombre visible del campo ya ha sido tomado."}, "settings.form.0.rules.min": {"El mínimo no puede ser mayor o igual al máximo."}}
      *             }
      *         )
      *     ),

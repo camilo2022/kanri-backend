@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Bank;
 
 use App\Models\AccountType;
+use App\Models\Bank;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,7 +36,7 @@ class BankSettingRequest extends FormRequest
             'settings' => ['required', 'array'],
             'settings.validations' => ['present', 'array'],
             'settings.validations.*' => ['required', 'array'],
-            'settings.validations.*.account_type_id' => ['required', 'integer', 'distinct', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID.',deleted_at,NULL'],
+            'settings.validations.*.account_type_id' => ['required', 'integer', 'distinct', 'exists:subitems,id,item_id,'.AccountType::ITEM_ID],
             'settings.validations.*.regex' => ['required', 'string', 'max:255'],
             'settings.validations.*.message' => ['required', 'string', 'max:255'],
         ];
@@ -63,15 +64,42 @@ class BankSettingRequest extends FormRequest
     {
         // Un regex mal escrito impediría registrar cualquier cuenta del banco: se prueba antes de guardarlo
         $validator->after(function ($validator) {
+            $stored = collect(data_get(Bank::withTrashed()->find($this->route('id'))?->settings, 'validations', []))->pluck('account_type_id')->map(fn ($id) => (int) $id);
+
             foreach ($this->input('settings.validations', []) as $i => $v) {
+                if (is_numeric($v['account_type_id'] ?? null) && ! $stored->contains((int) $v['account_type_id']) && ! $validator->errors()->has("settings.validations.$i.account_type_id")
+                    && AccountType::onlyTrashed()->whereKey($v['account_type_id'])->exists()) {
+                    $validator->errors()->add("settings.validations.$i.account_type_id", __('validation.exists'));
+                }
+
                 $regex = $v['regex'] ?? null;
-                if (blank($regex)) continue;
+                if (blank($regex)) {
+                    continue;
+                }
 
                 if (! is_string($regex) || @preg_match($regex, '') === false) {
                     $validator->errors()->add("settings.validations.$i.regex", 'Debe ser una expresión regular válida, con delimitadores (por ejemplo /^\d{11}$/).');
                 }
             }
+
+            if ($validator->errors()->isEmpty() && $this->unchanged()) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+            }
         });
+    }
+
+    /**
+     * Las reglas enviadas son las mismas que ya tiene el banco.
+     */
+    private function unchanged(): bool
+    {
+        $normalize = fn ($validations) => collect($validations)
+            ->map(fn ($rule) => [(int) data_get($rule, 'account_type_id'), (string) data_get($rule, 'regex'), (string) data_get($rule, 'message')])
+            ->sortBy(0)
+            ->values()
+            ->all();
+
+        return $normalize($this->input('settings.validations', [])) === $normalize(data_get(Bank::withTrashed()->find($this->route('id'))?->settings, 'validations', []));
     }
 
     protected function passedValidation()

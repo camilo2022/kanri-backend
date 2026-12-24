@@ -5,16 +5,25 @@ namespace App\Listeners;
 use Spatie\Permission\Events\RoleDetached;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Collection;
+use App\Listeners\Concerns\SkipsUnchangedLists;
 use App\Support\AuditOrigin;
 use OwenIt\Auditing\Models\Audit;
 
 class AuditRoleRemoved
 {
+    use SkipsUnchangedLists;
+
     public function handle(RoleDetached $event): void
     {
         $userAuth = auth('api')->user();
 
         $roles = $this->resolveRoles($event->rolesOld ?? $event->rolesOrIds);
+
+        $roles_after = $event->model->roles()->get(['name', 'title', 'description'])->makeHidden('pivot');
+
+        if ($this->unchanged($roles, $roles_after)) {
+            return;
+        }
 
         Audit::create([
             'user_type' => $userAuth ? get_class($userAuth) : null,
@@ -27,8 +36,7 @@ class AuditRoleRemoved
                 'roles' =>  $roles
             ],
             'new_values' => [
-                'roles' => $event->model->roles()->get(['name', 'title', 'description'])
-                    ->makeHidden('pivot'),
+                'roles' => $roles_after,
             ],
             'ip_address' => request()->ip(),
             'url' => request()->fullUrl(),

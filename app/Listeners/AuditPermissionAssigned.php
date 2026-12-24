@@ -5,16 +5,25 @@ namespace App\Listeners;
 use Spatie\Permission\Events\PermissionAttached;
 use Spatie\Permission\Models\Permission;
 use Illuminate\Support\Collection;
+use App\Listeners\Concerns\SkipsUnchangedLists;
 use App\Support\AuditOrigin;
 use OwenIt\Auditing\Models\Audit;
 
 class AuditPermissionAssigned
 {
+    use SkipsUnchangedLists;
+
     public function handle(PermissionAttached $event): void
     {
         $userAuth = auth('api')->user();
 
         $permissions = $this->resolvePermissions($event->permissionsOld ?? $event->permissionsOrIds);
+
+        $permissions_after = $event->model->permissions()->get(['name', 'title', 'description'])->makeHidden('pivot');
+
+        if ($this->unchanged($permissions, $permissions_after)) {
+            return;
+        }
 
         Audit::create([
             'user_type' => $userAuth ? get_class($userAuth) : null,
@@ -27,8 +36,7 @@ class AuditPermissionAssigned
                 'permissions' =>  $permissions
             ],
             'new_values' => [
-                'permissions' => $event->model->permissions()->get(['name', 'title', 'description'])
-                    ->makeHidden('pivot'),
+                'permissions' => $permissions_after,
             ],
             'ip_address' => request()->ip(),
             'url' => request()->fullUrl(),

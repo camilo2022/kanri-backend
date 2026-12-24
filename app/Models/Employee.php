@@ -114,27 +114,27 @@ class Employee extends Model implements Auditable
 
     public function position(): BelongsTo
     {
-        return $this->belongsTo(Position::class);
+        return $this->belongsTo(Position::class)->withTrashed();
     }
 
     public function risk_manager(): BelongsTo
     {
-        return $this->belongsTo(RiskManager::class);
+        return $this->belongsTo(RiskManager::class)->withTrashed();
     }
 
     public function health_entity(): BelongsTo
     {
-        return $this->belongsTo(HealthEntity::class);
+        return $this->belongsTo(HealthEntity::class)->withTrashed();
     }
 
     public function pension_fund(): BelongsTo
     {
-        return $this->belongsTo(PensionFund::class);
+        return $this->belongsTo(PensionFund::class)->withTrashed();
     }
 
     public function compensation_fund(): BelongsTo
     {
-        return $this->belongsTo(CompensationFund::class);
+        return $this->belongsTo(CompensationFund::class)->withTrashed();
     }
 
     public function workstation(): BelongsTo
@@ -144,17 +144,17 @@ class Employee extends Model implements Auditable
 
     public function process(): BelongsTo
     {
-        return $this->belongsTo(Process::class, 'workstation_id');
+        return $this->belongsTo(Process::class, 'workstation_id')->withTrashed();
     }
 
     public function subprocess(): BelongsTo
     {
-        return $this->belongsTo(Subprocess::class, 'workstation_id');
+        return $this->belongsTo(Subprocess::class, 'workstation_id')->withTrashed();
     }
 
     public function operation(): BelongsTo
     {
-        return $this->belongsTo(Operation::class, 'workstation_id');
+        return $this->belongsTo(Operation::class, 'workstation_id')->withTrashed();
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder
@@ -197,7 +197,7 @@ class Employee extends Model implements Auditable
             'id' => 'id',
             'start_date' => 'start_date',
             'end_date' => 'end_date',
-            'document' => 'person.document',
+            'document' => 'person.document:numeric',
             'name' => ['person.names', 'person.last_names'],
             'position' => 'position.name',
             'area' => 'position.area.name',

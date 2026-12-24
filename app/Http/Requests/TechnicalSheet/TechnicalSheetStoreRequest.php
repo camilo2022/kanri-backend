@@ -19,11 +19,11 @@ use App\Models\WashTone;
 use App\Models\YokeType;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
+use App\Services\TechnicalSheetContentService;
 use App\Services\TechnicalSheetDetailSettingsService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Facades\Validator as Valid;
 
 class TechnicalSheetStoreRequest extends FormRequest
 {
@@ -50,21 +50,21 @@ class TechnicalSheetStoreRequest extends FormRequest
     {
         return [
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:now'],
-            'code' => ['required', 'string', 'max:11', 'unique:technical_sheets,code'],
-            'product_id' => ['required', 'exists:products,id', 'unique:technical_sheets,product_id'],
-            'collection_id' => ['required', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
-            'garment_type_id' => ['required', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
-            'subgroup_id' => ['required', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
-            'wash_tone_id' => ['required', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
-            'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
-            'waistband_type_id' => ['required', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
-            'measure_of_waistband' => ['required', 'numeric', 'min:0'],
-            'boot_type_id' => ['required', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
-            'yoke_type_id' => ['required', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
-            'back_type_id' => ['required', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
-            'pattern_maker_id' => ['required',  'exists:employees,id,deleted_at,NULL'],
+            'code' => ['required', 'string', 'uppercase', 'max:11', 'unique:technical_sheets,code'],
+            'product_id' => ['required', 'integer', 'exists:products,id', 'unique:technical_sheets,product_id'],
+            'collection_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Collection::ITEM_ID.',deleted_at,NULL'],
+            'garment_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.GarmentType::ITEM_ID.',deleted_at,NULL'],
+            'subgroup_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Subgroup::ITEM_ID.',deleted_at,NULL'],
+            'wash_tone_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WashTone::ITEM_ID.',deleted_at,NULL'],
+            'color_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
+            'waistband_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.WaistbandType::ITEM_ID.',deleted_at,NULL'],
+            'measure_of_waistband' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:200'],
+            'boot_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BootType::ITEM_ID.',deleted_at,NULL'],
+            'yoke_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.YokeType::ITEM_ID.',deleted_at,NULL'],
+            'back_type_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.BackType::ITEM_ID.',deleted_at,NULL'],
+            'pattern_maker_id' => ['required',  'integer', 'exists:employees,id,deleted_at,NULL'],
             'physical_sample' => ['required', 'boolean'],
-            'number_of_buttons' => ['required', 'integer', 'min:0'],
+            'number_of_buttons' => ['required', 'integer', 'min:0', 'max:50'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'description' => ['nullable', 'string', 'max:1000'],
             'photo_d' => ['required', 'array'],
@@ -76,7 +76,7 @@ class TechnicalSheetStoreRequest extends FormRequest
             'technical_sheet_details.*.model_type' => ['required'],
             'technical_sheet_details.*.model_id' => ['required'],
             'technical_sheet_details.*.status' => ['required', 'in:'.implode(',', [TechnicalSheetDetail::PENDING, TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED])],
-            'technical_sheet_details.*.typology' => ['nullable', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
+            'technical_sheet_details.*.typology' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Typology::ITEM_ID.',deleted_at,NULL'],
             'technical_sheet_details.*.settings' => ['nullable', 'array'],
             'technical_sheet_details.*.settings.dinamic' => ['nullable', 'array'],
             'technical_sheet_details.*.settings.dinamic.values' => ['nullable', 'array'],
@@ -112,7 +112,7 @@ class TechnicalSheetStoreRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'date' => 'Fecha de aporbación del producto',
+            'date' => 'Fecha de aprobación del producto',
             'product_id' => 'Identificador del producto',
             'collection_id' => 'Identificador de la colección',
             'garment_type_id' => 'Identificador del tipo de prenda',
@@ -135,39 +135,37 @@ class TechnicalSheetStoreRequest extends FormRequest
         ];
     }
 
-    protected function resolveRule(string $rule): string
+    /**
+     * Las tablas se guardan con la estructura del servidor: del navegador solo quedan los valores.
+     */
+    protected function passedValidation(): void
     {
-        if (! is_string($rule)) {
-            return $rule;
+        if (is_array($this->input('technical_sheet_details'))) {
+            $this->merge(['technical_sheet_details' => app(TechnicalSheetDetailSettingsService::class)->withServerStructure($this->input('technical_sheet_details'), null)]);
         }
-
-        preg_match_all(
-            '/([A-Za-z\\\\]+)::([A-Z_]+)/',
-            $rule,
-            $matches,
-            PREG_SET_ORDER
-        );
-
-        foreach ($matches as $match) {
-
-            $fullConstant = "{$match[1]}::{$match[2]}";
-
-            if (defined($fullConstant)) {
-
-                $rule = str_replace(
-                    $fullConstant,
-                    constant($fullConstant),
-                    $rule
-                );
-            }
-        }
-
-        return $rule;
     }
 
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error de la regla integer: lo que sigue espera un solo valor
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
+            // Procesos e insumos de la ficha: lo que dicen ser y, si están desactivados, solo los que la ficha ya tenía
+            $content_errors = app(TechnicalSheetContentService::class)->errors($this->input('technical_sheet_details'), $this->input('supplies'), null);
+
+            foreach ($content_errors as $key => $message) {
+                if (! $validator->errors()->has($key)) {
+                    $validator->errors()->add($key, $message);
+                }
+            }
+
+            if ($content_errors) {
+                return;
+            }
+
             if (app(TechnicalSheetDetailSettingsService::class)->validate($validator, $this->input('technical_sheet_details'), 'technical_sheet_details')) {
                 return;
             }
@@ -205,7 +203,7 @@ class TechnicalSheetStoreRequest extends FormRequest
                     if ($filename !== $expectedName) {
                         $validator->errors()->add(
                             $field,
-                            "El nombre del archivo debe contener el código de referencia seguido del sufijo {$suffix}."
+                            "El archivo debe llamarse {$expectedName}."
                         );
                     }
                 }
@@ -236,211 +234,8 @@ class TechnicalSheetStoreRequest extends FormRequest
                 $supply_type_ids[] = $supply_type_id;
             }
 
-            foreach ($this->input('technical_sheet_details', []) as $detail) {
-
-                $settings = $detail['settings'] ?? [];
-                $id = $detail['model_id'] ?? null;
-
-                if (! isset($settings['dinamic']) && ! isset($settings['static'])) {
-                    continue;
-                }
-
-                if (isset($settings['dinamic'])) {
-                    $body = $settings['dinamic']['body'] ?? [];
-                    $values = $settings['dinamic']['values'] ?? [];
-
-                    $insertValues = $settings['dinamic']['insert_values'] ?? false;
-
-                    if ($insertValues && empty($values)) {
-                        $validator->errors()->add(
-                            "technical_sheet_details.$id.settings.dinamic.values",
-                            'Si la tabla va a recibir informacion, debe agregar al menos una fila.'
-                        );
-                    }
-
-                    foreach ($values as $in => $row) {
-
-                        $rules = [];
-                        $uniqueFields = [];
-
-                        foreach ($body as $column) {
-
-                            $field = $column['field'] ?? null;
-
-                            if (! $field) {
-                                continue;
-                            }
-
-                            $fieldRules = [];
-
-                            foreach ($column['rules'] ?? [] as $rule) {
-
-                                $rule = $this->resolveRule($rule);
-
-                                if (is_string($rule) && str_starts_with($rule, 'unique')) {
-                                    $uniqueFields[] = $field;
-
-                                    continue;
-                                }
-
-                                $fieldRules[] = $rule;
-                            }
-
-                            $rules[$field] = $fieldRules;
-                        }
-
-                        $rules = collect($rules)
-                            ->map(function ($fieldRules) {
-                                return collect($fieldRules)
-                                    ->filter()
-                                    ->values()
-                                    ->map(function ($rule) {
-                                        $rule = is_string($rule) ? $this->resolveRule($rule) : $rule;
-
-                                        return $rule;
-                                    })
-                                    ->filter()
-                                    ->values()
-                                    ->toArray();
-                            })
-                            ->toArray();
-
-                        $rowValidator = Valid::make(
-                            $row,
-                            $rules,
-                            $this->messages()
-                        );
-
-                        if ($rowValidator->fails()) {
-                            foreach ($rowValidator->errors()->messages() as $field => $messages) {
-                                foreach ($messages as $message) {
-                                    if (isset($row['id'])) {
-                                        $id_row = $row['id'];
-                                        $validator->errors()->add(
-                                            "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                            $message
-                                        );
-                                    } else {
-                                        $validator->errors()->add(
-                                            "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                            $message
-                                        );
-                                    }
-                                }
-                            }
-                        }
-
-                        foreach ($uniqueFields as $field) {
-
-                            $seen = [];
-
-                            foreach ($values as $in => $row) {
-
-                                if (! array_key_exists($field, $row)) {
-                                    continue;
-                                }
-
-                                $value = $row[$field];
-
-                                if ($value === null) {
-                                    continue;
-                                }
-
-                                if (isset($seen[$value])) {
-                                    if (isset($row['id'])) {
-                                        $id_row = $row['id'];
-                                        $validator->errors()->add(
-                                            "technical_sheet_details.$id.settings.dinamic.values.$id_row.$field",
-                                            __('validation.unique')
-                                        );
-                                    } else {
-                                        $validator->errors()->add(
-                                            "technical_sheet_details.$id.settings.dinamic.values.$in.$field",
-                                            __('validation.unique')
-                                        );
-                                    }
-
-                                    continue;
-                                }
-
-                                $seen[$value] = true;
-                            }
-                        }
-                    }
-                }
-
-                if (isset($settings['static'])) {
-                    $body = $settings['static']['body'] ?? [];
-                    $values = $settings['static']['values'] ?? [];
-                    $insertValues = $settings['static']['insert_values'] ?? false;
-
-                    if ($insertValues && empty($values)) {
-                        $validator->errors()->add(
-                            "technical_sheet_details.$id.settings.static.values",
-                            'Si la tabla va a recibir informacion, debe rellenar los campos'
-                        );
-                    }
-
-                    if (empty($values)) {
-                        continue;
-                    }
-
-                    $rules = [];
-
-                    foreach ($body as $column) {
-
-                        foreach ($column as $cell) {
-                            if ($cell['cell'] === 'th') {
-                                continue;
-                            }
-                            $field = $cell['field'] ?? null;
-                            if (! $field) {
-                                continue;
-                            }
-                            $fieldRules = [];
-                            foreach ($cell['rules'] ?? [] as $rule) {
-                                $rule = $this->resolveRule($rule);
-                                if (is_string($rule) && str_starts_with($rule, 'unique')) {
-                                    continue;
-                                }
-                                $fieldRules[] = $rule;
-                            }
-                            $rules[$field] = $fieldRules;
-                        }
-                    }
-
-                    $rules = collect($rules)
-                        ->map(function ($fieldRules) {
-                            return collect($fieldRules)
-                                ->map(
-                                    fn ($rule) => is_string($rule)
-                                        ? $this->resolveRule($rule)
-                                        : $rule
-                                )
-                                ->toArray();
-                        })
-                        ->toArray();
-
-                    $valueValidator = Valid::make(
-                        $values,
-                        $rules,
-                        $this->messages()
-                    );
-
-                    if ($valueValidator->fails()) {
-
-                        foreach ($valueValidator->errors()->messages() as $field => $messages) {
-
-                            foreach ($messages as $message) {
-                                $validator->errors()->add(
-                                    "technical_sheet_details.$id.settings.static.values.$field",
-                                    $message
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            // Valores de las tablas: con las reglas de la configuración guardada en el servidor, no con las que llegan
+            app(TechnicalSheetDetailSettingsService::class)->validateValues($validator, $this->input('technical_sheet_details'), null, $this->messages());
         });
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Typification\PersonType\DocumentType;
 
+use App\Models\DocumentType;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -66,15 +67,34 @@ class DocumentTypeSettingsRequest extends FormRequest
         ];
     }
 
+    /**
+     * Las reglas enviadas son las mismas que ya tiene el tipo de documento (sin contar las fechas de actualización).
+     */
+    private function unchanged(): bool
+    {
+        $normalize = fn ($validations) => collect($validations)
+            ->map(fn ($rule) => [(int) data_get($rule, 'id'), (string) data_get($rule, 'regex'), (string) data_get($rule, 'message'), data_get($rule, 'deleted_at') ? 1 : 0])
+            ->sortBy(0)
+            ->values()
+            ->all();
+
+        $stored = DocumentType::find($this->route('id'))?->settings?->validations ?? [];
+
+        return $normalize($this->input('settings.validations', [])) === $normalize($stored);
+    }
+
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
             foreach ($this->input('settings.validations', []) as $i => $v) {
                 $regex = $v['regex'] ?? null;
+                if (blank($regex)) {
+                    continue;
+                }
                 if (! is_string($regex) || @preg_match($regex, '') === false) {
                     $validator->errors()->add(
                         "settings.validations.$i.regex",
-                        'Debe ser una expresión regular válida.'
+                        'Debe ser una expresión regular válida, entre barras. Ej: /^[0-9]+$/'
                     );
                 }
             }
@@ -86,14 +106,14 @@ class DocumentTypeSettingsRequest extends FormRequest
                 $regex = (string) $v['regex'];
 
                 if (isset($seen[$regex])) {
-                    $first = $seen[$regex] + 1;
-                    $validator->errors()->add(
-                        "settings.validations.$i.regex",
-                        "Ya ha sido tomado en la validación n° {$first}."
-                    );
+                    $validator->errors()->add("settings.validations.$i.regex", 'Ya está registrado.');
                 } else {
                     $seen[$regex] = $i;
                 }
+            }
+
+            if ($validator->errors()->isEmpty() && $this->unchanged()) {
+                $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
             }
         });
     }

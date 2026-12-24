@@ -50,7 +50,7 @@ class SubprocessTest extends TestCase
 
     private function subprocess(Process $process, string $name, array $settings = []): Subprocess
     {
-        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST', 'settings' => $settings + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => false]]);
+        $subprocess = $this->make('Subprocess', ['name' => $name, 'description' => 'ZTEST '.$name, 'settings' => $settings + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => true]]);
         $subprocess->process()->sync([$process->id]);
 
         return $subprocess;
@@ -58,7 +58,7 @@ class SubprocessTest extends TestCase
 
     private function settings(array $override = []): array
     {
-        return $override + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => false, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
+        return $override + ['operations' => false, 'in_technical_sheet' => true, 'in_production_order' => true, 'color' => null, 'productivity_measurement' => null, 'time_multiplier' => null, 'units_entry' => null, 'schedule_units' => null];
     }
 
     private function edit(Subprocess $subprocess, array $data)
@@ -200,7 +200,7 @@ class SubprocessTest extends TestCase
         $this->edit($this->first, ['name' => ''])->assertStatus(422)->assertJsonValidationErrors(['name']);
         $this->edit($this->first, ['settings' => []])->assertStatus(422)->assertJsonValidationErrors(['settings']);
         $this->edit($this->first, [])->assertStatus(422)->assertJsonPath('errors.fields.0', 'No enviaste ningún campo para actualizar.');
-        $this->edit($this->first, ['name' => ' ZTEST SUBPROCESO PRIMERO ', 'description' => 'ZTEST', 'settings' => $this->settings(), 'after_subprocesses' => [$this->second->id]])
+        $this->edit($this->first, ['name' => ' ZTEST SUBPROCESO PRIMERO ', 'description' => $this->first->description, 'settings' => $this->settings(), 'after_subprocesses' => [$this->second->id]])
             ->assertStatus(422)->assertJsonPath('errors.fields.0', 'No hiciste ningún cambio para actualizar.');
     }
 
@@ -211,7 +211,7 @@ class SubprocessTest extends TestCase
         $this->edit($this->first, [
             'process_id' => $this->process->id,
             'name' => 'ZTEST SUBPROCESO PRIMERO',
-            'description' => 'ZTEST',
+            'description' => $this->first->description,
             'after_subprocesses' => [$this->second->id],
             'settings' => $this->settings(['only_after_previous' => false, 'next_conditions' => []]),
         ])->assertSuccessful();
@@ -228,5 +228,23 @@ class SubprocessTest extends TestCase
         $this->actingAsUpdater('Subprocess');
 
         $this->edit($this->first, ['name' => 'ZTEST SUBPROCESO CODIGO'])->assertStatus(200);
+    }
+
+    public function test_the_operations_mark_cannot_be_removed_while_there_are_active_operations(): void
+    {
+        $subprocess = $this->subprocess($this->process, 'ZTEST SUBPROCESO OPERACIONES', ['operations' => true]);
+        $operation = $this->make('Operation', ['name' => 'ZTEST OPERACION MARCA', 'description' => 'ZTEST', 'settings' => ['in_technical_sheet' => true, 'in_production_order' => false]]);
+        $subprocess->operations()->sync([$operation->id]);
+        $this->actingAsUpdater('Subprocess');
+
+        $this->edit($subprocess, ['settings' => $this->settings(['operations' => false])])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['settings.operations' => 'Este subproceso tiene 1 operación activa. Desactívala primero.']);
+        $this->assertTrue((bool) $subprocess->fresh()->settings->operations);
+
+        $operation->delete();
+
+        $this->edit($subprocess, ['settings' => $this->settings(['operations' => false])])->assertSuccessful();
+        $this->assertFalse((bool) $subprocess->fresh()->settings->operations);
     }
 }

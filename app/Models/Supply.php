@@ -84,6 +84,21 @@ class Supply extends Model implements Auditable
         );
     }
 
+    /**
+     * Metros del rollo ya comprometidos en órdenes de producción: lo realmente utilizado donde el primer proceso ya lo
+     * registró al finalizar (`settings.used`) y lo asignado (`settings.quantity`) donde todavía no. Lo que una orden no
+     * gastó de su rollo queda libre para otra orden de la misma tela. Un lote cancelado o eliminado solo cuenta lo que
+     * utilizó: lo asignado que no gastó queda libre.
+     */
+    public function committedMeters(?int $except_production_order_id = null): float
+    {
+        return round($this->production_order_details()
+            ->when($except_production_order_id, fn (Builder $query) => $query->where('production_order_id', '!=', $except_production_order_id))
+            ->with(['production_order'])
+            ->get()
+            ->sum(fn ($production_order_detail) => $production_order_detail->committedMeters()), 2);
+    }
+
     public function files(): MorphMany
     {
         return $this->morphMany(File::class, 'model');

@@ -9,14 +9,18 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator as Valid;
+use Illuminate\Support\Str;
 
 class SupplySaveRequest extends FormRequest
 {
     use ModelTypes;
 
     public array $duplicates = [];
+
+    public array $missing = [];
+
+    public array $relation_errors = [];
 
     protected function failedValidation(Validator $validator)
     {
@@ -45,7 +49,7 @@ class SupplySaveRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'supplies' => 'Supplyes',
+            'supplies' => 'Insumos',
         ];
     }
 
@@ -144,8 +148,33 @@ class SupplySaveRequest extends FormRequest
 
                 $validator->errors()->add(
                     'supplies',
-                    "El insumo {$duplicate} está repetido en la hoja Supplies."
+                    "El insumo {$duplicate} está repetido en la hoja INSUMOS."
                 );
+            }
+
+            foreach ($this->relation_errors as $message) {
+                $validator->errors()->add('supplies', $message);
+            }
+
+            foreach ($this->missing as $key => $messages) {
+                foreach ($messages as $message) {
+                    $validator->errors()->add($key, $message);
+                }
+            }
+
+            $service = app(SupplyService::class);
+            $supply_type_id = $this->integer('supply_type_id');
+            $existing = $service->existingByName(collect($this->input('supplies', []))->pluck('name')->all());
+
+            foreach ($this->input('supplies', []) as $index => $supply) {
+                $found = $existing->get($service->nameKey($supply['name'] ?? null));
+                $type = $found?->supply_type->first();
+
+                if ($type && $type->id !== $supply_type_id) {
+                    $validator->errors()->add("supplies.$index.name", "Ya existe en el tipo {$type->name}.");
+                } elseif ($found?->trashed()) {
+                    $validator->errors()->add("supplies.$index.name", 'Ya existe, pero está desactivado.');
+                }
             }
 
             $rules = $this->dynamicRules();
@@ -163,6 +192,10 @@ class SupplySaveRequest extends FormRequest
                 if ($rowValidator->fails()) {
 
                     foreach ($rowValidator->errors()->messages() as $field => $messages) {
+
+                        if (isset($this->missing["supplies.$index.$field"])) {
+                            continue;
+                        }
 
                         foreach ($messages as $message) {
 

@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use OwenIt\Auditing\Contracts\Auditable;
 use OwenIt\Auditing\Auditable as Auditing;
+use OwenIt\Auditing\Contracts\Auditable;
 
 class FileSubtype extends Model implements Auditable
 {
@@ -24,18 +24,18 @@ class FileSubtype extends Model implements Auditable
         'item_id',
         'name',
         'description',
-        'settings'
+        'settings',
     ];
 
     protected $auditInclude = [
         'item_id',
         'name',
         'description',
-        'settings'
+        'settings',
     ];
 
     protected $casts = [
-        'settings' => 'object'
+        'settings' => 'object',
     ];
 
     protected static function booted()
@@ -60,23 +60,25 @@ class FileSubtype extends Model implements Auditable
 
     public function file_type(): MorphToMany
     {
-        return $this->morphToMany(FileType::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+        return $this->morphToMany(FileType::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id')->withTrashed();
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
-        if ($search === '') return $query;
-         
+        if ($search === '') {
+            return $query;
+        }
+
         $terms = [preg_replace('/\s+/', ' ', $search)];
 
         return $query->where(function (Builder $q) use ($terms) {
             foreach ($terms as $term) {
-                $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $term).'%';
 
                 $q->where(function (Builder $sq) use ($like) {
                     $sq->orWhere('name', 'LIKE', $like)
-                       ->orWhere('description', 'LIKE', $like);
+                        ->orWhere('description', 'LIKE', $like);
                 });
             }
         });

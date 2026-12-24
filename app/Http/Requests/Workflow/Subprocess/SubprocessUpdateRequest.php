@@ -8,6 +8,7 @@ use App\Models\Subprocess;
 use App\Models\WashTone;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
+use App\Traits\ValidatesProductionOrderScope;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 class SubprocessUpdateRequest extends FormRequest
 {
-    use ValidatesWorkflowChain;
+    use ValidatesProductionOrderScope, ValidatesWorkflowChain;
 
     protected function failedValidation(Validator $validator)
     {
@@ -42,10 +43,11 @@ class SubprocessUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Subprocess::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Subprocess::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.operations' => ['required_with:settings', 'boolean'],
-            'settings.operation_flow' => ['nullable', 'required_if_accepted:settings.operations', 'in:'.implode(',', Process::FLOWS)],
+            // Cómo trabajan sus operaciones: se pide si tiene operaciones y pertenece a la orden de producción (withValidator)
+            'settings.operation_flow' => ['nullable', 'in:'.implode(',', Process::FLOWS)],
             'after_subprocesses' => ['sometimes', 'nullable', 'array'],
             'after_subprocesses.*' => ['numeric', 'distinct', 'exists:subitems,id,item_id,'.Subprocess::ITEM_ID.',deleted_at,NULL'],
             'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
@@ -119,6 +121,27 @@ class SubprocessUpdateRequest extends FormRequest
             $next = collect($list_sent ? ($this->input('after_subprocesses') ?? []) : $stored_next)->map(fn ($id) => (int) $id);
             $conditions = $settings_sent ? (array) $this->input('settings.next_conditions', []) : $stored_conditions;
 
+            // La productividad y la secuencia solo se configuran si el subproceso pertenece a la orden de producción, con lo
+            // que quedaría guardado
+            $settings = $settings_sent ? (array) $this->input('settings', []) : [];
+            $in_production_order = (bool) ($settings_sent ? ($settings['in_production_order'] ?? false) : ($subprocess?->settings->in_production_order ?? false));
+
+            $this->validateProductionOrderScope($validator, $in_production_order, [
+                'settings.productivity_measurement' => $settings['productivity_measurement'] ?? null,
+                'settings.units_entry' => $settings['units_entry'] ?? null,
+                'settings.schedule_units' => $settings['schedule_units'] ?? null,
+                'settings.time_multiplier' => $settings['time_multiplier'] ?? null,
+                'settings.time_multiplier_label' => $settings['time_multiplier_label'] ?? null,
+                'settings.operation_flow' => $settings['operation_flow'] ?? null,
+                'settings.only_after_previous' => $settings['only_after_previous'] ?? null,
+                'settings.next_conditions' => $conditions,
+                'after_subprocesses' => $next->all(),
+            ], 'El subproceso');
+
+            if ($settings_sent && $in_production_order && ($settings['operations'] ?? false) && empty($settings['operation_flow'])) {
+                $validator->errors()->add('settings.operation_flow', 'El campo Flujo de operaciones es obligatorio.');
+            }
+
             // Las condiciones solo pueden ser de subprocesos que están en los siguientes, y tienen tonos o son un regreso
             if ($settings_sent || $list_sent) {
                 foreach ($conditions as $id => $condition) {
@@ -147,6 +170,21 @@ class SubprocessUpdateRequest extends FormRequest
                 return;
             }
 
+            // No se puede quitar la marca de operaciones mientras tenga operaciones activas: quedarían sin cómo gestionarse
+            if ($settings_sent
+                && ($subprocess->settings->operations ?? false)
+                && ! $this->input('settings.operations')
+                && ($active = $subprocess->operations()->count())) {
+                $validator->errors()->add(
+                    'settings.operations',
+                    $active === 1
+                        ? 'Este subproceso tiene 1 operación activa. Desactívala primero.'
+                        : "Este subproceso tiene {$active} operaciones activas. Desactívalas primero."
+                );
+
+                return;
+            }
+
             $sent = $this->only($fields);
 
             if (array_key_exists('after_subprocesses', $sent)) {
@@ -158,6 +196,7 @@ class SubprocessUpdateRequest extends FormRequest
             }
         });
     }
+
     public function attributes(): array
     {
         return [

@@ -47,6 +47,9 @@ class ModuleUpdateRequest extends FormRequest
     {
         return [
             'regex' => 'Formato inválido.',
+            'name.regex' => 'Solo letras y espacios, sin números.',
+            'url.regex' => 'Solo minúsculas y _; ej. /tipos_bota.',
+            'icon.regex' => 'Nombre de ícono válido, ej. FaHome.',
             'url.unique' => 'Esta dirección ya está en uso por un módulo o submódulo.',
             'permission_id.unique' => 'Este permiso ya está asignado a un módulo o submódulo.',
         ];
@@ -96,9 +99,7 @@ class ModuleUpdateRequest extends FormRequest
 
             if ($has_submodules_trashed && ! $has_submodules) {
                 $validator->errors()->add('has_submodules', 'Una página directa no puede tener submódulos, ni siquiera eliminados.');
-            }
-
-            if ($has_submodules_trashed && $has_submodules !== $record->has_submodules) {
+            } elseif ($has_submodules_trashed && $has_submodules !== $record->has_submodules) {
                 $validator->errors()->add('has_submodules', 'No se puede cambiar porque el módulo tiene o tuvo submódulos.');
             }
 

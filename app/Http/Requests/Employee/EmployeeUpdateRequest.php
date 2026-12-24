@@ -12,6 +12,7 @@ use App\Models\Process;
 use App\Models\RiskManager;
 use App\Models\Subitem;
 use App\Models\Subprocess;
+use App\Services\CatalogService;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -47,16 +48,23 @@ class EmployeeUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'exists:employees,id'],
             'person_id' => ['sometimes', 'required', 'numeric', 'exists:people,id,deleted_at,NULL', 'unique:employees,person_id,'.$this->route('id').',id'],
-            'position_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Position::ITEM_ID.',deleted_at,NULL'],
-            'risk_manager_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.RiskManager::ITEM_ID.',deleted_at,NULL'],
-            'health_entity_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.HealthEntity::ITEM_ID.',deleted_at,NULL'],
-            'pension_fund_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.PensionFund::ITEM_ID.',deleted_at,NULL'],
-            'compensation_fund_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID.',deleted_at,NULL'],
+            'position_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Position::ITEM_ID],
+            'risk_manager_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.RiskManager::ITEM_ID],
+            'health_entity_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.HealthEntity::ITEM_ID],
+            'pension_fund_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.PensionFund::ITEM_ID],
+            'compensation_fund_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.CompensationFund::ITEM_ID],
             'start_date' => ['sometimes', 'required', 'date', 'date_format:Y-m-d', 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
             'end_date' => ['sometimes', 'nullable', 'date', 'date_format:Y-m-d', 'after:'.$start_date, 'after_or_equal:1950-01-01', 'before_or_equal:'.now()->addYears(10)->format('Y-m-d')],
-            'workstation_id' => ['sometimes', 'nullable', 'integer', 'exists:subitems,id,deleted_at,NULL'],
+            'workstation_id' => ['sometimes', 'nullable', 'integer', 'exists:subitems,id'],
             'latitude' => ['sometimes', 'nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
             'longitude' => ['sometimes', 'nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'end_date.after' => 'La fecha fin debe ser posterior a la fecha de inicio.',
         ];
     }
 
@@ -70,6 +78,20 @@ class EmployeeUpdateRequest extends FormRequest
             }
 
             $employee = Employee::find($this->route('id'));
+
+            app(CatalogService::class)->rejectDeactivated($validator, [
+                'position_id' => [Position::class, $employee?->position_id],
+                'risk_manager_id' => [RiskManager::class, $employee?->risk_manager_id],
+                'health_entity_id' => [HealthEntity::class, $employee?->health_entity_id],
+                'pension_fund_id' => [PensionFund::class, $employee?->pension_fund_id],
+                'compensation_fund_id' => [CompensationFund::class, $employee?->compensation_fund_id],
+                'workstation_id' => [Subitem::class, $employee?->workstation_id],
+            ]);
+
+            // Cambiar la persona reasignaría el historial y el contrato del empleado a otra persona: se crea un empleado nuevo
+            if ($this->has('person_id') && ! $validator->errors()->has('person_id') && $this->integer('person_id') !== (int) $employee?->person_id) {
+                $validator->errors()->add('person_id', 'La persona de un empleado no se puede cambiar.');
+            }
 
             if ($validator->errors()->isEmpty() && app(PartialUpdateService::class)->unchanged($employee, $this->only(['person_id', 'position_id', 'risk_manager_id', 'health_entity_id', 'pension_fund_id', 'compensation_fund_id', 'start_date', 'end_date', 'workstation_id', 'latitude', 'longitude']))) {
                 $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
@@ -116,8 +138,8 @@ class EmployeeUpdateRequest extends FormRequest
             'health_entity_id' => 'Entidad de Salud',
             'pension_fund_id' => 'Fondo de pensión',
             'compensation_fund_id' => 'Caja de compensación',
-            'start_date' => 'Fecha inicio',
-            'end_date' => 'Fecha fin',
+            'start_date' => 'Fecha Inicio de Contrato',
+            'end_date' => 'Fecha Fin de Contrato',
             'workstation_id' => 'Puesto de trabajo',
             'latitude' => 'Latitud',
             'longitude' => 'Longitud',

@@ -1,0 +1,362 @@
+{
+    "name": "REPORTE DE PRESUPUESTO",
+    "description": "UNIDADES PRESUPUESTADAS POR CORRERÍA, VENDEDOR, MARCA Y SUCURSAL, CON LAS UNIDADES PEDIDAS EN CADA ESTADO Y EL TOTAL DEL VENDEDOR EN CADA MARCA",
+    "permission": "reports.view.budgets",
+    "settings": {
+        "model": "App\\Models\\Budget",
+        "fields": {
+            "units": {
+                "label": "Unidades por estado",
+                "fields": {
+                    "pending": {
+                        "label": "Pendiente",
+                        "data_key": "pending"
+                    },
+                    "approved": {
+                        "label": "Aprobado",
+                        "data_key": "approved"
+                    },
+                    "rejected": {
+                        "label": "Rechazado",
+                        "data_key": "rejected"
+                    },
+                    "sold_out": {
+                        "label": "Agotado",
+                        "data_key": "sold_out"
+                    },
+                    "cancelled": {
+                        "label": "Cancelado",
+                        "data_key": "cancelled"
+                    },
+                    "committed": {
+                        "label": "Comprometido",
+                        "data_key": "committed"
+                    },
+                    "suspended": {
+                        "label": "Suspendido",
+                        "data_key": "suspended"
+                    },
+                    "dispatched": {
+                        "label": "Despachado",
+                        "data_key": "dispatched"
+                    }
+                }
+            },
+            "budget": {
+                "label": "Presupuesto",
+                "fields": {
+                    "quantity": {
+                        "label": "Presupuesto",
+                        "data_key": "quantity"
+                    },
+                    "collection": {
+                        "label": "Correría",
+                        "data_key": "collection"
+                    }
+                }
+            },
+            "seller": {
+                "label": "Vendedor",
+                "fields": {
+                    "seller": {
+                        "label": "Vendedor",
+                        "data_key": "seller"
+                    },
+                    "headquarter": {
+                        "label": "Sede",
+                        "data_key": "headquarter"
+                    },
+                    "seller_area": {
+                        "label": "Área",
+                        "data_key": "employee.position.area.0.name"
+                    },
+                    "seller_zone": {
+                        "label": "Zona del vendedor",
+                        "data_key": "seller_zone"
+                    },
+                    "seller_names": {
+                        "label": "Nombres",
+                        "data_key": "employee.person.names"
+                    },
+                    "seller_subzone": {
+                        "label": "Subzona del vendedor",
+                        "data_key": "seller_subzone"
+                    },
+                    "seller_document": {
+                        "label": "Documento",
+                        "data_key": "employee.person.document"
+                    },
+                    "seller_position": {
+                        "label": "Cargo",
+                        "data_key": "employee.position.name"
+                    },
+                    "seller_username": {
+                        "label": "Usuario",
+                        "data_key": "employee.user.username"
+                    },
+                    "seller_last_names": {
+                        "label": "Apellidos",
+                        "data_key": "employee.person.last_names"
+                    }
+                }
+            },
+            "totals": {
+                "label": "Totales",
+                "fields": {
+                    "total": {
+                        "label": "Total pedido",
+                        "data_key": "total"
+                    },
+                    "delivered": {
+                        "label": "Total despachado",
+                        "data_key": "delivered"
+                    }
+                }
+            },
+            "customer": {
+                "label": "Cliente",
+                "fields": {
+                    "city": {
+                        "label": "Ciudad",
+                        "data_key": "city"
+                    },
+                    "zone": {
+                        "label": "Zona",
+                        "data_key": "zone"
+                    },
+                    "level": {
+                        "label": "Nivel",
+                        "data_key": "branch.company.level.0.name"
+                    },
+                    "range": {
+                        "label": "Rango",
+                        "data_key": "branch.range.0.name"
+                    },
+                    "branch": {
+                        "label": "Sucursal",
+                        "data_key": "branch"
+                    },
+                    "address": {
+                        "label": "Dirección",
+                        "data_key": "branch.address"
+                    },
+                    "company": {
+                        "label": "Razón social",
+                        "data_key": "company"
+                    },
+                    "country": {
+                        "label": "País",
+                        "data_key": "country"
+                    },
+                    "subzone": {
+                        "label": "Subzona",
+                        "data_key": "subzone"
+                    },
+                    "customer": {
+                        "label": "Cliente",
+                        "data_key": "customer"
+                    },
+                    "document": {
+                        "label": "NIT",
+                        "data_key": "branch.company.document"
+                    },
+                    "department": {
+                        "label": "Departamento",
+                        "data_key": "department"
+                    },
+                    "branch_code": {
+                        "label": "Código sucursal",
+                        "data_key": "branch.code"
+                    }
+                }
+            },
+            "trademark": {
+                "label": "Marca",
+                "fields": {
+                    "group": {
+                        "label": "Grupo",
+                        "data_key": "trademark.group.0.name"
+                    },
+                    "trademark": {
+                        "label": "Marca",
+                        "data_key": "trademark"
+                    }
+                }
+            }
+        },
+        "filters": {
+            "status": {
+                "data": "order_detail_statuses",
+                "type": "select",
+                "label": "Estado referencia",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Aprobado",
+                        "value": "Aprobado"
+                    },
+                    {
+                        "label": "Suspendido",
+                        "value": "Suspendido"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    },
+                    {
+                        "label": "Rechazado",
+                        "value": "Rechazado"
+                    },
+                    {
+                        "label": "Agotado",
+                        "value": "Agotado"
+                    },
+                    {
+                        "label": "Comprometido",
+                        "value": "Comprometido"
+                    },
+                    {
+                        "label": "Despachado",
+                        "value": "Despachado"
+                    }
+                ],
+                "data_key": "status",
+                "calculated": true,
+                "show_by_default": true
+            },
+            "App\\Models\\City": {
+                "data": "cities",
+                "type": "morph",
+                "label": "Ciudad",
+                "morph": {
+                    "App\\Models\\City": "id"
+                },
+                "data_key": "branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Zone": {
+                "data": "zones",
+                "type": "morph",
+                "label": "Zona",
+                "morph": {
+                    "App\\Models\\City": "zone.id"
+                },
+                "data_key": "branch.location",
+                "show_by_default": true
+            },
+            "App\\Models\\Group": {
+                "data": "groups",
+                "type": "select",
+                "label": "Grupo",
+                "data_key": "trademark.group.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Level": {
+                "data": "levels",
+                "type": "select",
+                "label": "Nivel",
+                "data_key": "branch.company.level.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Range": {
+                "data": "ranges",
+                "type": "select",
+                "label": "Rango",
+                "data_key": "branch.range.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Branch": {
+                "data": "branches",
+                "type": "select",
+                "label": "Sucursal",
+                "data_key": "branch_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Company": {
+                "data": "companies",
+                "type": "select",
+                "label": "Razón social",
+                "data_key": "branch.company_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Country": {
+                "data": "countries",
+                "type": "morph",
+                "label": "País",
+                "morph": {
+                    "App\\Models\\City": "department.country_id",
+                    "App\\Models\\Country": "id",
+                    "App\\Models\\Department": "country_id"
+                },
+                "data_key": "branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Subzone": {
+                "data": "subzones",
+                "type": "morph",
+                "label": "Subzona",
+                "morph": {
+                    "App\\Models\\City": "subzone.id"
+                },
+                "data_key": "branch.location",
+                "show_by_default": true
+            },
+            "App\\Models\\Customer": {
+                "data": "customers",
+                "type": "select",
+                "label": "Cliente",
+                "data_key": "branch.company.customer_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Employee": {
+                "data": "employees",
+                "type": "select",
+                "label": "Vendedor",
+                "data_key": "employee_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Trademark": {
+                "data": "trademarks",
+                "type": "select",
+                "label": "Marca",
+                "data_key": "trademark_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Collection": {
+                "data": "collections",
+                "type": "select",
+                "label": "Correría",
+                "data_key": "collection_id",
+                "required": true,
+                "required_export": true,
+                "show_by_default": true
+            },
+            "App\\Models\\Department": {
+                "data": "departments",
+                "type": "morph",
+                "label": "Departamento",
+                "morph": {
+                    "App\\Models\\City": "department_id",
+                    "App\\Models\\Department": "id"
+                },
+                "data_key": "branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Headquarter": {
+                "data": "headquarters",
+                "type": "select",
+                "label": "Sede",
+                "data_key": "employee.headquarters.id",
+                "required": true,
+                "required_export": true,
+                "show_by_default": true,
+                "own_headquarters": true
+            }
+        },
+        "paginate": true,
+        "service": "App\\Services\\BudgetReportService"
+    }
+}

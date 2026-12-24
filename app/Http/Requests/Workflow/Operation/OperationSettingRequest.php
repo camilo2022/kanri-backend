@@ -325,7 +325,7 @@ class OperationSettingRequest extends FormRequest
                                         if (!is_numeric($array['min'])) {
                                             $validator->errors()->add(
                                                 "$basePath.rules.min",
-                                                "Debe de ser un valor numerico."
+                                                "Debe de ser un valor numérico."
                                             );
                                         }
 
@@ -341,7 +341,7 @@ class OperationSettingRequest extends FormRequest
                                         if (!is_numeric($array['max'])) {
                                             $validator->errors()->add(
                                                 "$basePath.rules.max",
-                                                "Debe de ser un valor numerico."
+                                                "Debe de ser un valor numérico."
                                             );
                                         }
 
@@ -358,7 +358,7 @@ class OperationSettingRequest extends FormRequest
                                             if ($array['min'] >= $array['max']) {
                                                 $validator->errors()->add(
                                                     "$basePath.rules.min",
-                                                    "El mínimo no puede ser mayor o igual al maximo."
+                                                    "El mínimo no puede ser mayor o igual al máximo."
                                                 );
                                             }
                                         }
@@ -475,5 +475,31 @@ class OperationSettingRequest extends FormRequest
                 }
             }
         });
+    }
+
+    protected function prepareForValidation()
+    {
+        if (is_array($this->input('settings'))) {
+            $this->merge(['settings' => $this->withoutEmptyRules($this->input('settings'))]);
+        }
+    }
+
+    /**
+     * Un campo borrado en la pantalla llega como «regex:», «min:» o «max:» sin valor: se trata como si la regla no viniera,
+     * y así ni se valida ni se guarda vacía.
+     */
+    private function withoutEmptyRules(array $node): array
+    {
+        foreach ($node as $key => $value) {
+            if (is_array($value)) {
+                $node[$key] = $this->withoutEmptyRules($value);
+            }
+        }
+
+        if (isset($node['rules']) && is_array($node['rules'])) {
+            $node['rules'] = array_values(array_filter($node['rules'], fn ($rule) => ! is_string($rule) || ! preg_match('/^(min|max|regex):$/', $rule)));
+        }
+
+        return $node;
     }
 }

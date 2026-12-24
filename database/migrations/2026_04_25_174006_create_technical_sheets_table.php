@@ -29,6 +29,7 @@ return new class extends Migration
             $table->string('model_type')->nullable()->comment('Tipo de registro asociado');
             $table->unsignedBigInteger('model_id')->nullable()->comment('Registro asociado');
             $table->index(['model_type', 'model_id']);
+            // 15 en la base para las referencias antiguas del Siver (OUT-Y11615-DM); los Requests siguen validando máximo 11
             $table->string('code', 15)->unique()->nullable()->comment('Código');
             $table->string('consecutive', 11)->unique()->nullable()->comment('Consecutivo');
             $table->date('date')->nullable()->comment('Fecha');

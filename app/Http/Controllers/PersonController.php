@@ -14,6 +14,8 @@ use App\Models\City;
 use App\Models\Department;
 use App\Models\Person;
 use App\Services\FileService;
+use App\Services\LegalPersonService;
+use OwenIt\Auditing\Events\AuditCustom;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 
@@ -109,7 +111,7 @@ use App\Traits\ApiResponser;
  *     schema="PersonRequest",
  *     type="object",
  *     required={"document_type_id", "document", "names", "last_names", "gender_id", "birth_date", "blood_type_id", "address", "phone"},
- *     description="Se envía como `multipart/form-data` para poder adjuntar la foto. Las reglas de `document` y `phone` difieren entre crear y editar (ver cada operación).",
+ *     description="Se envía como `multipart/form-data` para poder adjuntar la foto. Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos. Las reglas de `document` y `phone` difieren entre crear y editar (ver cada operación).",
  *     @OA\Property(property="document_type_id", type="integer", description="Tipo de documento activo.", example=422),
  *     @OA\Property(property="document", type="string", description="Único. Además debe cumplir alguna de las reglas (`settings.validations`) del tipo de documento; si no cumple ninguna, el error lista los mensajes de esas reglas.", example="1037612458"),
  *     @OA\Property(property="names", type="string", pattern="^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$", description="Solo letras y espacios.", example="VALENTINA"),
@@ -150,6 +152,13 @@ class PersonController extends Controller
      *         @OA\Schema(type="boolean", example=false)
      *     ),
      *     @OA\Parameter(
+     *         name="for_employee",
+     *         in="query",
+     *         required=false,
+     *         description="`true`/`1`: solo personas que pueden ser empleados: NATURALES y sin proveedor asociado. No excluye a quienes ya son empleados (para eso, `with_employee=false`). Si no se envía, todas.",
+     *         @OA\Schema(type="boolean", example=true)
+     *     ),
+     *     @OA\Parameter(
      *         name="column",
      *         in="query",
      *         required=false,
@@ -184,6 +193,9 @@ class PersonController extends Controller
                 })
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
+                })
+                ->when($request->boolean('for_employee'), function ($query) {
+                    return $query->employeeCandidate();
                 })
                 ->when($request->boolean('with_trashed'), function ($query) {
                     return $query->withTrashed();
@@ -280,7 +292,7 @@ class PersonController extends Controller
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"document": "Número de documento", "names": "Nombres", "last_names": "Apellidos", "gender_id": "Genero", "birth_date": "Fecha de nacimiento", "document_type_id": "Tipo de Documento", "blood_type_id": "Tipo de sangre", "address": "Dirección", "phone": "Número de teléfono", "photo": "Foto"},
-     *                 "errors": {"document": {"Debe de tener 10 digitos unicamente"}, "phone": {"Debe tener 10 números"}}
+     *                 "errors": {"document": {"Debe tener entre 6 y 10 dígitos."}, "phone": {"Debe tener 10 números"}}
      *             }
      *         )
      *     ),
@@ -307,6 +319,12 @@ class PersonController extends Controller
             $person->neighborhood = $request->input('neighborhood');
             $person->phone_country_id = $request->integer('phone_country_id');
             $person->phone = $request->input('phone');
+
+            if (app(LegalPersonService::class)->isLegal($person->document_type_id)) {
+                app(LegalPersonService::class)->apply($person, true);
+            }
+
+            $person->photo_changed = $request->hasFile('photo');
             $person->save();
 
             if ($request->hasFile('photo')) {
@@ -346,6 +364,7 @@ class PersonController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/PersonRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(
@@ -369,7 +388,7 @@ class PersonController extends Controller
      *             example={
      *                 "message": "Error de validación.",
      *                 "attributes": {"id": "Identificador de la persona", "document": "Número de documento", "names": "Nombres", "last_names": "Apellidos", "gender_id": "Genero", "birth_date": "Fecha de nacimiento", "blood_type_id": "Tipo de sangre", "address": "Dirección", "phone": "Número de teléfono", "photo": "Foto"},
-     *                 "errors": {"names": {"Formato inválido:\n- Solo letras."}, "photo": {"Extensión inválida. Permitidas jpg, jpeg, png."}}
+     *                 "errors": {"names": {"Usa solo letras y espacios; no se permiten números ni símbolos."}, "photo": {"Extensión inválida. Permitidas jpg, jpeg, png."}}
      *             }
      *         )
      *     ),
@@ -382,6 +401,8 @@ class PersonController extends Controller
     {
         try {
             $person = Person::findOrFail($id);
+            $legal = app(LegalPersonService::class);
+            $was_legal = $legal->isLegal($person->document_type_id);
 
             if ($request->has('document_type_id')) {
                 $person->document_type_id = $request->input('document_type_id');
@@ -438,6 +459,14 @@ class PersonController extends Controller
             if ($request->has('phone')) {
                 $person->phone = $request->input('phone');
             }
+
+            if ($legal->isLegal($person->document_type_id)) {
+                $legal->apply($person, ! $was_legal);
+            }
+
+            $person->photo_changed = $request->hasFile('photo');
+            $person->photo_replaced = $person->photo_changed && $person->photo()->exists();
+            $has_changes = $person->isDirty();
             $person->save();
 
             if ($request->hasFile('photo')) {
@@ -449,6 +478,14 @@ class PersonController extends Controller
                     'public',
                     'person'
                 );
+
+                if (! $has_changes) {
+                    $person->auditEvent = 'updated';
+                    $person->isCustomEvent = true;
+                    $person->auditCustomOld = $person->photo_replaced ? ['photo' => 'Asignada'] : [];
+                    $person->auditCustomNew = ['photo' => 'Cambiada'];
+                    event(new AuditCustom($person));
+                }
             }
 
             return $this->successResponse(

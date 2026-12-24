@@ -125,9 +125,9 @@ use setasign\Fpdi\Fpdi;
  *     required={"model_type"},
  *     description="Detalle que se guarda con la orden. Según `model_type`: Product = curva de un destino (`destination` y `sizes`); Supply con `rows` = tela distribuida por tallas; Supply sin `rows` = rollo (`settings.quantity` en metros); Piece = pieza (`settings.quantity`); Color = color de la orden. Los productos con curva en 0 y las telas, rollos y piezas con cantidad vacía o 0 no se guardan.",
  *     @OA\Property(property="model_type", type="string", enum={"App\Models\Product", "App\Models\Supply", "App\Models\Color", "App\Models\Piece"}, example="App\Models\Product"),
- *     @OA\Property(property="model_id", type="integer", description="Identificador del producto, insumo, color o pieza. Debe existir; para la tela, el de `fabric_id`; para el color, el de `color_id`.", example=1520),
+ *     @OA\Property(property="model_id", type="integer", description="Identificador del producto, insumo, color o pieza. Debe existir; para la tela, el de `fabric_id`; para el color, el de `color_id`; para la curva, el producto de la ficha (`GET /products/all`); para una pieza, `GET /pieces/all`.", example=1520),
  *     @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}, description="Obligatorio para los productos.", example="NACIONAL"),
- *     @OA\Property(property="sizes", type="array", description="Curva de un producto: cantidad por talla.", @OA\Items(type="object", @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", example=120))),
+ *     @OA\Property(property="sizes", type="array", description="Curva de un producto: cantidad por talla. `size_id` es una talla de la marca del producto (`GET /sizes/all`); `quantity` es un entero de 0 a 100.000.", @OA\Items(type="object", @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", example=120))),
  *     @OA\Property(property="rows", type="array", description="Tela: filas con la cantidad por talla. En cada talla, `id` es el de la cantidad existente (`null` si es nueva).", @OA\Items(type="object", @OA\Property(property="sizes", type="array", @OA\Items(type="object", @OA\Property(property="id", type="integer", nullable=true, example=null), @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", example=60))))),
  *     @OA\Property(property="settings", type="object", description="Rollo o pieza: `quantity` es obligatoria. En un rollo no puede superar los metros disponibles del rollo.", @OA\Property(property="quantity", type="number", example=45.5))
  * )
@@ -136,18 +136,18 @@ use setasign\Fpdi\Fpdi;
  *     schema="ProductionOrderRequest",
  *     type="object",
  *     required={"technical_sheet_id", "efficiency", "cut", "fabric_id", "color_id", "width", "pocket_fabric", "status", "production_place", "production_order_details", "settings"},
- *     description="Se envía como `multipart/form-data` para poder adjuntar el PDF de trazos; los arreglos van con la notación de corchetes (`settings[0][large]`). Hay diferencias entre crear y editar (ver cada operación).",
- *     @OA\Property(property="technical_sheet_id", type="integer", description="Ficha técnica de la orden. Debe existir.", example=905),
- *     @OA\Property(property="efficiency", type="number", minimum=1, example=85),
- *     @OA\Property(property="cut", type="string", maxLength=2, description="Corte del lote, en MAYÚSCULAS. No puede repetirse dentro de la misma ficha.", example="A"),
- *     @OA\Property(property="fabric_id", type="integer", description="Tela (insumo) de un tipo de insumo apto para órdenes. Solo se valida: la tela se guarda desde `production_order_details` (insumo con `rows`).", example=5230),
- *     @OA\Property(property="color_id", type="integer", description="Color de la orden. Debe estar asociado a la tela.", example=3120),
+ *     description="Sin archivo se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar el PDF de trazos, y ahí cada lista va campo por campo con la notación de corchetes (`settings[0][large]`, `production_order_details[0][model_type]`); el formulario multipart de esta página envía cada lista como un solo texto y la API responde «Debe ser una lista». Los identificadores de los ejemplos son ilustrativos: cambian de una base a otra, y cada campo dice de dónde sale el valor real. Hay diferencias entre crear y editar (ver cada operación).",
+ *     @OA\Property(property="technical_sheet_id", type="integer", description="Ficha técnica de la orden. Debe existir y estar En revisión o Aprobado. Es el `technical_sheet.id` de la referencia en `GET /products/all`.", example=905),
+ *     @OA\Property(property="efficiency", type="number", minimum=1, maximum=100, example=85),
+ *     @OA\Property(property="cut", type="string", maxLength=1, description="Corte del lote: una sola letra de la A a la Z, en MAYÚSCULAS. No puede repetirse dentro de la misma ficha.", example="A"),
+ *     @OA\Property(property="fabric_id", type="integer", description="Tela (insumo) de un tipo de insumo apto para órdenes. Solo se valida: la tela se guarda desde `production_order_details` (insumo con `rows`). Sale de `GET /typification/supply_types/supplies/all/{supply_type_id}` con el tipo de insumo de las telas.", example=5230),
+ *     @OA\Property(property="color_id", type="integer", description="Color de la orden. Debe estar asociado a la tela: es uno de los colores que trae esa tela (o `GET /colors/all`).", example=3120),
  *     @OA\Property(property="width", type="number", minimum=1, maximum=999999.99, description="Ancho de la tela, hasta 2 decimales.", example=1.6),
  *     @OA\Property(property="pocket_fabric", type="boolean", example=false),
  *     @OA\Property(property="observation", type="string", nullable=true, maxLength=1000, example="CORTAR CON TENDIDO DOBLE"),
  *     @OA\Property(property="status", type="string", enum={"Pendiente", "Aprobado", "Cancelado"}, example="Pendiente"),
  *     @OA\Property(property="production_place", type="string", enum={"BLESS", "SATELITE"}, example="BLESS"),
- *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Debe existir como proveedor. Con BLESS se ignora y la orden queda sin proveedor.", example=null),
+ *     @OA\Property(property="supplier_id", type="integer", nullable=true, description="Obligatorio si `production_place` es SATELITE. Debe existir como proveedor (`GET /typification/supplier_types/suppliers/all/{supplier_type_id}`); si falta responde «Debes elegir el satélite.». Con BLESS se ignora y la orden queda sin proveedor.", example=null),
  *     @OA\Property(property="settings", type="array", description="Tendidos del lote. `quantity` no puede repetirse entre elementos.", @OA\Items(type="object", required={"large", "quantity"}, @OA\Property(property="large", type="number", example=12.5), @OA\Property(property="quantity", type="integer", minimum=1, example=30))),
  *     @OA\Property(property="production_order_details", type="array", @OA\Items(ref="#/components/schemas/ProductionOrderFormDetail")),
  *     @OA\Property(property="removed_details", type="array", description="Solo al editar. Lo que se quita: un destino de la curva queda en 0, una pieza o un rollo se eliminan; la tela no se puede quitar. `destination` es obligatorio solo en productos.", @OA\Items(type="object", required={"model_type", "model_id"}, @OA\Property(property="model_type", type="string", enum={"App\Models\Product", "App\Models\Piece", "App\Models\Supply"}), @OA\Property(property="model_id", type="integer", example=31), @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}))),
@@ -161,7 +161,7 @@ use setasign\Fpdi\Fpdi;
  *             required={"production_order_id", "selected_rows", "reassigned_details"},
  *             @OA\Property(property="production_order_id", type="integer", description="Orden de origen.", example=1290),
  *             @OA\Property(property="selected_rows", type="array", @OA\Items(type="string", enum={"NACIONAL", "MEDELLIN", "STARA"})),
- *             @OA\Property(property="reassigned_details", type="array", description="Detalles de la orden de origen que se reasignan (no se valida su contenido).", @OA\Items(type="object"))
+ *             @OA\Property(property="reassigned_details", type="array", description="Unidades que entrega el origen, por destino del lote que recibe. Cada `quantity` es un entero de 0 a 100.000 y el origen debe entregar al menos una unidad; no puede pedir más de lo que tiene en sus `selected_rows`.", @OA\Items(type="object", @OA\Property(property="location", type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}, example="NACIONAL"), @OA\Property(property="sizes", type="array", @OA\Items(type="object", @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", minimum=0, maximum=100000, example=5)))))
  *         )
  *     ),
  *     @OA\Property(property="strokes_file", type="object", description="Trazos en PDF (opcional).", @OA\Property(property="file", type="string", format="binary", description="PDF de máximo 10 MB. Al crear, el nombre del archivo (sin extensión) debe ser el código de la referencia seguido de un guion y el corte, por ejemplo `LM4521-A`."), @OA\Property(property="photo_type_id", type="integer", description="Tipo de archivo (no se valida). Hoy: 3.", example=3), @OA\Property(property="photo_subtype_id", type="integer", description="Subtipo de archivo (no se valida). Hoy: 15 = trazos.", example=15))
@@ -523,7 +523,7 @@ class ProductionOrderController extends Controller
     public function find(ProductionOrderFindRequest $request, $id)
     {
         try {
-            $production_order = ProductionOrder::with(['technical_sheet' => ['product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']], 'products', 'garment_type', 'subgroup', 'collection', 'photo_d', 'photo_t'], 'production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'pieces', 'rolls' => ['model' => ['supply_type', 'production_order_details']], 'reassignments' => ['model' => ['technical_sheet' => ['product']]], 'derivatives' => ['model' => ['technical_sheet' => ['product']]]])
+            $production_order = ProductionOrder::with(['technical_sheet' => ['product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']], 'products', 'garment_type', 'subgroup', 'collection', 'photo_d', 'photo_t'], 'production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'pieces', 'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status']]], 'reassignments' => ['model' => ['technical_sheet' => ['product']]], 'derivatives' => ['model' => ['technical_sheet' => ['product']]]])
                 ->findOrFail($id);
 
             return $this->successResponse(
@@ -551,6 +551,11 @@ class ProductionOrderController extends Controller
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(
+     *             mediaType="application/json",
+     *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
+     *             @OA\Examples(example="lote_sin_archivo", summary="Lote sin PDF de trazos (identificadores ilustrativos)", value={"technical_sheet_id": 905, "efficiency": 85, "cut": "A", "fabric_id": 5230, "color_id": 3120, "width": 1.6, "pocket_fabric": false, "observation": null, "status": "Pendiente", "production_place": "BLESS", "supplier_id": null, "settings": {{"large": 12.5, "quantity": 30}}, "production_order_details": {{"model_type": "App\Models\Supply", "model_id": 5230, "destination": null, "rows": {{"id": 1, "sizes": {{"id": null, "size_id": 101, "quantity": 120}, {"id": null, "size_id": 102, "quantity": 80}}}}}, {"model_type": "App\Models\Product", "model_id": 1520, "destination": "NACIONAL", "sizes": {{"size_id": 101, "quantity": 120}, {"size_id": 102, "quantity": 80}}}}})
+     *         ),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest")
@@ -587,7 +592,7 @@ class ProductionOrderController extends Controller
             $production_order->pocket_fabric = $request->boolean('pocket_fabric');
             $production_order->observation = $request->input('observation');
             $production_order->status = $request->input('status');
-            $production_order->settings = $request->input('settings');
+            $production_order->settings = $production_order->mergedSettings($request->input('settings'));
             $production_order->production_place = $request->input('production_place');
 
             $production_order->supplier_id = $request->input('production_place') === ProductionOrder::SATELITE
@@ -664,15 +669,6 @@ class ProductionOrderController extends Controller
      *     @OA\RequestBody(
      *         required=true,
      *         @OA\MediaType(
-     *             mediaType="multipart/form-data",
-     *             @OA\Schema(
-     *                 allOf={
-     *                     @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
-     *                     @OA\Schema(@OA\Property(property="_method", type="string", enum={"PUT"}, description="Solo si se envía como POST."))
-     *                 }
-     *             )
-     *         ),
-     *         @OA\MediaType(
      *             mediaType="application/json",
      *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
      *             @OA\Examples(example="quitar_pieza", summary="Quitar una pieza", value={"removed_details": {{"model_type": "App\Models\Piece", "model_id": 31}}}),
@@ -681,6 +677,15 @@ class ProductionOrderController extends Controller
      *             @OA\Examples(example="cambiar_un_destino", summary="Cambiar solo un destino (los demás no se tocan)", value={"production_order_details": {{"model_type": "App\Models\Product", "model_id": 1520, "destination": "NACIONAL", "sizes": {{"size_id": 101, "quantity": 120}, {"size_id": 102, "quantity": 80}}}}}),
      *             @OA\Examples(example="cambiar_cantidad_pieza", summary="Cambiar la cantidad de una pieza", value={"production_order_details": {{"model_type": "App\Models\Piece", "model_id": 31, "destination": null, "settings": {"quantity": 6}}}}),
      *             @OA\Examples(example="combinacion", summary="Cambiar + quitar + un escalar", value={"efficiency": 90, "production_order_details": {{"model_type": "App\Models\Piece", "model_id": 31, "destination": null, "settings": {"quantity": 6}}}, "removed_details": {{"model_type": "App\Models\Supply", "model_id": 5230}}})
+     *         ),
+     *         @OA\MediaType(
+     *             mediaType="multipart/form-data",
+     *             @OA\Schema(
+     *                 allOf={
+     *                     @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
+     *                     @OA\Schema(@OA\Property(property="_method", type="string", enum={"PUT"}, description="Solo si se envía como POST."))
+     *                 }
+     *             )
      *         )
      *     ),
      *     @OA\Response(
@@ -706,10 +711,15 @@ class ProductionOrderController extends Controller
         try {
             $production_order = ProductionOrder::findOrFail($id);
 
-            foreach (['efficiency', 'cut', 'width', 'observation', 'status', 'settings'] as $field) {
+            foreach (['efficiency', 'cut', 'width', 'observation', 'status'] as $field) {
                 if ($request->has($field)) {
                     $production_order->{$field} = $request->input($field);
                 }
+            }
+
+            // Las líneas del trazo reemplazan a las guardadas; lo demás de settings (prioridad) se conserva
+            if ($request->has('settings')) {
+                $production_order->settings = $production_order->mergedSettings($request->input('settings'));
             }
 
             if ($request->has('pocket_fabric')) {
@@ -857,7 +867,12 @@ class ProductionOrderController extends Controller
                         }
 
                     } else {
-                        $production_order_detail->settings = $production_order_detail_item['settings'] ?? [];
+                        // Lo realmente utilizado del rollo (`used`) lo registra el primer proceso al finalizar, y de qué orden
+                        // vino tela redistribuida (`from`) lo deja esa orden: editar lo asignado no los borra ni los cambia
+                        $production_order_detail->settings = array_merge(
+                            collect($production_order_detail_item['settings'] ?? [])->except(['used', 'from'])->all(),
+                            collect((array) $production_order_detail->settings)->only(['used', 'from'])->filter(fn ($value) => $value !== null)->all()
+                        );
                         $production_order_detail->save();
                     }
                 }
@@ -1008,7 +1023,7 @@ class ProductionOrderController extends Controller
                 'production_order_details' => ['production_order_detail_quantities', 'model'],
                 'fabric' => ['model'],
                 'pieces',
-                'rolls' => ['model' => ['supply_type', 'production_order_details']],
+                'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status']]],
                 'derivatives' => ['production_order' => ['technical_sheet' => ['product']]],
                 'reassignments' => ['model' => ['technical_sheet' => ['product']]],
                 'supplier',

@@ -70,8 +70,8 @@ class RoleUpdateRequest extends FormRequest
 
             $role = Role::find($this->route('id'));
 
-            if ($this->has('name') && in_array($role->name, Role::NAMED_IN_CODE, true) && $this->input('name') !== $role->name) {
-                $validator->errors()->add('name', 'El nombre técnico de este rol lo usa el código y no se puede cambiar; edita el título o la descripción.');
+            if ($this->has('name') && $this->input('name') !== $role->name) {
+                $validator->errors()->add('name', 'El nombre técnico de un rol no se puede cambiar; edita el título o la descripción.');
 
                 return;
             }

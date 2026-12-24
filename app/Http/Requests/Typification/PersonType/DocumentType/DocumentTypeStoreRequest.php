@@ -35,7 +35,7 @@ class DocumentTypeStoreRequest extends FormRequest
         return [
             'person_type_id' => ['required', 'exists:subitems,id,item_id,'.PersonType::ITEM_ID],
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,'.DocumentType::ITEM_ID],
-            'description' => ['required', 'uppercase', 'string', 'max:255'],
+            'description' => ['required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,NULL,id,item_id,'.DocumentType::ITEM_ID],
         ];
     }
 

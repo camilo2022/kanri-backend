@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Subitem;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -39,6 +41,15 @@ class ApiValidator extends Validator
     public function validateNoHtml($attribute, $value): bool
     {
         return ! is_string($value) || ! preg_match('/[<>]/', $value);
+    }
+
+    /**
+     * Un código numérico no empieza por cero: «01006» y «1006» serían el mismo código escrito de dos formas. Si no es texto no
+     * opina: la regla `numeric` responde 422.
+     */
+    public function validateNoLeadingZero($attribute, $value): bool
+    {
+        return ! is_string($value) || ! preg_match('/^0\d/', $value);
     }
 
     /**

@@ -262,7 +262,7 @@ class RoleController extends Controller
      *     path="/authorization/roles/update/{id}",
      *     tags={"Authorization › Roles"},
      *     summary="Editar un rol",
-     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. Cambiar el nombre no renombra los permisos que empiezan con el nombre anterior, y el nombre de los roles que el código busca por nombre (`assistant`) no se puede cambiar. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
+     *     description="Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. El nombre técnico de un rol no se puede cambiar (es el prefijo de los nombres de sus permisos): enviar uno distinto del guardado responde 422 en `name`; si hay que renombrarlo, se hace por migración. Se puede enviar el mismo nombre. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(

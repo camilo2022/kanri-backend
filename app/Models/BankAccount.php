@@ -30,12 +30,12 @@ class BankAccount extends Model implements Auditable
 
     public function bank()
     {
-        return $this->belongsTo(Bank::class);
+        return $this->belongsTo(Bank::class)->withTrashed();
     }
 
     public function account_type()
     {
-        return $this->belongsTo(AccountType::class);
+        return $this->belongsTo(AccountType::class)->withTrashed();
     }
 
     public function bank_certificate(): MorphOne

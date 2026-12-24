@@ -1,0 +1,1402 @@
+{
+    "name": "REPORTE DE DESPACHOS",
+    "description": "ÓRDENES DE DESPACHO CON SUS REFERENCIAS Y TALLAS, EL PEDIDO Y EL VENDEDOR, LA GUÍA, LA TRANSPORTADORA Y QUIÉN HIZO CADA PASO",
+    "permission": "reports.view.dispatch_orders",
+    "settings": {
+        "model": "App\\Models\\DispatchOrderDetail",
+        "fields": {
+            "who": {
+                "label": "Quién hizo cada paso",
+                "fields": {
+                    "created_by": {
+                        "label": "Creó la orden",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.created_by.employee.person"
+                    },
+                    "packing_by": {
+                        "label": "Inició el empaque",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_audit.user.employee.person"
+                    },
+                    "picking_by": {
+                        "label": "Inició el alistamiento",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_audit.user.employee.person"
+                    },
+                    "filtered_by": {
+                        "label": "Filtró la referencia",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "filtered_audit.user.employee.person"
+                    },
+                    "invoiced_by": {
+                        "label": "Registró las facturas",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.invoiced_audit.user.employee.person"
+                    },
+                    "cancelled_by": {
+                        "label": "Canceló la orden",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.cancelled_audit.user.employee.person"
+                    },
+                    "invoicing_by": {
+                        "label": "Pasó a facturar",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.invoicing_audit.user.employee.person"
+                    },
+                    "dispatched_by": {
+                        "label": "Despachó",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.dispatched_audit.user.employee.person"
+                    },
+                    "created_by_area": {
+                        "label": "Creó la orden (área)",
+                        "data_key": "dispatch_order.created_by.employee.position.area.0.name"
+                    },
+                    "packing_by_area": {
+                        "label": "Inició el empaque (área)",
+                        "data_key": "dispatch_order.packing_audit.user.employee.position.area.0.name"
+                    },
+                    "picking_by_area": {
+                        "label": "Inició el alistamiento (área)",
+                        "data_key": "dispatch_order.picking_audit.user.employee.position.area.0.name"
+                    },
+                    "created_by_names": {
+                        "label": "Creó la orden (nombres)",
+                        "data_key": "dispatch_order.created_by.employee.person.names"
+                    },
+                    "filtered_by_area": {
+                        "label": "Filtró la referencia (área)",
+                        "data_key": "filtered_audit.user.employee.position.area.0.name"
+                    },
+                    "invoiced_by_area": {
+                        "label": "Registró las facturas (área)",
+                        "data_key": "dispatch_order.invoiced_audit.user.employee.position.area.0.name"
+                    },
+                    "packing_by_names": {
+                        "label": "Inició el empaque (nombres)",
+                        "data_key": "dispatch_order.packing_audit.user.employee.person.names"
+                    },
+                    "picking_by_names": {
+                        "label": "Inició el alistamiento (nombres)",
+                        "data_key": "dispatch_order.picking_audit.user.employee.person.names"
+                    },
+                    "cancelled_by_area": {
+                        "label": "Canceló la orden (área)",
+                        "data_key": "dispatch_order.cancelled_audit.user.employee.position.area.0.name"
+                    },
+                    "filtered_by_names": {
+                        "label": "Filtró la referencia (nombres)",
+                        "data_key": "filtered_audit.user.employee.person.names"
+                    },
+                    "invoiced_by_names": {
+                        "label": "Registró las facturas (nombres)",
+                        "data_key": "dispatch_order.invoiced_audit.user.employee.person.names"
+                    },
+                    "invoicing_by_area": {
+                        "label": "Pasó a facturar (área)",
+                        "data_key": "dispatch_order.invoicing_audit.user.employee.position.area.0.name"
+                    },
+                    "cancelled_by_names": {
+                        "label": "Canceló la orden (nombres)",
+                        "data_key": "dispatch_order.cancelled_audit.user.employee.person.names"
+                    },
+                    "dispatched_by_area": {
+                        "label": "Despachó (área)",
+                        "data_key": "dispatch_order.dispatched_audit.user.employee.position.area.0.name"
+                    },
+                    "invoicing_by_names": {
+                        "label": "Pasó a facturar (nombres)",
+                        "data_key": "dispatch_order.invoicing_audit.user.employee.person.names"
+                    },
+                    "packing_created_by": {
+                        "label": "Empacó",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_order.created_by.employee.person"
+                    },
+                    "picking_created_by": {
+                        "label": "Alistó",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_order.created_by.employee.person"
+                    },
+                    "created_by_position": {
+                        "label": "Creó la orden (cargo)",
+                        "data_key": "dispatch_order.created_by.employee.position.name"
+                    },
+                    "dispatched_by_names": {
+                        "label": "Despachó (nombres)",
+                        "data_key": "dispatch_order.dispatched_audit.user.employee.person.names"
+                    },
+                    "packing_approved_by": {
+                        "label": "Aprobó el empaque",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_order.approved_audit.user.employee.person"
+                    },
+                    "packing_by_position": {
+                        "label": "Inició el empaque (cargo)",
+                        "data_key": "dispatch_order.packing_audit.user.employee.position.name"
+                    },
+                    "picking_approved_by": {
+                        "label": "Aprobó el alistamiento",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_order.approved_audit.user.employee.person"
+                    },
+                    "picking_by_position": {
+                        "label": "Inició el alistamiento (cargo)",
+                        "data_key": "dispatch_order.picking_audit.user.employee.position.name"
+                    },
+                    "filtered_by_position": {
+                        "label": "Filtró la referencia (cargo)",
+                        "data_key": "filtered_audit.user.employee.position.name"
+                    },
+                    "invoiced_by_position": {
+                        "label": "Registró las facturas (cargo)",
+                        "data_key": "dispatch_order.invoiced_audit.user.employee.position.name"
+                    },
+                    "packing_cancelled_by": {
+                        "label": "Canceló el empaque",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_order.cancelled_audit.user.employee.person"
+                    },
+                    "picking_cancelled_by": {
+                        "label": "Canceló el alistamiento",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_order.cancelled_audit.user.employee.person"
+                    },
+                    "cancelled_by_position": {
+                        "label": "Canceló la orden (cargo)",
+                        "data_key": "dispatch_order.cancelled_audit.user.employee.position.name"
+                    },
+                    "created_by_last_names": {
+                        "label": "Creó la orden (apellidos)",
+                        "data_key": "dispatch_order.created_by.employee.person.last_names"
+                    },
+                    "invoicing_by_position": {
+                        "label": "Pasó a facturar (cargo)",
+                        "data_key": "dispatch_order.invoicing_audit.user.employee.position.name"
+                    },
+                    "packing_by_last_names": {
+                        "label": "Inició el empaque (apellidos)",
+                        "data_key": "dispatch_order.packing_audit.user.employee.person.last_names"
+                    },
+                    "picking_by_last_names": {
+                        "label": "Inició el alistamiento (apellidos)",
+                        "data_key": "dispatch_order.picking_audit.user.employee.person.last_names"
+                    },
+                    "dispatched_by_position": {
+                        "label": "Despachó (cargo)",
+                        "data_key": "dispatch_order.dispatched_audit.user.employee.position.name"
+                    },
+                    "filtered_by_last_names": {
+                        "label": "Filtró la referencia (apellidos)",
+                        "data_key": "filtered_audit.user.employee.person.last_names"
+                    },
+                    "invoiced_by_last_names": {
+                        "label": "Registró las facturas (apellidos)",
+                        "data_key": "dispatch_order.invoiced_audit.user.employee.person.last_names"
+                    },
+                    "cancelled_by_last_names": {
+                        "label": "Canceló la orden (apellidos)",
+                        "data_key": "dispatch_order.cancelled_audit.user.employee.person.last_names"
+                    },
+                    "invoicing_by_last_names": {
+                        "label": "Pasó a facturar (apellidos)",
+                        "data_key": "dispatch_order.invoicing_audit.user.employee.person.last_names"
+                    },
+                    "packing_created_by_area": {
+                        "label": "Empacó (área)",
+                        "data_key": "dispatch_order.packing_order.created_by.employee.position.area.0.name"
+                    },
+                    "picking_created_by_area": {
+                        "label": "Alistó (área)",
+                        "data_key": "dispatch_order.picking_order.created_by.employee.position.area.0.name"
+                    },
+                    "dispatched_by_last_names": {
+                        "label": "Despachó (apellidos)",
+                        "data_key": "dispatch_order.dispatched_audit.user.employee.person.last_names"
+                    },
+                    "packing_approved_by_area": {
+                        "label": "Aprobó el empaque (área)",
+                        "data_key": "dispatch_order.packing_order.approved_audit.user.employee.position.area.0.name"
+                    },
+                    "packing_created_by_names": {
+                        "label": "Empacó (nombres)",
+                        "data_key": "dispatch_order.packing_order.created_by.employee.person.names"
+                    },
+                    "picking_approved_by_area": {
+                        "label": "Aprobó el alistamiento (área)",
+                        "data_key": "dispatch_order.picking_order.approved_audit.user.employee.position.area.0.name"
+                    },
+                    "picking_created_by_names": {
+                        "label": "Alistó (nombres)",
+                        "data_key": "dispatch_order.picking_order.created_by.employee.person.names"
+                    },
+                    "packing_approved_by_names": {
+                        "label": "Aprobó el empaque (nombres)",
+                        "data_key": "dispatch_order.packing_order.approved_audit.user.employee.person.names"
+                    },
+                    "packing_cancelled_by_area": {
+                        "label": "Canceló el empaque (área)",
+                        "data_key": "dispatch_order.packing_order.cancelled_audit.user.employee.position.area.0.name"
+                    },
+                    "picking_approved_by_names": {
+                        "label": "Aprobó el alistamiento (nombres)",
+                        "data_key": "dispatch_order.picking_order.approved_audit.user.employee.person.names"
+                    },
+                    "picking_cancelled_by_area": {
+                        "label": "Canceló el alistamiento (área)",
+                        "data_key": "dispatch_order.picking_order.cancelled_audit.user.employee.position.area.0.name"
+                    },
+                    "packing_cancelled_by_names": {
+                        "label": "Canceló el empaque (nombres)",
+                        "data_key": "dispatch_order.packing_order.cancelled_audit.user.employee.person.names"
+                    },
+                    "picking_cancelled_by_names": {
+                        "label": "Canceló el alistamiento (nombres)",
+                        "data_key": "dispatch_order.picking_order.cancelled_audit.user.employee.person.names"
+                    },
+                    "packing_created_by_position": {
+                        "label": "Empacó (cargo)",
+                        "data_key": "dispatch_order.packing_order.created_by.employee.position.name"
+                    },
+                    "picking_created_by_position": {
+                        "label": "Alistó (cargo)",
+                        "data_key": "dispatch_order.picking_order.created_by.employee.position.name"
+                    },
+                    "packing_approved_by_position": {
+                        "label": "Aprobó el empaque (cargo)",
+                        "data_key": "dispatch_order.packing_order.approved_audit.user.employee.position.name"
+                    },
+                    "picking_approved_by_position": {
+                        "label": "Aprobó el alistamiento (cargo)",
+                        "data_key": "dispatch_order.picking_order.approved_audit.user.employee.position.name"
+                    },
+                    "packing_cancelled_by_position": {
+                        "label": "Canceló el empaque (cargo)",
+                        "data_key": "dispatch_order.packing_order.cancelled_audit.user.employee.position.name"
+                    },
+                    "packing_created_by_last_names": {
+                        "label": "Empacó (apellidos)",
+                        "data_key": "dispatch_order.packing_order.created_by.employee.person.last_names"
+                    },
+                    "picking_cancelled_by_position": {
+                        "label": "Canceló el alistamiento (cargo)",
+                        "data_key": "dispatch_order.picking_order.cancelled_audit.user.employee.position.name"
+                    },
+                    "picking_created_by_last_names": {
+                        "label": "Alistó (apellidos)",
+                        "data_key": "dispatch_order.picking_order.created_by.employee.person.last_names"
+                    },
+                    "packing_approved_by_last_names": {
+                        "label": "Aprobó el empaque (apellidos)",
+                        "data_key": "dispatch_order.packing_order.approved_audit.user.employee.person.last_names"
+                    },
+                    "picking_approved_by_last_names": {
+                        "label": "Aprobó el alistamiento (apellidos)",
+                        "data_key": "dispatch_order.picking_order.approved_audit.user.employee.person.last_names"
+                    },
+                    "packing_cancelled_by_last_names": {
+                        "label": "Canceló el empaque (apellidos)",
+                        "data_key": "dispatch_order.packing_order.cancelled_audit.user.employee.person.last_names"
+                    },
+                    "picking_cancelled_by_last_names": {
+                        "label": "Canceló el alistamiento (apellidos)",
+                        "data_key": "dispatch_order.picking_order.cancelled_audit.user.employee.person.last_names"
+                    }
+                }
+            },
+            "line": {
+                "label": "Línea",
+                "fields": {
+                    "filtered_at": {
+                        "label": "Fecha en que se filtró",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "created_at"
+                    },
+                    "detail_status": {
+                        "label": "Estado línea",
+                        "display": {
+                            "type": "status",
+                            "styles": {
+                                "Alistado": {
+                                    "color": "#92400E",
+                                    "background": "#FEF3C7",
+                                    "borderLeft": "4px solid #F59E0B"
+                                },
+                                "Empacado": {
+                                    "color": "#1D4ED8",
+                                    "background": "#DBEAFE",
+                                    "borderLeft": "4px solid #3B82F6"
+                                },
+                                "Cancelado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Facturado": {
+                                    "color": "#6B21A8",
+                                    "background": "#F3E8FF",
+                                    "borderLeft": "4px solid #A855F7"
+                                },
+                                "Pendiente": {
+                                    "color": "#9A3412",
+                                    "background": "#FFEDD5",
+                                    "borderLeft": "4px solid #F97316"
+                                },
+                                "Preparado": {
+                                    "color": "#64748B",
+                                    "background": "#F1F5F9",
+                                    "borderLeft": "4px solid #CBD5E1"
+                                },
+                                "Despachado": {
+                                    "color": "#166534",
+                                    "background": "#DCFCE7",
+                                    "borderLeft": "4px solid #22C55E"
+                                }
+                            },
+                            "default": "badge"
+                        },
+                        "data_key": "status",
+                        "relations": {
+                            "style": {
+                                "property": "status"
+                            }
+                        }
+                    }
+                }
+            },
+            "order": {
+                "label": "Pedido",
+                "fields": {
+                    "order_collection": {
+                        "label": "Correría del pedido",
+                        "data_key": "order_detail.order.collection.name"
+                    },
+                    "order_created_at": {
+                        "label": "Fecha del pedido",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "order_detail.order.created_at"
+                    },
+                    "order_consecutive": {
+                        "label": "Pedido",
+                        "data_key": "order_detail.order.consecutive"
+                    },
+                    "order_detail_status": {
+                        "label": "Estado referencia (pedido)",
+                        "data_key": "order_detail.status"
+                    },
+                    "order_status_seller": {
+                        "label": "Estado vendedor",
+                        "data_key": "order_detail.order.status_seller"
+                    },
+                    "order_status_managed": {
+                        "label": "Estado cartera",
+                        "data_key": "order_detail.order.status_managed"
+                    }
+                }
+            },
+            "sizes": {
+                "url": "/sizes/all",
+                "label": "Tallas",
+                "model": "App\\Models\\Sizes",
+                "params": {
+                    "is_finished_product": true
+                },
+                "dynamic": true,
+                "relations": {
+                    "style": null,
+                    "value": {
+                        "property": "quantity",
+                        "relation": "quantities",
+                        "property_relation": "size_id"
+                    }
+                }
+            },
+            "seller": {
+                "label": "Vendedor",
+                "fields": {
+                    "seller": {
+                        "label": "Vendedor",
+                        "display": {
+                            "type": "relation",
+                            "default": "code_name",
+                            "options": [
+                                {
+                                    "label": "Nombres y apellidos",
+                                    "paths": [
+                                        "names",
+                                        "last_names"
+                                    ],
+                                    "value": "code_name",
+                                    "separator": " "
+                                }
+                            ]
+                        },
+                        "data_key": "order_detail.order.created_by.employee.person"
+                    },
+                    "seller_area": {
+                        "label": "Área",
+                        "data_key": "order_detail.order.created_by.employee.position.area.0.name"
+                    },
+                    "seller_names": {
+                        "label": "Nombres",
+                        "data_key": "order_detail.order.created_by.employee.person.names"
+                    },
+                    "seller_position": {
+                        "label": "Cargo",
+                        "data_key": "order_detail.order.created_by.employee.position.name"
+                    },
+                    "seller_last_names": {
+                        "label": "Apellidos",
+                        "data_key": "order_detail.order.created_by.employee.person.last_names"
+                    }
+                }
+            },
+            "totals": {
+                "label": "Totales",
+                "fields": {
+                    "total": {
+                        "label": "Total despachado",
+                        "display": {
+                            "type": "operation",
+                            "value": {
+                                "property": "quantity",
+                                "relation": "quantities",
+                                "operation": "SUM"
+                            }
+                        },
+                        "data_key": "total"
+                    },
+                    "ordered": {
+                        "label": "Total pedido",
+                        "display": {
+                            "type": "operation",
+                            "value": {
+                                "property": "quantity",
+                                "relation": "order_detail.quantities",
+                                "operation": "SUM"
+                            }
+                        },
+                        "data_key": "ordered"
+                    }
+                }
+            },
+            "packing": {
+                "label": "Empaque",
+                "fields": {
+                    "packages_count": {
+                        "label": "N.º paquetes",
+                        "display": {
+                            "type": "operation",
+                            "value": {
+                                "relation": "dispatch_order.packing_order.packages",
+                                "operation": "COUNT"
+                            }
+                        },
+                        "data_key": "packages_count"
+                    },
+                    "packing_status": {
+                        "label": "Estado empaque",
+                        "data_key": "dispatch_order.packing_order.status"
+                    },
+                    "packages_weight": {
+                        "label": "Peso total (kg)",
+                        "display": {
+                            "type": "operation",
+                            "value": {
+                                "property": "weight",
+                                "relation": "dispatch_order.packing_order.packages",
+                                "operation": "SUM"
+                            }
+                        },
+                        "data_key": "packages_weight"
+                    },
+                    "packing_created_at": {
+                        "label": "Inicio empaque",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_order.created_at"
+                    },
+                    "packing_approved_at": {
+                        "label": "Aprobación empaque",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_order.approved_audit.created_at"
+                    }
+                }
+            },
+            "picking": {
+                "label": "Alistamiento",
+                "fields": {
+                    "picking_status": {
+                        "label": "Estado alistamiento",
+                        "data_key": "dispatch_order.picking_order.status"
+                    },
+                    "picking_created_at": {
+                        "label": "Inicio alistamiento",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_order.created_at"
+                    },
+                    "picking_approved_at": {
+                        "label": "Aprobación alistamiento",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_order.approved_audit.created_at"
+                    },
+                    "picking_cancelled_at": {
+                        "label": "Cancelación alistamiento",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_order.cancelled_audit.created_at"
+                    }
+                }
+            },
+            "product": {
+                "label": "Referencia",
+                "fields": {
+                    "group": {
+                        "label": "Grupo",
+                        "data_key": "order_detail.product.trademark.group.0.name"
+                    },
+                    "category": {
+                        "label": "Categoría",
+                        "data_key": "order_detail.product.subcategory.category.0.name"
+                    },
+                    "reference": {
+                        "label": "Referencia",
+                        "data_key": "order_detail.product.code"
+                    },
+                    "trademark": {
+                        "label": "Marca",
+                        "data_key": "order_detail.product.trademark.name"
+                    },
+                    "warehouse": {
+                        "label": "Bodega",
+                        "data_key": "order_detail.warehouse.name"
+                    },
+                    "subcategory": {
+                        "label": "Subcategoría",
+                        "data_key": "order_detail.product.subcategory.name"
+                    }
+                }
+            },
+            "customer": {
+                "label": "Cliente",
+                "fields": {
+                    "city": {
+                        "label": "Ciudad",
+                        "morph": {
+                            "paths": {
+                                "App\\Models\\City": "name"
+                            },
+                            "relation": "dispatch_order.branch.location"
+                        },
+                        "data_key": "dispatch_order.branch.location.city"
+                    },
+                    "zone": {
+                        "label": "Zona",
+                        "data_key": "dispatch_order.branch.location.zone.0.name"
+                    },
+                    "level": {
+                        "label": "Nivel",
+                        "data_key": "dispatch_order.branch.company.level.0.name"
+                    },
+                    "range": {
+                        "label": "Rango",
+                        "data_key": "dispatch_order.branch.range.0.name"
+                    },
+                    "branch": {
+                        "label": "Sucursal",
+                        "data_key": "dispatch_order.branch.name"
+                    },
+                    "address": {
+                        "label": "Dirección",
+                        "data_key": "dispatch_order.branch.address"
+                    },
+                    "company": {
+                        "label": "Razón social",
+                        "data_key": "dispatch_order.branch.company.name"
+                    },
+                    "country": {
+                        "label": "País",
+                        "morph": {
+                            "paths": {
+                                "App\\Models\\City": "department.country.name",
+                                "App\\Models\\Country": "name",
+                                "App\\Models\\Department": "country.name"
+                            },
+                            "relation": "dispatch_order.branch.location"
+                        },
+                        "data_key": "dispatch_order.branch.location.country"
+                    },
+                    "subzone": {
+                        "label": "Subzona",
+                        "data_key": "dispatch_order.branch.location.subzone.0.name"
+                    },
+                    "customer": {
+                        "label": "Cliente",
+                        "data_key": "dispatch_order.branch.company.customer.name"
+                    },
+                    "document": {
+                        "label": "NIT",
+                        "data_key": "dispatch_order.branch.company.document"
+                    },
+                    "department": {
+                        "label": "Departamento",
+                        "morph": {
+                            "paths": {
+                                "App\\Models\\City": "department.name",
+                                "App\\Models\\Department": "name"
+                            },
+                            "relation": "dispatch_order.branch.location"
+                        },
+                        "data_key": "dispatch_order.branch.location.department"
+                    },
+                    "branch_code": {
+                        "label": "Código sucursal",
+                        "data_key": "dispatch_order.branch.code"
+                    }
+                }
+            },
+            "traceability": {
+                "label": "Trazabilidad",
+                "fields": {
+                    "packing_at": {
+                        "label": "Fecha empacar",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.packing_audit.created_at"
+                    },
+                    "picking_at": {
+                        "label": "Fecha alistar",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.picking_audit.created_at"
+                    },
+                    "invoiced_at": {
+                        "label": "Fecha de facturas",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.invoiced_audit.created_at"
+                    },
+                    "cancelled_at": {
+                        "label": "Fecha de cancelación",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.cancelled_audit.created_at"
+                    },
+                    "invoicing_at": {
+                        "label": "Fecha facturar",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.invoicing_audit.created_at"
+                    },
+                    "dispatched_at": {
+                        "label": "Fecha de despacho",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.dispatched_audit.created_at"
+                    }
+                }
+            },
+            "dispatch_order": {
+                "label": "Orden de despacho",
+                "fields": {
+                    "guide": {
+                        "label": "Guía",
+                        "data_key": "dispatch_order.guide"
+                    },
+                    "status": {
+                        "label": "Estado orden",
+                        "display": {
+                            "type": "status",
+                            "styles": {
+                                "Alistando": {
+                                    "color": "#92400E",
+                                    "background": "#FEF3C7",
+                                    "borderLeft": "4px solid #F59E0B"
+                                },
+                                "Cancelado": {
+                                    "color": "#991B1B",
+                                    "background": "#FEE2E2",
+                                    "borderLeft": "4px solid #EF4444"
+                                },
+                                "Empacando": {
+                                    "color": "#1D4ED8",
+                                    "background": "#DBEAFE",
+                                    "borderLeft": "4px solid #3B82F6"
+                                },
+                                "Despachado": {
+                                    "color": "#166534",
+                                    "background": "#DCFCE7",
+                                    "borderLeft": "4px solid #22C55E"
+                                },
+                                "Facturando": {
+                                    "color": "#6B21A8",
+                                    "background": "#F3E8FF",
+                                    "borderLeft": "4px solid #A855F7"
+                                },
+                                "Preparando": {
+                                    "color": "#64748B",
+                                    "background": "#F1F5F9",
+                                    "borderLeft": "4px solid #CBD5E1"
+                                }
+                            },
+                            "default": "badge"
+                        },
+                        "data_key": "dispatch_order.status",
+                        "relations": {
+                            "style": {
+                                "property": "status",
+                                "relation": "dispatch_order",
+                                "property_relation": null
+                            }
+                        }
+                    },
+                    "carrier": {
+                        "label": "Transportadora",
+                        "data_key": "dispatch_order.carrier.name"
+                    },
+                    "collection": {
+                        "label": "Correría de la orden",
+                        "data_key": "dispatch_order.collection.name"
+                    },
+                    "created_at": {
+                        "label": "Creada (Preparando)",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.created_at"
+                    },
+                    "updated_at": {
+                        "label": "Actualizada",
+                        "display": {
+                            "type": "date",
+                            "default": "d-m-Y h:i A",
+                            "options": [
+                                {
+                                    "label": "dd-mm-yyyy hh:mm AM/PM",
+                                    "value": "d-m-Y h:i A"
+                                }
+                            ]
+                        },
+                        "data_key": "dispatch_order.updated_at"
+                    },
+                    "consecutive": {
+                        "label": "Orden",
+                        "data_key": "dispatch_order.consecutive"
+                    },
+                    "headquarter": {
+                        "label": "Sede",
+                        "data_key": "dispatch_order.headquarter.name"
+                    }
+                }
+            }
+        },
+        "filters": {
+            "guide": {
+                "data": "guide",
+                "type": "text",
+                "label": "Guía (contiene)",
+                "data_key": "dispatch_order.guide",
+                "show_by_default": true
+            },
+            "status": {
+                "data": "dispatch_order_statuses",
+                "type": "select",
+                "label": "Estado de la orden",
+                "options": [
+                    {
+                        "label": "Preparando",
+                        "value": "Preparando"
+                    },
+                    {
+                        "label": "Alistando",
+                        "value": "Alistando"
+                    },
+                    {
+                        "label": "Empacando",
+                        "value": "Empacando"
+                    },
+                    {
+                        "label": "Facturando",
+                        "value": "Facturando"
+                    },
+                    {
+                        "label": "Despachado",
+                        "value": "Despachado"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    }
+                ],
+                "data_key": "dispatch_order.status",
+                "show_by_default": true
+            },
+            "created_at": {
+                "data": "created_at",
+                "type": "date_range",
+                "label": "Fecha de creación",
+                "data_key": "dispatch_order.created_at",
+                "show_by_default": true
+            },
+            "consecutive": {
+                "data": "consecutive",
+                "type": "text",
+                "label": "Orden de despacho (contiene)",
+                "data_key": "dispatch_order.consecutive",
+                "show_by_default": false
+            },
+            "detail_status": {
+                "data": "dispatch_detail_statuses",
+                "type": "select",
+                "label": "Estado de la línea",
+                "options": [
+                    {
+                        "label": "Preparado",
+                        "value": "Preparado"
+                    },
+                    {
+                        "label": "Alistado",
+                        "value": "Alistado"
+                    },
+                    {
+                        "label": "Empacado",
+                        "value": "Empacado"
+                    },
+                    {
+                        "label": "Facturado",
+                        "value": "Facturado"
+                    },
+                    {
+                        "label": "Despachado",
+                        "value": "Despachado"
+                    },
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    }
+                ],
+                "data_key": "status",
+                "show_by_default": false
+            },
+            "packing_status": {
+                "data": "packing_statuses",
+                "type": "select",
+                "label": "Estado empaque",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Aprobado",
+                        "value": "Aprobado"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    }
+                ],
+                "data_key": "dispatch_order.packing_order.status",
+                "show_by_default": false
+            },
+            "picking_status": {
+                "data": "picking_statuses",
+                "type": "select",
+                "label": "Estado alistamiento",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "En revisión",
+                        "value": "En revisión"
+                    },
+                    {
+                        "label": "Aprobado",
+                        "value": "Aprobado"
+                    },
+                    {
+                        "label": "Cancelado",
+                        "value": "Cancelado"
+                    }
+                ],
+                "data_key": "dispatch_order.picking_order.status",
+                "show_by_default": false
+            },
+            "App\\Models\\City": {
+                "data": "cities",
+                "type": "morph",
+                "label": "Ciudad",
+                "morph": {
+                    "App\\Models\\City": "id"
+                },
+                "data_key": "dispatch_order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\User": {
+                "data": "users",
+                "type": "select",
+                "label": "Vendedor del pedido",
+                "data_key": "order_detail.order.created_by.id",
+                "show_by_default": true
+            },
+            "App\\Models\\Zone": {
+                "data": "zones",
+                "type": "morph",
+                "label": "Zona",
+                "morph": {
+                    "App\\Models\\City": "zone.id"
+                },
+                "data_key": "dispatch_order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Level": {
+                "data": "levels",
+                "type": "select",
+                "label": "Nivel",
+                "data_key": "dispatch_order.branch.company.level.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Range": {
+                "data": "ranges",
+                "type": "select",
+                "label": "Rango",
+                "data_key": "dispatch_order.branch.range.id",
+                "show_by_default": false
+            },
+            "order_collection": {
+                "data": "collections",
+                "type": "select",
+                "label": "Correría del pedido",
+                "data_key": "order_detail.order.collection_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Branch": {
+                "data": "branches",
+                "type": "select",
+                "label": "Sucursal",
+                "data_key": "dispatch_order.branch_id",
+                "show_by_default": false
+            },
+            "order_consecutive": {
+                "data": "order_consecutive",
+                "type": "text",
+                "label": "Pedido (contiene)",
+                "data_key": "order_detail.order.consecutive",
+                "show_by_default": false
+            },
+            "App\\Models\\Carrier": {
+                "data": "carriers",
+                "type": "select",
+                "label": "Transportadora",
+                "data_key": "dispatch_order.carrier_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Company": {
+                "data": "companies",
+                "type": "select",
+                "label": "Razón social",
+                "data_key": "dispatch_order.branch.company_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Country": {
+                "data": "countries",
+                "type": "morph",
+                "label": "País",
+                "morph": {
+                    "App\\Models\\City": "department.country_id",
+                    "App\\Models\\Country": "id",
+                    "App\\Models\\Department": "country_id"
+                },
+                "data_key": "dispatch_order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Subzone": {
+                "data": "subzones",
+                "type": "morph",
+                "label": "Subzona",
+                "morph": {
+                    "App\\Models\\City": "subzone.id"
+                },
+                "data_key": "dispatch_order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Category": {
+                "data": "categories",
+                "type": "select",
+                "label": "Categoría",
+                "data_key": "order_detail.product.subcategory.category.id",
+                "show_by_default": false
+            },
+            "App\\Models\\Customer": {
+                "data": "customers",
+                "type": "select",
+                "label": "Cliente",
+                "data_key": "dispatch_order.branch.company.customer_id",
+                "show_by_default": true
+            },
+            "App\\Models\\Trademark": {
+                "data": "trademarks",
+                "type": "select",
+                "label": "Marca",
+                "data_key": "order_detail.product.trademark_id",
+                "show_by_default": false
+            },
+            "App\\Models\\Collection": {
+                "data": "collections",
+                "type": "select",
+                "label": "Correría de la orden",
+                "data_key": "dispatch_order.collection_id",
+                "required_export": true,
+                "show_by_default": true
+            },
+            "App\\Models\\Department": {
+                "data": "departments",
+                "type": "morph",
+                "label": "Departamento",
+                "morph": {
+                    "App\\Models\\City": "department_id",
+                    "App\\Models\\Department": "id"
+                },
+                "data_key": "dispatch_order.branch.location",
+                "show_by_default": false
+            },
+            "App\\Models\\Headquarter": {
+                "data": "headquarters",
+                "type": "select",
+                "label": "Sede",
+                "data_key": "dispatch_order.headquarter_id",
+                "required": true,
+                "required_export": true,
+                "show_by_default": true,
+                "own_headquarters": true
+            },
+            "App\\Models\\Subcategory": {
+                "data": "subcategories",
+                "type": "select",
+                "label": "Subcategoría",
+                "data_key": "order_detail.product.subcategory_id",
+                "show_by_default": false
+            }
+        },
+        "paginate": true,
+        "service": null
+    }
+}

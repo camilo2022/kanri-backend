@@ -428,7 +428,7 @@ class RuleController extends Controller
             collect($request->input('relations', []))
                 ->filter(fn ($value, $key) => filled($value) && isset($models[$key]['model']))
                 ->each(function ($value, $key) use ($rule, $models) {
-                    $rule->related($models[$key]['model'])->sync(Arr::wrap($value));
+                    $rule->auditSync($key, Arr::wrap($value));
                 });
 
             return $this->successResponse(
@@ -580,7 +580,7 @@ class RuleController extends Controller
                     ->each(function ($config, $key) use ($rule, $relations) {
                         $value = $relations[$key];
 
-                        $rule->related($config['model'])->sync(filled($value) ? Arr::wrap($value) : []);
+                        $rule->auditSync($key, filled($value) ? Arr::wrap($value) : []);
                     });
             }
 
@@ -873,17 +873,20 @@ class RuleController extends Controller
     {
         try {
 
-            $item = DB::table('items')->where('id', $id)->first();
+            $item = Item::findOrFail($id);
 
-            $settings = json_decode($item->settings ?? '{}', true) ?: [];
-            $settings['weights'] = $request->input('settings.weights');
+            $settings = (array) ($item->settings ?? []);
+            $weights = (array) $request->input('settings.weights');
+            $stored = (array) ($settings['weights'] ?? []);
+            ksort($weights);
+            ksort($stored);
 
-            DB::table('items')
-                ->where('id', $id)
-                ->update([
-                    'settings' => json_encode($settings),
-                    'updated_at' => now(),
-                ]);
+            // Los mismos pesos no se vuelven a guardar: no hay cambio que dejar en el historial
+            if ($weights != $stored) {
+                $settings['weights'] = $request->input('settings.weights');
+                $item->settings = (object) $settings;
+                $item->save();
+            }
 
             return $this->successResponse(
                 ['id' => $id, 'settings' => $settings],

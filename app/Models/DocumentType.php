@@ -63,7 +63,7 @@ class DocumentType extends Model implements Auditable
 
     public function person_type(): MorphToMany
     {
-        return $this->morphToMany(PersonType::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+        return $this->morphToMany(PersonType::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id')->withTrashed();
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder

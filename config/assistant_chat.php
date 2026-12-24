@@ -92,6 +92,9 @@ return [
     'write' => [
         'permission' => 'assistant.chat.write',
         'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),
+        // Tarjetas de lotes en lista (sin tope de lotes): segundos que el servidor dedica a prepararlas en un turno; lo que no alcanza queda guardado
+        // en el mensaje y se procesa con «continúa» sin que Claude lo reenvíe.
+        'batch_seconds' => (int) env('ASSISTANT_CHAT_BATCH_SECONDS', 70),
         'actions' => [
             'approve_transfer' => [
                 'enabled' => true,
@@ -172,6 +175,45 @@ return [
                 'fields' => ['process', 'date', 'start_time'],
                 'editable' => [],
                 'done' => 'Listo: el turno de {process} del {date} quedó desactivado.',
+            ],
+            // Gestión de producción: Blessi manda el lote (referencia con su corte), el proceso por nombre y la fecha; Kanri resuelve el lote y
+            // arma el cuerpo de POST /management/production/save con solo el detalle de ese proceso. Programar y reprogramar son la misma acción.
+            'schedule_lot' => [
+                'enabled' => true,
+                'kind' => 'lot_schedule',
+                'permission' => 'management.production.save',
+                'method' => 'POST',
+                'path' => '/management/production/save',
+                'title' => 'Programar lote',
+                'confirm_label' => 'Programar',
+                'fields' => ['reference', 'production_order_id', 'process', 'date'],
+                'editable' => [],
+                'done' => '',
+            ],
+            'unschedule_lot' => [
+                'enabled' => true,
+                'kind' => 'lot_unschedule',
+                'permission' => 'management.production.save',
+                'method' => 'POST',
+                'path' => '/management/production/save',
+                'title' => 'Quitar fecha',
+                'confirm_label' => 'Quitar fecha',
+                'fields' => ['reference', 'production_order_id', 'process'],
+                'editable' => [],
+                'done' => '',
+            ],
+            // Aprobar un lote (Pendiente → Aprobado): la misma ruta, con solo el id y el estado.
+            'approve_lot' => [
+                'enabled' => true,
+                'kind' => 'lot_approve',
+                'permission' => 'management.production.save',
+                'method' => 'POST',
+                'path' => '/management/production/save',
+                'title' => 'Aprobar lote',
+                'confirm_label' => 'Aprobar',
+                'fields' => ['reference', 'production_order_id'],
+                'editable' => [],
+                'done' => '',
             ],
             'schedule_lots' => [
                 'enabled' => false,

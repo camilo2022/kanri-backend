@@ -72,6 +72,10 @@ class ProductionOrderResource extends JsonResource
                 'color' => $this->color,
                 'pieces' => $this->pieces,
                 'rolls' => $rolls,
+                // Órdenes de las que vino tela redistribuida a los rollos de esta (settings.from de cada rollo)
+                'roll_origins' => ProductionOrder::withTrashed()->with(['technical_sheet' => ['product']])
+                    ->whereKey($this->rolls->flatMap(fn ($roll) => collect($roll->settings->from ?? [])->pluck('production_order_id'))->unique())
+                    ->get(),
                 'reassignments' => $this->reassignments,
                 // Lote con movimientos o productividad: la pantalla no ofrece reasignarle curva (el Request tampoco lo permite)
                 'in_traceability' => app(ProductionOrderCurveService::class)->isStarted($this->id),

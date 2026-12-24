@@ -41,7 +41,7 @@ class TrademarkUpdateRequest extends FormRequest
             'id' => ['required', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID],
             'group_id' => ['sometimes', 'required', 'numeric', 'exists:subitems,id,item_id,'.Group::ITEM_ID],
             'name' => ['sometimes', 'required', 'string', 'min:4', 'max:50', 'uppercase', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Trademark::ITEM_ID],
-            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255'],
+            'description' => ['sometimes', 'required', 'uppercase', 'string', 'max:255', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Trademark::ITEM_ID],
             'logo' => ['sometimes', 'array'],
             'logo.file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
             'cover' => ['nullable', 'array'],

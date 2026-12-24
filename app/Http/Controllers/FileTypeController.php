@@ -10,6 +10,7 @@ use App\Http\Requests\Typification\FileType\FileTypeStoreRequest;
 use App\Http\Requests\Typification\FileType\FileTypeUpdateRequest;
 use App\Http\Resources\Typification\FileType\FileTypeCollection;
 use App\Http\Resources\Typification\FileType\FileTypeResource;
+use App\Models\FileSubtype;
 use App\Models\FileType;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -354,7 +355,9 @@ class FileTypeController extends Controller
     {
         try {
             $file_type = FileType::findOrFail($id);
+            $file_type_children = $file_type->file_subtypes()->pluck('subitems.id');
             $file_type->delete();
+            FileSubtype::whereKey($file_type_children)->toBase()->update(['deleted_at' => $file_type->deleted_at]);
 
             return $this->successResponse(
                 new FileTypeResource($file_type),
@@ -394,7 +397,9 @@ class FileTypeController extends Controller
     {
         try {
             $file_type = FileType::withTrashed()->findOrFail($id);
+            $file_type_children = $file_type->file_subtypes()->onlyTrashed()->where('subitems.deleted_at', $file_type->deleted_at)->pluck('subitems.id');
             $file_type->restore();
+            FileSubtype::withTrashed()->whereKey($file_type_children)->toBase()->update(['deleted_at' => null]);
 
             return $this->successResponse(
                 new FileTypeResource($file_type),

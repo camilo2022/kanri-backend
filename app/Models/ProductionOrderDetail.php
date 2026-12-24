@@ -53,6 +53,21 @@ class ProductionOrderDetail extends Model implements Auditable
     /**
      * Movimientos del destino en los procesos (ingresos y salidas del lote-destino en cada proceso).
      */
+    /**
+     * Metros que este detalle le compromete a su rollo: lo utilizado si ya se registró; si no, lo asignado, salvo que el
+     * lote esté cancelado o eliminado (lo que no gastó queda libre).
+     */
+    public function committedMeters(): float
+    {
+        if (($this->settings->used ?? null) !== null) {
+            return (float) $this->settings->used;
+        }
+
+        return ! $this->production_order || $this->production_order->status === ProductionOrder::CANCELLED
+            ? 0.0
+            : (float) ($this->settings->quantity ?? 0);
+    }
+
     public function movements(): HasMany
     {
         return $this->hasMany(Movement::class);

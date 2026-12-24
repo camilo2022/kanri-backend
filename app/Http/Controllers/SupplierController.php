@@ -17,6 +17,7 @@ use App\Models\Person;
 use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Services\FileService;
+use App\Services\LegalPersonService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Arr;
@@ -123,7 +124,7 @@ use Illuminate\Support\Arr;
  *     schema="SupplierRequest",
  *     type="object",
  *     required={"supplier_type_id", "name", "description", "settings"},
- *     description="Se envía como `multipart/form-data` con claves anidadas (`settings[code]`, `person[names]`, `account_bank[bank_certificate][file]`…). `person` se exige si el tipo de proveedor tiene `has_person`; `account_bank`, si tiene `has_account_bank`.",
+ *     description="Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. El certificado bancario (obligatorio si el tipo de proveedor tiene `has_account_bank`) solo viaja por multipart. Se envía como `multipart/form-data` con claves anidadas (`settings[code]`, `person[names]`, `account_bank[bank_certificate][file]`…). `person` se exige si el tipo de proveedor tiene `has_person`; `account_bank`, si tiene `has_account_bank`.",
  *     @OA\Property(property="supplier_type_id", type="integer", description="Tipo de proveedor. Decide qué bloques se piden. Al editar no cambia el tipo asociado.", example=423),
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre los proveedores.", example="CONFECCIONES LA ESTRELLA S.A.S."),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="TALLER SATÉLITE DE CONFECCIÓN DE JEAN"),
@@ -270,7 +271,7 @@ class SupplierController extends Controller
     public function find(SupplierFindRequest $request, $id)
     {
         try {
-            $supplier = Supplier::with(['supplier_type', 'person' => ['document_type' => ['person_type'], 'phone_country'], 'bank_account' => ['bank_certificate']])
+            $supplier = Supplier::with(['supplier_type', 'person' => ['document_type' => ['person_type'], 'phone_country'], 'bank_account' => ['bank_certificate', 'bank', 'account_type']])
                 ->findOrFail($id);
             $supplier->person->loadMorph('location', [City::class => ['department' => ['country']], Department::class => ['country']]);
 
@@ -299,6 +300,7 @@ class SupplierController extends Controller
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplierRequest")),
      *         @OA\MediaType(mediaType="multipart/form-data", @OA\Schema(ref="#/components/schemas/SupplierRequest"))
      *     ),
      *     @OA\Response(
@@ -359,13 +361,17 @@ class SupplierController extends Controller
                 $person->phone_country_id = $person_data['phone_country_id'];
                 $person->phone = $person_data['phone'];
 
+                if (app(LegalPersonService::class)->isLegal($person->document_type_id)) {
+                    app(LegalPersonService::class)->apply($person, true);
+                }
+
                 $supplier->person()->save($person);
             }
 
             if ($supplier_type->settings?->has_account_bank) {
 
                 $account_bank_data = $request->input('account_bank');
-                $file_subtype = FileSubtype::with('file_type')
+                $file_subtype = FileSubtype::withTrashed()->with('file_type')
                     ->find($request->integer(
                         'account_bank.bank_certificate.file_subtype_id'
                     ));
@@ -417,6 +423,7 @@ class SupplierController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplierRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(
@@ -476,9 +483,22 @@ class SupplierController extends Controller
                 $person = $supplier->person()->first();
 
                 if ($person) {
-                    $person->update($person_data);
+                    $was_legal = app(LegalPersonService::class)->isLegal($person->document_type_id);
+                    $person->fill($person_data);
+
+                    if (app(LegalPersonService::class)->isLegal($person->document_type_id)) {
+                        app(LegalPersonService::class)->apply($person, ! $was_legal);
+                    }
+
+                    $person->save();
                 } else {
-                    $supplier->person()->create($person_data + ['email' => null, 'neighborhood' => null]);
+                    $new_person = new Person($person_data + ['email' => null, 'neighborhood' => null]);
+
+                    if (app(LegalPersonService::class)->isLegal($new_person->document_type_id)) {
+                        app(LegalPersonService::class)->apply($new_person, true);
+                    }
+
+                    $supplier->person()->save($new_person);
                 }
             }
 
@@ -497,7 +517,7 @@ class SupplierController extends Controller
 
                 if ($has_certificate_file) {
                     $file_subtype_id = $request->integer('account_bank.new_bank_certificate.file_subtype_id');
-                    $file_subtype = FileSubtype::with('file_type')->findOrFail($file_subtype_id);
+                    $file_subtype = FileSubtype::withTrashed()->with('file_type')->findOrFail($file_subtype_id);
 
                     app(FileService::class)->save(
                         $bank_account,

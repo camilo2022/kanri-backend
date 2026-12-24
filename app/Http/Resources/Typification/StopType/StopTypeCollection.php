@@ -23,6 +23,8 @@ class StopTypeCollection extends ResourceCollection
                     'created_at' => $this->formatDate($stop_type->created_at),
                     'updated_at' => $this->formatDate($stop_type->updated_at),
                     'deleted_at' => $this->formatDate($stop_type->deleted_at),
+                    'active_stops' => $stop_type->deleted_at ? 0 : $stop_type->stops()->count(),
+                    'restorable_stops' => $stop_type->deleted_at ? $stop_type->stops()->onlyTrashed()->where('subitems.deleted_at', $stop_type->deleted_at)->count() : 0,
                     'item' => $stop_type->item,
                 ];
             }),

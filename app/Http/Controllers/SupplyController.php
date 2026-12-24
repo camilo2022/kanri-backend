@@ -101,7 +101,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *     schema="SupplyRequest",
  *     type="object",
  *     required={"supply_type_id", "name", "description"},
- *     description="Se envía como `multipart/form-data`. Además de los campos fijos, se validan los del formulario del tipo de insumo (`settings.form`) con sus propias reglas: los campos simples en `values.<campo>`, los `selectdinamic` en `class.<campo>` (un id, o una lista si son `multiple`), las listas «asociado a» en `values.<campo>` como `[{origin_id, ids[]}]` (el `origin_id` debe estar elegido en el campo de origen) y las fotos en `photos.<campo>[]` (foto general) o `photos.<campo>.<origin_id>[]` (foto asociada), JPG o PNG de máximo 2 MB. Con «una sola foto», la nueva reemplaza la anterior.",
+ *     description="Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. Las fotos solo viajan por multipart. Además de los campos fijos, se validan los del formulario del tipo de insumo (`settings.form`) con sus propias reglas: los campos simples en `values.<campo>`, los `selectdinamic` en `class.<campo>` (un id, o una lista si son `multiple`), las listas «asociado a» en `values.<campo>` como `[{origin_id, ids[]}]` (el `origin_id` debe estar elegido en el campo de origen) y las fotos en `photos.<campo>[]` (foto general) o `photos.<campo>.<origin_id>[]` (foto asociada), JPG o PNG de máximo 2 MB. Con «una sola foto», la nueva reemplaza la anterior.",
  *     @OA\Property(property="supply_type_id", type="integer", description="Tipo de insumo. Al crear se asocia; al editar no es obligatorio, pero sin él no se validan los campos del formulario.", example=218),
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre los insumos.", example="DENIM STRETCH 12 OZ"),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="DENIM AZUL ÍNDIGO CON ELASTANO"),
@@ -170,7 +170,7 @@ class SupplyController extends Controller
     public function all(SupplyAllRequest $request, $supply_type_id)
     {
         try {
-            $supplies = Supply::with(['supply_type', 'production_order_details'])
+            $supplies = Supply::with(['supply_type', 'production_order_details' => ['production_order:id,status']])
                 ->whereHas('supply_type', fn ($r) => $r->where('id', $supply_type_id))
                 // Relacionados con otro insumo (los rollos de una tela): la fila de model_has_subitems va del insumo listado al otro
                 ->when($request->filled('supply_id'), fn ($query) => $query->whereIn('subitems.id', DB::table('model_has_subitems')
@@ -254,6 +254,7 @@ class SupplyController extends Controller
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplyRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(ref="#/components/schemas/SupplyRequest")
@@ -298,8 +299,7 @@ class SupplyController extends Controller
                 ->where('type', 'selectdinamic')
                 ->each(function ($relationship) use ($supply, $request) {
                     if ($request->has("class.$relationship->field")) {
-                        $supply->related($relationship->model)
-                            ->sync(Arr::wrap($request->input("class.$relationship->field")));
+                        app(SupplyService::class)->syncRelated($supply, $relationship, Arr::wrap($request->input("class.$relationship->field")));
                     }
                 });
 
@@ -333,6 +333,7 @@ class SupplyController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
      *         required=true,
+     *         @OA\MediaType(mediaType="application/json", @OA\Schema(ref="#/components/schemas/SupplyRequest")),
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
      *             @OA\Schema(ref="#/components/schemas/SupplyRequest")
@@ -379,8 +380,7 @@ class SupplyController extends Controller
                 ->each(function ($relationship) use ($supply, $request) {
 
                     if ($request->has("class.$relationship->field")) {
-                        $supply->related($relationship->model)
-                            ->sync(Arr::wrap($request->input("class.$relationship->field")));
+                        app(SupplyService::class)->syncRelated($supply, $relationship, Arr::wrap($request->input("class.$relationship->field")));
                     }
                 });
 
@@ -536,7 +536,7 @@ class SupplyController extends Controller
      *     path="/typification/supply_types/supplies/import/{supply_type_id}",
      *     tags={"Typification › Supplies"},
      *     summary="Importar insumos desde Excel",
-     *     description="Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte en texto (`file`, ruta en el disco `public`). El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
+     *     description="Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte (`file`, ruta en el disco `public`): el mismo Excel con las celdas con error en rojo y su motivo como comentario. El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(
      *         name="supply_type_id",
@@ -569,7 +569,7 @@ class SupplyController extends Controller
      *             type="object",
      *             @OA\Property(property="message", type="string", example="La importación contiene errores."),
      *             @OA\Property(property="errors", type="object", additionalProperties=@OA\AdditionalProperties(type="array", @OA\Items(type="string")), example={"supplies": {"Es obligatorio."}}),
-     *             @OA\Property(property="file", type="string", description="Reporte de errores en el disco `public`.", example="imports/errors_20260514_101500.txt")
+     *             @OA\Property(property="file", type="string", description="Reporte de errores en el disco `public`.", example="imports/errors_20260514_101500.xlsx")
      *         )
      *     ),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
@@ -609,6 +609,8 @@ class SupplyController extends Controller
             );
 
             $formRequest->duplicates = $duplicates;
+            $formRequest->missing = $import->builder()->missing;
+            $formRequest->relation_errors = $import->builder()->relation_errors;
 
             $formRequest->setContainer(app());
 
@@ -617,8 +619,9 @@ class SupplyController extends Controller
             if ($validator->fails()) {
                 $path = app(ImportErrorReport::class)->generate(
                     $validator->errors()->toArray(),
-                    $supplies,
-                    $supply_type
+                    $supply_type,
+                    $request->file('file')->getRealPath(),
+                    $import->builder()
                 );
 
                 return response()->json([
@@ -628,19 +631,19 @@ class SupplyController extends Controller
                 ], 422);
             }
 
-            // El Excel no trae las listas «asociado a»: las que el insumo ya tenía se conservan
-            $associated = collect(app(SupplyService::class)->associatedListFields($supply_type->settings->form ?? []))->pluck('field')->all();
+            // Los que ya existen (validados: activos y de este tipo) cambian solo lo que trae el Excel; lo demás se conserva
+            $service = app(SupplyService::class);
+            $existing = $service->existingByName(collect($supplies)->pluck('name')->all());
 
             foreach ($supplies as $item) {
-                $kept = Arr::only((array) (Supply::firstWhere('name', $item['name'])?->settings?->values ?? []), $associated);
+                $supply = $existing->get($service->nameKey($item['name'])) ?? new Supply;
+                $stored = json_decode(json_encode($supply->settings ?? []), true) ?: [];
+                $sent = array_filter($item['settings']['values'] ?? [], fn ($value) => ! blank($value) && $value !== '-');
 
-                $supply = Supply::updateOrCreate(
-                    ['name' => $item['name']],
-                    [
-                        'description' => $item['description'],
-                        'settings' => ['values' => array_merge($item['settings']['values'] ?? [], $kept)],
-                    ]
-                );
+                $supply->name = $item['name'];
+                $supply->description = $item['description'];
+                $supply->settings = array_merge($stored, Arr::except($item['settings'] ?? [], ['values']), ['values' => array_merge($stored['values'] ?? [], $sent)]);
+                $supply->save();
 
                 $supply->auditSync('supply_type', $supply_type_id);
 
@@ -650,12 +653,7 @@ class SupplyController extends Controller
                     ->where('type', 'selectdinamic')
                     ->each(function ($relationship) use ($supply, $item) {
                         if (Arr::has($item, "class.$relationship->field")) {
-                            $supply->related($relationship->model)
-                                ->sync(
-                                    Arr::wrap(
-                                        Arr::get($item, "class.$relationship->field")
-                                    )
-                                );
+                            app(SupplyService::class)->syncRelated($supply, $relationship, Arr::wrap(Arr::get($item, "class.$relationship->field")));
                         }
                     });
             }

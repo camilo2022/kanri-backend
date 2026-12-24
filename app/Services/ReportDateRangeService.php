@@ -18,7 +18,7 @@ class ReportDateRangeService
      */
     public function errors(Report $report, array $filters, bool $required = false): array
     {
-        if (! ($report->settings->source ?? null)) {
+        if (! ($report->settings->service ?? null)) {
             return [];
         }
 

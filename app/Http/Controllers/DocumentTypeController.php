@@ -51,7 +51,7 @@ use App\Traits\ApiResponser;
  *         property="item",
  *         type="object",
  *         @OA\Property(property="id", type="integer", example=36),
- *         @OA\Property(property="name", type="string", example="Tipos de Documentos"),
+ *         @OA\Property(property="name", type="string", example="Tipos de Documento"),
  *         @OA\Property(property="description", type="string", example="Listado de tipos de documentos."),
  *         @OA\Property(property="settings", type="object", nullable=true, example=null),
  *         @OA\Property(property="created_at", type="string", format="date-time", example="2026-03-30T13:17:29.000000Z"),

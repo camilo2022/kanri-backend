@@ -12126,8 +12126,8 @@
                                         "health_entity_id": "Entidad de Salud",
                                         "pension_fund_id": "Fondo de pensión",
                                         "compensation_fund_id": "Caja de compensación",
-                                        "start_date": "Fecha inicio",
-                                        "end_date": "Fecha fin"
+                                        "start_date": "Fecha Inicio de Contrato",
+                                        "end_date": "Fecha Fin de Contrato"
                                     },
                                     "errors": {
                                         "person_id": [
@@ -12260,12 +12260,12 @@
                                         "health_entity_id": "Entidad de Salud",
                                         "pension_fund_id": "Fondo de pensión",
                                         "compensation_fund_id": "Caja de compensación",
-                                        "start_date": "Fecha inicio",
-                                        "end_date": "Fecha fin"
+                                        "start_date": "Fecha Inicio de Contrato",
+                                        "end_date": "Fecha Fin de Contrato"
                                     },
                                     "errors": {
                                         "end_date": [
-                                            "Debe ser una fecha posterior a Fecha inicio."
+                                            "La fecha fin debe ser posterior a la fecha de inicio."
                                         ]
                                     }
                                 }
@@ -18526,7 +18526,7 @@
                     "Management › Production"
                 ],
                 "summary": "Crear o actualizar una orden de producción",
-                "description": "Guarda una orden completa: datos generales (corte, estado, lugar de producción, proveedor, prioridad), color, detalles (tela, curva por destino con cantidades por talla, procesos con fecha de programación…) y, si `reasigned_curve` es true, descuenta de las órdenes de origen las unidades reasignadas (por talla, recorriendo los destinos elegidos en orden NACIONAL → MEDELLIN → STARA). Si es nueva, le asigna consecutivo y UUID. El frontend envía una petición por cada orden modificada. ⚠️ Con tela y color, la validación del color hoy puede fallar con 500 (ver pendientes).",
+                "description": "Crea o edita una orden de producción (lote). **Sin `id` crea**: exige los datos generales (ficha, corte, estado, lugar de producción, prioridad, color), la tela y la curva, y le asigna consecutivo y UUID. **Con `id` edita solo lo que se envía**: lo que no llega queda como está, `production_order_details` es opcional y cada regla que cruza datos (estado para programar, color y tela, lugar y proveedor, orden de las fechas entre procesos) usa lo enviado o, si no llega, lo guardado. Sin ningún campo responde 422 «No enviaste ningún campo para actualizar.» y con todo igual a lo guardado «No hiciste ningún cambio para actualizar.» (llave `fields`). La ficha técnica de un lote no se cambia. Los detalles ya guardados se actualizan con su `id`: la curva de un destino que ya existe se envía con el id de su detalle y solo las tallas que cambiaron, y una tela o un producto sin `id` para algo que ya existe da 422. Una fecha de proceso sola se compara con las fechas guardadas de los procesos previo y siguiente. Con detalles (tela, curva por destino con cantidades por talla, procesos con fecha de programación…) y, si `reasigned_curve` es true, descuenta de las órdenes de origen las unidades reasignadas (por talla, recorriendo los destinos elegidos en orden NACIONAL → MEDELLIN → STARA). Devuelve el lote completo y ya actualizado. El frontend envía una petición por cada orden modificada, solo con lo que cambió. ⚠️ Con tela y color, la validación del color hoy puede fallar con 500 (ver pendientes).",
                 "operationId": "dd11975bb864a9476aec117a7e203a14",
                 "requestBody": {
                     "required": true,
@@ -18612,7 +18612,17 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Orden de producción guardada correctamente (también al crearla: responde 200, no 201).",
+                        "description": "Orden de producción editada: devuelve el lote completo y ya actualizado.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ManagementProductionOrderResponse"
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "Orden de producción creada (sin `id`).",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18622,7 +18632,7 @@
                         }
                     },
                     "422": {
-                        "description": "Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos repetidas o fuera de orden, fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
+                        "description": "Datos inválidos: corte no consecutivo, falta tela o curva, destino sin curva, color no asociado a la tela, fechas de procesos fuera de orden (anterior al proceso previo o posterior al siguiente, con las enviadas o las guardadas), cambiar la ficha de un lote, tela o producto sin id para algo que ya existe, sin campos o sin cambios (llave `fields`), fecha de programación en una orden Cancelada (no admite fecha nueva ni cambiada en ningún proceso), proveedor faltante en SATELITE, etc.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18644,7 +18654,7 @@
                                             "Es obligatorio."
                                         ],
                                         "production_order_details.24.settings.date": [
-                                            "La fecha de programación de este proceso ya está asignada a otro proceso."
+                                            "La fecha de programación del proceso CORTE no puede ser anterior a la fecha de programación del proceso DISEÑO."
                                         ]
                                     }
                                 }
@@ -23880,6 +23890,16 @@
                         }
                     },
                     {
+                        "name": "for_employee",
+                        "in": "query",
+                        "description": "`true`/`1`: solo personas que pueden ser empleados: NATURALES y sin proveedor asociado. No excluye a quienes ya son empleados (para eso, `with_employee=false`). Si no se envía, todas.",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": true
+                        }
+                    },
+                    {
                         "name": "column",
                         "in": "query",
                         "description": "Columna para ordenar. Solo se aplica junto con `dir`.",
@@ -24049,7 +24069,7 @@
                                     },
                                     "errors": {
                                         "document": [
-                                            "Debe de tener 10 digitos unicamente"
+                                            "Debe tener entre 6 y 10 dígitos."
                                         ],
                                         "phone": [
                                             "Debe tener 10 números"
@@ -24092,6 +24112,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PersonRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "allOf": [
@@ -24149,7 +24174,7 @@
                                     },
                                     "errors": {
                                         "names": [
-                                            "Formato inválido:\\n- Solo letras."
+                                            "Usa solo letras y espacios; no se permiten números ni símbolos."
                                         ],
                                         "photo": [
                                             "Extensión inválida. Permitidas jpg, jpeg, png."
@@ -26242,7 +26267,7 @@
                     "Workflow › Processes"
                 ],
                 "summary": "Editar un proceso",
-                "description": "Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
+                "description": "Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso sigue con subprocesos pero sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos; si se quita la marca de subprocesos el orden se conserva. No se puede quitar la marca de subprocesos mientras tenga subprocesos activos (422 en `settings.subprocesses`). Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
                 "operationId": "d3561e92c84dbb92a27ab3b7ef16c706",
                 "parameters": [
                     {
@@ -27446,6 +27471,74 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ProductionOrderRequest"
+                            },
+                            "examples": {
+                                "lote_sin_archivo": {
+                                    "summary": "Lote sin PDF de trazos (identificadores ilustrativos)",
+                                    "value": {
+                                        "technical_sheet_id": 905,
+                                        "efficiency": 85,
+                                        "cut": "A",
+                                        "fabric_id": 5230,
+                                        "color_id": 3120,
+                                        "width": 1.6,
+                                        "pocket_fabric": false,
+                                        "observation": null,
+                                        "status": "Pendiente",
+                                        "production_place": "BLESS",
+                                        "supplier_id": null,
+                                        "settings": [
+                                            {
+                                                "large": 12.5,
+                                                "quantity": 30
+                                            }
+                                        ],
+                                        "production_order_details": [
+                                            {
+                                                "model_type": "App\\Models\\Supply",
+                                                "model_id": 5230,
+                                                "destination": null,
+                                                "rows": [
+                                                    {
+                                                        "id": 1,
+                                                        "sizes": [
+                                                            {
+                                                                "id": null,
+                                                                "size_id": 101,
+                                                                "quantity": 120
+                                                            },
+                                                            {
+                                                                "id": null,
+                                                                "size_id": 102,
+                                                                "quantity": 80
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "model_type": "App\\Models\\Product",
+                                                "model_id": 1520,
+                                                "destination": "NACIONAL",
+                                                "sizes": [
+                                                    {
+                                                        "size_id": 101,
+                                                        "quantity": 120
+                                                    },
+                                                    {
+                                                        "size_id": 102,
+                                                        "quantity": 80
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/ProductionOrderRequest"
@@ -27519,27 +27612,6 @@
                 "requestBody": {
                     "required": true,
                     "content": {
-                        "multipart/form-data": {
-                            "schema": {
-                                "allOf": [
-                                    {
-                                        "$ref": "#/components/schemas/ProductionOrderRequest"
-                                    },
-                                    {
-                                        "properties": {
-                                            "_method": {
-                                                "description": "Solo si se envía como POST.",
-                                                "type": "string",
-                                                "enum": [
-                                                    "PUT"
-                                                ]
-                                            }
-                                        },
-                                        "type": "object"
-                                    }
-                                ]
-                            }
-                        },
                         "application/json": {
                             "schema": {
                                 "$ref": "#/components/schemas/ProductionOrderRequest"
@@ -27638,6 +27710,27 @@
                                         ]
                                     }
                                 }
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "allOf": [
+                                    {
+                                        "$ref": "#/components/schemas/ProductionOrderRequest"
+                                    },
+                                    {
+                                        "properties": {
+                                            "_method": {
+                                                "description": "Solo si se envía como POST.",
+                                                "type": "string",
+                                                "enum": [
+                                                    "PUT"
+                                                ]
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                ]
                             }
                         }
                     }
@@ -30005,6 +30098,25 @@
                                             },
                                             "type": "object"
                                         }
+                                    },
+                                    "rolls": {
+                                        "description": "Solo el puesto que registra la curva: metros realmente utilizados de cada rollo de la orden (todos sus rollos). Lo que no se utilizó queda disponible para otra orden de la misma tela.",
+                                        "type": "array",
+                                        "items": {
+                                            "properties": {
+                                                "production_order_detail_id": {
+                                                    "description": "Detalle de rollo de la orden",
+                                                    "type": "integer",
+                                                    "example": 138772
+                                                },
+                                                "used": {
+                                                    "description": "Metros utilizados; máximo lo asignado o lo que el rollo tenga libre",
+                                                    "type": "number",
+                                                    "example": 40
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -31604,7 +31716,7 @@
                     "Authorization › Roles"
                 ],
                 "summary": "Editar un rol",
-                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. Cambiar el nombre no renombra los permisos que empiezan con el nombre anterior, y el nombre de los roles que el código busca por nombre (`assistant`) no se puede cambiar. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
+                "description": "Edición parcial: todo es opcional y solo se actualiza lo que se envía; no toca sus permisos. El nombre técnico de un rol no se puede cambiar (es el prefijo de los nombres de sus permisos): enviar uno distinto del guardado responde 422 en `name`; si hay que renombrarlo, se hace por migración. Se puede enviar el mismo nombre. Vacía la caché de permisos de spatie. Si no se envía ningún campo, o si todo es igual a lo guardado, responde 422 bajo la llave `fields`.",
                 "operationId": "b1f8d6bb57415fda3fc006985628c510",
                 "parameters": [
                     {
@@ -36599,6 +36711,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SupplierRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/SupplierRequest"
@@ -36677,6 +36794,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SupplierRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "allOf": [
@@ -37409,6 +37531,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SupplyRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/SupplyRequest"
@@ -37486,6 +37613,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SupplyRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/SupplyRequest"
@@ -37708,7 +37840,7 @@
                     "Typification › Supplies"
                 ],
                 "summary": "Importar insumos desde Excel",
-                "description": "Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte en texto (`file`, ruta en el disco `public`). El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
+                "description": "Lee el archivo (mismo formato que la exportación), valida todas las filas y, si no hay errores, crea o actualiza cada insumo por su nombre. Si hay errores, responde 422 con un reporte (`file`, ruta en el disco `public`): el mismo Excel con las celdas con error en rojo y su motivo como comentario. El archivo debe ser un Excel (.xlsx) y el `{supply_type_id}` inexistente responde 404.",
                 "operationId": "b64672328e5dd740837b458ddc1572f2",
                 "parameters": [
                     {
@@ -37796,7 +37928,7 @@
                                         "file": {
                                             "description": "Reporte de errores en el disco `public`.",
                                             "type": "string",
-                                            "example": "imports/errors_20260514_101500.txt"
+                                            "example": "imports/errors_20260514_101500.xlsx"
                                         }
                                     },
                                     "type": "object"
@@ -38352,7 +38484,7 @@
                                             "El nombre visible del campo ya ha sido tomado."
                                         ],
                                         "settings.form.0.rules.min": [
-                                            "El mínimo no puede ser mayor o igual al maximo."
+                                            "El mínimo no puede ser mayor o igual al máximo."
                                         ]
                                     }
                                 }
@@ -38562,6 +38694,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TechnicalSheetUpdateRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "allOf": [
@@ -38606,7 +38743,7 @@
                                 "example": {
                                     "message": "Error de validación.",
                                     "attributes": {
-                                        "date": "Fecha de aporbación del producto",
+                                        "date": "Fecha de aprobación del producto",
                                         "technical_sheet_details": "Detalles de la ficha tecnica"
                                     },
                                     "errors": {
@@ -39134,6 +39271,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TrademarkRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "allOf": [
@@ -39371,7 +39513,7 @@
                                     },
                                     "errors": {
                                         "settings.validations.1.regex": [
-                                            "Ya ha sido tomado en la validación n° 1."
+                                            "Ya está registrado."
                                         ]
                                     }
                                 }
@@ -39677,6 +39819,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransformationRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/TransformationRequest"
@@ -39708,7 +39855,7 @@
                                         "product.code": "Código de la Referencia del Producto",
                                         "product.trademark_id": "Marca",
                                         "product.subcategory_id": "Subcategoría",
-                                        "technical_sheet.date": "Fecha de aporbación del producto"
+                                        "technical_sheet.date": "Fecha de aprobación del producto"
                                     },
                                     "errors": {
                                         "product.code": [
@@ -39752,6 +39899,11 @@
                 "requestBody": {
                     "required": true,
                     "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TechnicalSheetUpdateRequest"
+                            }
+                        },
                         "multipart/form-data": {
                             "schema": {
                                 "allOf": [
@@ -39796,7 +39948,7 @@
                                 "example": {
                                     "message": "Error de validación.",
                                     "attributes": {
-                                        "date": "Fecha de aporbación del producto",
+                                        "date": "Fecha de aprobación del producto",
                                         "removed_details": "Subprocesos y operaciones quitados de la ficha"
                                     },
                                     "errors": {
@@ -41296,14 +41448,19 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "required": [
-                                    "permission_id"
-                                ],
                                 "properties": {
                                     "permission_id": {
-                                        "description": "Identificador del Permiso",
+                                        "description": "Identificador del Permiso. Obligatorio si no se envía permission_ids",
                                         "type": "integer",
                                         "example": 1
+                                    },
+                                    "permission_ids": {
+                                        "description": "Varios permisos en una sola acción (una sola entrada en el historial). Obligatorio si no se envía permission_id",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "example": 1
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -41440,14 +41597,19 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "required": [
-                                    "permission_id"
-                                ],
                                 "properties": {
                                     "permission_id": {
-                                        "description": "Identificador del Permiso",
+                                        "description": "Identificador del Permiso. Obligatorio si no se envía permission_ids",
                                         "type": "integer",
                                         "example": 1
+                                    },
+                                    "permission_ids": {
+                                        "description": "Varios permisos en una sola acción (una sola entrada en el historial). Obligatorio si no se envía permission_id",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "example": 1
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -46018,13 +46180,15 @@
                                             "example": 1842
                                         },
                                         "event": {
-                                            "description": "Tipo de cambio, o `units` para un bloque de +1 y −1.",
+                                            "description": "Tipo de cambio (`deactivated` y `activated` son el borrado lógico y su restauración), o `units` para un bloque de +1 y −1.",
                                             "type": "string",
                                             "enum": [
                                                 "created",
                                                 "updated",
                                                 "deleted",
                                                 "restored",
+                                                "deactivated",
+                                                "activated",
                                                 "attach",
                                                 "detach",
                                                 "sync",
@@ -48825,7 +48989,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "example": "Tipos de Documentos"
+                                "example": "Tipos de Documento"
                             },
                             "description": {
                                 "type": "string",
@@ -51708,22 +51872,16 @@
                 "type": "object"
             },
             "ManagementProductionOrderSaveRequest": {
-                "required": [
-                    "technical_sheet_id",
-                    "cut",
-                    "status",
-                    "production_place",
-                    "priority",
-                    "production_order_details"
-                ],
+                "description": "Sin `id` crea y exige technical_sheet_id, cut, status, production_place, priority, color_id y production_order_details con una tela y al menos un producto. Con `id` edita: se envía el id y solo lo que cambió.",
                 "properties": {
                     "id": {
-                        "description": "Orden a editar. Si no se envía, se crea una nueva con consecutivo y UUID.",
+                        "description": "Orden a editar: con id solo se envía lo que cambió y el resto queda igual. Si no se envía, se crea una nueva con consecutivo y UUID.",
                         "type": "integer",
                         "example": null,
                         "nullable": true
                     },
                     "technical_sheet_id": {
+                        "description": "Obligatorio al crear. Al editar no se cambia: si se envía debe ser la ficha guardada («No se puede cambiar la ficha de un lote.»).",
                         "type": "integer",
                         "example": 905
                     },
@@ -51751,7 +51909,7 @@
                         "example": "SATELITE"
                     },
                     "supplier_id": {
-                        "description": "Obligatorio si `production_place` es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.",
+                        "description": "Obligatorio si el lugar de producción (el enviado o, al editar, el guardado) es SATELITE. Con BLESS se ignora y la orden queda sin proveedor.",
                         "type": "integer",
                         "example": 340,
                         "nullable": true
@@ -51768,7 +51926,7 @@
                         "example": 4
                     },
                     "color_id": {
-                        "description": "Color de la orden; debe estar asociado a la tela. No está en las reglas (ver pendientes).",
+                        "description": "Color de la orden: obligatorio al crear. Debe estar asociado a la tela (la enviada o, al editar, la guardada); cambiar solo el color o solo la tela se valida contra lo guardado.",
                         "type": "integer",
                         "example": 377,
                         "nullable": true
@@ -51849,7 +52007,7 @@
                         }
                     },
                     "production_order_details": {
-                        "description": "Debe incluir al menos una tela (Supply) y al menos un producto (curva de un destino). Basta con un destino; cada destino enviado exige cantidades mayores que 0.",
+                        "description": "Al crear debe incluir al menos una tela (Supply) y al menos un producto (curva de un destino); cada destino nuevo exige cantidades mayores que 0. Al editar es opcional y lleva solo lo que cambió: la tela con el id de su detalle, la curva de cada destino con el id de su detalle y solo las tallas modificadas, y las fechas de proceso cambiadas o quitadas. Lo que no se envía queda igual.",
                         "type": "array",
                         "items": {
                             "required": [
@@ -51891,7 +52049,7 @@
                                     "nullable": true
                                 },
                                 "settings": {
-                                    "description": "En detalles Process: `date` (Y-m-d). Dos procesos no pueden tener la misma fecha y debe respetarse el orden entre procesos anteriores y posteriores.",
+                                    "description": "En detalles Process: `date` (Y-m-d). Varios procesos pueden tener la misma fecha; no puede ser anterior a la del proceso previo ni posterior a la del siguiente (se compara con la enviada o, si no viene, con la guardada). Con `date` vacío se quita la fecha.",
                                     "type": "object",
                                     "example": {
                                         "date": "2026-11-03"
@@ -51922,8 +52080,7 @@
                                 }
                             },
                             "type": "object"
-                        },
-                        "minItems": 1
+                        }
                     }
                 },
                 "type": "object"
@@ -51933,7 +52090,7 @@
                     "data": {
                         "properties": {
                             "production_order": {
-                                "description": "Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. No incluye `priority` (ver pendientes).",
+                                "description": "Orden como la entrega `ProductionOrderResource`: fechas `Y-m-d H:i:s`, con `technical_sheet`, `strokes`, `production_order_details`, `fabric`, `fabric_id`, `color`, `pieces`, `rolls` y `reassignments`. Incluye `priority` e `in_traceability`.",
                                 "properties": {
                                     "id": {
                                         "type": "integer",
@@ -52954,7 +53111,7 @@
                     },
                     "item_id": {
                         "type": "integer",
-                        "example": 45
+                        "example": 46
                     },
                     "name": {
                         "type": "string",
@@ -54192,7 +54349,7 @@
                 "type": "object"
             },
             "PersonRequest": {
-                "description": "Se envía como `multipart/form-data` para poder adjuntar la foto. Las reglas de `document` y `phone` difieren entre crear y editar (ver cada operación).",
+                "description": "Se envía como `multipart/form-data` para poder adjuntar la foto. Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos. Las reglas de `document` y `phone` difieren entre crear y editar (ver cada operación).",
                 "required": [
                     "document_type_id",
                     "document",
@@ -54362,7 +54519,7 @@
                             },
                             "name": {
                                 "type": "string",
-                                "example": "Tipos de Personas"
+                                "example": "Tipos de Persona"
                             },
                             "description": {
                                 "type": "string",
@@ -56196,7 +56353,7 @@
                         "example": "App\\Models\\Product"
                     },
                     "model_id": {
-                        "description": "Identificador del producto, insumo, color o pieza. Debe existir; para la tela, el de `fabric_id`; para el color, el de `color_id`.",
+                        "description": "Identificador del producto, insumo, color o pieza. Debe existir; para la tela, el de `fabric_id`; para el color, el de `color_id`; para la curva, el producto de la ficha (`GET /products/all`); para una pieza, `GET /pieces/all`.",
                         "type": "integer",
                         "example": 1520
                     },
@@ -56212,7 +56369,7 @@
                         "nullable": true
                     },
                     "sizes": {
-                        "description": "Curva de un producto: cantidad por talla.",
+                        "description": "Curva de un producto: cantidad por talla. `size_id` es una talla de la marca del producto (`GET /sizes/all`); `quantity` es un entero de 0 a 100.000.",
                         "type": "array",
                         "items": {
                             "properties": {
@@ -56272,7 +56429,7 @@
                 "type": "object"
             },
             "ProductionOrderRequest": {
-                "description": "Se envía como `multipart/form-data` para poder adjuntar el PDF de trazos; los arreglos van con la notación de corchetes (`settings[0][large]`). Hay diferencias entre crear y editar (ver cada operación).",
+                "description": "Sin archivo se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar el PDF de trazos, y ahí cada lista va campo por campo con la notación de corchetes (`settings[0][large]`, `production_order_details[0][model_type]`); el formulario multipart de esta página envía cada lista como un solo texto y la API responde «Debe ser una lista». Los identificadores de los ejemplos son ilustrativos: cambian de una base a otra, y cada campo dice de dónde sale el valor real. Hay diferencias entre crear y editar (ver cada operación).",
                 "required": [
                     "technical_sheet_id",
                     "efficiency",
@@ -56288,28 +56445,29 @@
                 ],
                 "properties": {
                     "technical_sheet_id": {
-                        "description": "Ficha técnica de la orden. Debe existir.",
+                        "description": "Ficha técnica de la orden. Debe existir y estar En revisión o Aprobado. Es el `technical_sheet.id` de la referencia en `GET /products/all`.",
                         "type": "integer",
                         "example": 905
                     },
                     "efficiency": {
                         "type": "number",
+                        "maximum": 100,
                         "minimum": 1,
                         "example": 85
                     },
                     "cut": {
-                        "description": "Corte del lote, en MAYÚSCULAS. No puede repetirse dentro de la misma ficha.",
+                        "description": "Corte del lote: una sola letra de la A a la Z, en MAYÚSCULAS. No puede repetirse dentro de la misma ficha.",
                         "type": "string",
-                        "maxLength": 2,
+                        "maxLength": 1,
                         "example": "A"
                     },
                     "fabric_id": {
-                        "description": "Tela (insumo) de un tipo de insumo apto para órdenes. Solo se valida: la tela se guarda desde `production_order_details` (insumo con `rows`).",
+                        "description": "Tela (insumo) de un tipo de insumo apto para órdenes. Solo se valida: la tela se guarda desde `production_order_details` (insumo con `rows`). Sale de `GET /typification/supply_types/supplies/all/{supply_type_id}` con el tipo de insumo de las telas.",
                         "type": "integer",
                         "example": 5230
                     },
                     "color_id": {
-                        "description": "Color de la orden. Debe estar asociado a la tela.",
+                        "description": "Color de la orden. Debe estar asociado a la tela: es uno de los colores que trae esa tela (o `GET /colors/all`).",
                         "type": "integer",
                         "example": 3120
                     },
@@ -56348,7 +56506,7 @@
                         "example": "BLESS"
                     },
                     "supplier_id": {
-                        "description": "Obligatorio si `production_place` es SATELITE. Debe existir como proveedor. Con BLESS se ignora y la orden queda sin proveedor.",
+                        "description": "Obligatorio si `production_place` es SATELITE. Debe existir como proveedor (`GET /typification/supplier_types/suppliers/all/{supplier_type_id}`); si falta responde «Debes elegir el satélite.». Con BLESS se ignora y la orden queda sin proveedor.",
                         "type": "integer",
                         "example": null,
                         "nullable": true
@@ -56447,9 +56605,38 @@
                                     }
                                 },
                                 "reassigned_details": {
-                                    "description": "Detalles de la orden de origen que se reasignan (no se valida su contenido).",
+                                    "description": "Unidades que entrega el origen, por destino del lote que recibe. Cada `quantity` es un entero de 0 a 100.000 y el origen debe entregar al menos una unidad; no puede pedir más de lo que tiene en sus `selected_rows`.",
                                     "type": "array",
                                     "items": {
+                                        "properties": {
+                                            "location": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "NACIONAL",
+                                                    "MEDELLIN",
+                                                    "STARA"
+                                                ],
+                                                "example": "NACIONAL"
+                                            },
+                                            "sizes": {
+                                                "type": "array",
+                                                "items": {
+                                                    "properties": {
+                                                        "size_id": {
+                                                            "type": "integer",
+                                                            "example": 101
+                                                        },
+                                                        "quantity": {
+                                                            "type": "integer",
+                                                            "maximum": 100000,
+                                                            "minimum": 0,
+                                                            "example": 5
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            }
+                                        },
                                         "type": "object"
                                     }
                                 }
@@ -59627,7 +59814,7 @@
                 "type": "object"
             },
             "SupplierRequest": {
-                "description": "Se envía como `multipart/form-data` con claves anidadas (`settings[code]`, `person[names]`, `account_bank[bank_certificate][file]`…). `person` se exige si el tipo de proveedor tiene `has_person`; `account_bank`, si tiene `has_account_bank`.",
+                "description": "Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. El certificado bancario (obligatorio si el tipo de proveedor tiene `has_account_bank`) solo viaja por multipart. Se envía como `multipart/form-data` con claves anidadas (`settings[code]`, `person[names]`, `account_bank[bank_certificate][file]`…). `person` se exige si el tipo de proveedor tiene `has_person`; `account_bank`, si tiene `has_account_bank`.",
                 "required": [
                     "supplier_type_id",
                     "name",
@@ -60148,7 +60335,7 @@
                 "type": "object"
             },
             "SupplyRequest": {
-                "description": "Se envía como `multipart/form-data`. Además de los campos fijos, se validan los del formulario del tipo de insumo (`settings.form`) con sus propias reglas: los campos simples en `values.<campo>`, los `selectdinamic` en `class.<campo>` (un id, o una lista si son `multiple`), las listas «asociado a» en `values.<campo>` como `[{origin_id, ids[]}]` (el `origin_id` debe estar elegido en el campo de origen) y las fotos en `photos.<campo>[]` (foto general) o `photos.<campo>.<origin_id>[]` (foto asociada), JPG o PNG de máximo 2 MB. Con «una sola foto», la nueva reemplaza la anterior.",
+                "description": "Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. Las fotos solo viajan por multipart. Además de los campos fijos, se validan los del formulario del tipo de insumo (`settings.form`) con sus propias reglas: los campos simples en `values.<campo>`, los `selectdinamic` en `class.<campo>` (un id, o una lista si son `multiple`), las listas «asociado a» en `values.<campo>` como `[{origin_id, ids[]}]` (el `origin_id` debe estar elegido en el campo de origen) y las fotos en `photos.<campo>[]` (foto general) o `photos.<campo>.<origin_id>[]` (foto asociada), JPG o PNG de máximo 2 MB. Con «una sola foto», la nueva reemplaza la anterior.",
                 "required": [
                     "supply_type_id",
                     "name",
@@ -60868,7 +61055,7 @@
                 "type": "object"
             },
             "TechnicalSheetRequest": {
-                "description": "Se envía como `multipart/form-data` para adjuntar las fotos. Los ids de catálogo deben ser de su catálogo y estar activos.",
+                "description": "Se envía como `multipart/form-data` para adjuntar las fotos. Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos. Los ids de catálogo deben ser de su catálogo y estar activos.",
                 "required": [
                     "date",
                     "code",
@@ -61082,7 +61269,7 @@
                 "type": "object"
             },
             "TechnicalSheetUpdateRequest": {
-                "description": "Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan (cada uno exige `model_type`, `model_id` y `status`; si no se envía `settings` se conservan los guardados y si se envía, aunque vacío, se reemplazan), los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
+                "description": "Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos. Mismos campos que `TechnicalSheetRequest`, pero **ninguno es obligatorio**: se envían solo los que cambian (uno o varios) y el resto de la ficha queda como está. Lo que se envía se valida con las mismas reglas de siempre. `status` acepta Pendiente, En revision, Aprobado o Cancelado; las fotos son opcionales (si no se envía `file`, se conserva la actual); `supplies` solo se actualiza si se envía. `technical_sheet_details` solo se toca si se envía, y entonces debe traer **todos** los detalles de la ficha (procesos, subprocesos y operaciones): los que ya existían se actualizan (cada uno exige `model_type`, `model_id` y `status`; si no se envía `settings` se conservan los guardados y si se envía, aunque vacío, se reemplazan), los nuevos se crean y los subprocesos y operaciones guardados que no lleguen se quitan de la ficha. El id de la ficha va en la URL.",
                 "properties": {
                     "status": {
                         "type": "string",
@@ -61323,7 +61510,7 @@
                 "type": "object"
             },
             "TrademarkRequest": {
-                "description": "Se envía como `multipart/form-data` (`logo[file]`, `logo[photo_type_id]`…).",
+                "description": "Se envía como `multipart/form-data` (`logo[file]`, `logo[photo_type_id]`…). Al crear el archivo es obligatorio, así que solo se puede enviar como `multipart/form-data`, con las listas y los objetos campo por campo en notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»), por lo que crear se prueba desde un cliente como Postman. Editar sin archivos sí admite `application/json`. Los identificadores de los ejemplos son ilustrativos.",
                 "required": [
                     "group_id",
                     "name",
@@ -61468,7 +61655,7 @@
                 "type": "object"
             },
             "TransformationRequest": {
-                "description": "Crea, a partir de una ficha técnica original, una referencia nueva: producto, ficha, producto STARA opcional y lote con su curva. Se envía como `multipart/form-data` (las fotos son opcionales: si no se sube `file`, se copia la foto de la ficha original con `photo_d.id` / `photo_t.id`).",
+                "description": "Crea, a partir de una ficha técnica original, una referencia nueva: producto, ficha, producto STARA opcional y lote con su curva. Se envía como `multipart/form-data` (las fotos son opcionales: si no se sube `file`, se copia la foto de la ficha original con `photo_d.id` / `photo_t.id`). Sin archivos se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar archivos, y ahí las listas y los objetos van campo por campo con la notación de corchetes; el formulario multipart de esta página envía cada lista u objeto como un solo texto y la API lo rechaza («Debe ser una lista»). Los identificadores de los ejemplos son ilustrativos.",
                 "required": [
                     "technical_sheet_id",
                     "product",

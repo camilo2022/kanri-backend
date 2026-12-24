@@ -10,6 +10,7 @@ use App\Http\Requests\Typification\SupplierType\SupplierTypeStoreRequest;
 use App\Http\Requests\Typification\SupplierType\SupplierTypeUpdateRequest;
 use App\Http\Resources\Typification\SupplierType\SupplierTypeCollection;
 use App\Http\Resources\Typification\SupplierType\SupplierTypeResource;
+use App\Models\Supplier;
 use App\Models\SupplierType;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -392,7 +393,10 @@ class SupplierTypeController extends Controller
     {
         try {
             $supplier_type = SupplierType::findOrFail($id);
+            $suppliers = $supplier_type->suppliers;
+            $suppliers->each->delete();
             $supplier_type->delete();
+            Supplier::withTrashed()->whereKey($suppliers->modelKeys())->toBase()->update(['deleted_at' => $supplier_type->deleted_at]);
 
             return $this->successResponse(
                 new SupplierTypeResource($supplier_type),
@@ -437,7 +441,9 @@ class SupplierTypeController extends Controller
     {
         try {
             $supplier_type = SupplierType::withTrashed()->findOrFail($id);
+            $deleted_at = $supplier_type->deleted_at;
             $supplier_type->restore();
+            $supplier_type->suppliers()->onlyTrashed()->where('subitems.deleted_at', $deleted_at)->get()->each->restore();
 
             return $this->successResponse(
                 new SupplierTypeResource($supplier_type),

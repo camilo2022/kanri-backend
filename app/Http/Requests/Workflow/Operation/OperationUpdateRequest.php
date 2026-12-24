@@ -7,6 +7,7 @@ use App\Models\Process;
 use App\Models\Subprocess;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
+use App\Traits\ValidatesProductionOrderScope;
 use App\Traits\ValidatesWorkflowChain;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class OperationUpdateRequest extends FormRequest
 {
-    use ValidatesWorkflowChain;
+    use ValidatesProductionOrderScope, ValidatesWorkflowChain;
 
     protected function failedValidation(Validator $validator)
     {
@@ -41,7 +42,7 @@ class OperationUpdateRequest extends FormRequest
         return [
             'id' => ['required', 'numeric', 'exists:subitems,id,item_id,'.Operation::ITEM_ID],
             'name' => ['sometimes', 'required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,'.$this->route('id').',id,item_id,'.Operation::ITEM_ID],
-            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase'],
+            'description' => ['sometimes', 'required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,'.$this->route('id').',id,item_id,'.Operation::ITEM_ID],
             'settings' => ['sometimes', 'required', 'array'],
             'settings.in_technical_sheet' => ['required_with:settings', 'boolean'],
             'settings.in_production_order' => ['required_with:settings', 'boolean'],
@@ -105,6 +106,22 @@ class OperationUpdateRequest extends FormRequest
 
             $operation = Operation::find($this->route('id'));
             $subprocess = $operation?->subprocess()->first();
+
+            // La productividad y la secuencia solo se configuran si la operación pertenece a la orden de producción, con lo que
+            // quedaría guardado
+            $settings = $this->has('settings') ? (array) $this->input('settings', []) : [];
+            $in_production_order = (bool) ($this->has('settings') ? ($settings['in_production_order'] ?? false) : ($operation?->settings->in_production_order ?? false));
+
+            $this->validateProductionOrderScope($validator, $in_production_order, [
+                'settings.productivity_measurement' => $settings['productivity_measurement'] ?? null,
+                'settings.units_entry' => $settings['units_entry'] ?? null,
+                'settings.schedule_units' => $settings['schedule_units'] ?? null,
+                'settings.time_multiplier' => $settings['time_multiplier'] ?? null,
+                'settings.time_multiplier_label' => $settings['time_multiplier_label'] ?? null,
+                'after_operations' => $this->has('after_operations') ? $this->input('after_operations') : $operation?->after_operations()->pluck('subitems.id')->all(),
+                'before_operations' => $this->has('before_operations') ? $this->input('before_operations') : $operation?->before_operations()->pluck('subitems.id')->all(),
+                'after_subprocesses' => $this->has('after_subprocesses') ? $this->input('after_subprocesses') : $operation?->after_subprocesses()->pluck('subitems.id')->all(),
+            ], 'La operación');
 
             // Cada validación de cadena se salta sola si su lista no llega
             if ($validator->errors()->isEmpty()) {

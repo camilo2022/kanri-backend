@@ -33,9 +33,9 @@ class YokeTypeStoreRequest extends FormRequest
     {
         return [
             'name' => ['required', 'uppercase', 'string', 'min:4', 'max:50', 'unique:subitems,name,NULL,id,item_id,' . YokeType::ITEM_ID],
-            'description' => ['required', 'string', 'max:255', 'uppercase'],
+            'description' => ['required', 'string', 'max:255', 'uppercase', 'unique:subitems,description,NULL,id,item_id,'.YokeType::ITEM_ID],
             'settings' => ['required', 'array'],
-            'settings.code' => ['required', 'numeric', 'digits_between:2,5'],
+            'settings.code' => ['required', 'numeric', 'no_leading_zero', 'digits_between:2,5'],
         ];
     }
 

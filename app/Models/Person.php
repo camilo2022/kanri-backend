@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\LegalPersonService;
 use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
@@ -67,17 +68,36 @@ class Person extends Model implements Auditable
 
     public function gender(): BelongsTo
     {
-        return $this->belongsTo(Gender::class);
+        return $this->belongsTo(Gender::class)->withTrashed();
     }
 
     public function blood_type(): BelongsTo
     {
-        return $this->belongsTo(BloodType::class);
+        return $this->belongsTo(BloodType::class)->withTrashed();
     }
 
     public function photo(): MorphOne
     {
         return $this->morphOne(File::class, 'model');
+    }
+
+    /** La foto se guarda aparte (archivos): al subir una, la auditoría de la persona lo anota como «Foto: Asignada» (creación) o «Foto: Cambiada». */
+    public bool $photo_changed = false;
+
+    /** La persona ya tenía foto antes de subir la nueva: el «Antes» del historial dice «Asignada» en vez de quedar vacío. */
+    public bool $photo_replaced = false;
+
+    public function transformAudit(array $data): array
+    {
+        if ($this->photo_changed && in_array($data['event'] ?? null, ['created', 'updated'], true)) {
+            $data['new_values']['photo'] = $data['event'] === 'created' ? 'Asignada' : 'Cambiada';
+
+            if ($data['event'] === 'updated' && $this->photo_replaced) {
+                $data['old_values']['photo'] = 'Asignada';
+            }
+        }
+
+        return $data;
     }
 
     public function phone_country(): BelongsTo
@@ -92,12 +112,20 @@ class Person extends Model implements Auditable
 
     public function document_type(): BelongsTo
     {
-        return $this->belongsTo(DocumentType::class);
+        return $this->belongsTo(DocumentType::class)->withTrashed();
     }
 
     public function supplier(): MorphToMany
     {
         return $this->morphToMany(Supplier::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+    }
+
+    /** Quién puede ser empleado: persona NATURAL que no está asociada a un proveedor (cuenten o no los proveedores desactivados). */
+    public function scopeEmployeeCandidate(Builder $query): Builder
+    {
+        return $query
+            ->whereHas('document_type', fn (Builder $document_type) => $document_type->whereHas('person_type', fn (Builder $person_type) => $person_type->where('name', LegalPersonService::NATURAL)))
+            ->whereDoesntHave('supplier', fn (Builder $supplier) => $supplier->withTrashed());
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder
@@ -133,7 +161,7 @@ class Person extends Model implements Auditable
     {
         return [
             'id' => 'id',
-            'document' => 'document',
+            'document' => 'document:numeric',
             'names' => 'names',
             'last_names' => 'last_names',
             'birth_date' => 'birth_date',

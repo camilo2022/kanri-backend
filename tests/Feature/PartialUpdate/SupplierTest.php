@@ -35,11 +35,13 @@ class SupplierTest extends TestCase
     {
         \App\Models\FileSubtype::find(11)->file_type()->sync([2]);
         $this->account_type_id = $this->catalog('AccountType', 'ZTEST TIPO CUENTA');
-        $this->bank_id = $this->make('Bank', [
+        $bank = $this->make('Bank', [
             'name' => 'ZTEST BANCO',
             'description' => 'ZTEST BANCO',
             'settings' => ['validations' => [['account_type_id' => $this->account_type_id, 'regex' => '/^\d{10}$/', 'message' => 'La cuenta debe tener 10 dígitos.']]],
-        ])->id;
+        ]);
+        $bank->account_types()->sync([$this->account_type_id]);
+        $this->bank_id = $bank->id;
     }
 
     /**
@@ -227,7 +229,7 @@ class SupplierTest extends TestCase
 
         $this->post($uri, [
             '_method' => 'PUT',
-            'account_bank' => $complete + ['new_bank_certificate' => ['file' => UploadedFile::fake()->create('certificado.pdf', 20, 'application/pdf'), 'file_subtype_id' => 11]],
+            'account_bank' => $complete + ['new_bank_certificate' => ['file' => UploadedFile::fake()->create('ZTEST PROVEEDOR.pdf', 20, 'application/pdf'), 'file_subtype_id' => 11]],
         ], ['Accept' => 'application/json'])->assertOk();
 
         $this->assertSame('1234567890', $supplier->bank_account()->first()->account_number);
@@ -250,7 +252,7 @@ class SupplierTest extends TestCase
 
         $this->post($this->updateUri('Supplier', $without), [
             '_method' => 'PUT',
-            'account_bank' => ['account_number' => '6666666666', 'new_bank_certificate' => ['file' => UploadedFile::fake()->create('c.pdf', 20, 'application/pdf'), 'file_subtype_id' => 11]],
+            'account_bank' => ['account_number' => '6666666666', 'new_bank_certificate' => ['file' => UploadedFile::fake()->create('ZTEST PROVEEDOR.pdf', 20, 'application/pdf'), 'file_subtype_id' => 11]],
         ], ['Accept' => 'application/json'])->assertOk();
 
         $this->assertSame($before + 1, File::where('model_type', BankAccount::class)->count());
@@ -265,11 +267,47 @@ class SupplierTest extends TestCase
 
         $this->post($this->updateUri('Supplier', $supplier), [
             '_method' => 'PUT',
-            'account_bank' => ['new_bank_certificate' => ['file' => UploadedFile::fake()->create('nuevo.pdf', 20, 'application/pdf'), 'file_subtype_id' => 11]],
+            'account_bank' => ['new_bank_certificate' => ['file' => UploadedFile::fake()->create('ZTEST PROVEEDOR.pdf', 20, 'application/pdf'), 'file_subtype_id' => 11]],
         ], ['Accept' => 'application/json'])->assertOk();
 
         $this->assertSame($before['account'], $this->snapshot($supplier)['account']);
         $this->assertSame($before['person'], $this->snapshot($supplier)['person']);
+    }
+
+    public function test_a_new_certificate_must_be_named_like_the_supplier(): void
+    {
+        Storage::fake('public');
+        $supplier = $this->supplier();
+        $this->actAs();
+        $uri = $this->updateUri('Supplier', $supplier);
+        $send = fn (array $data) => $this->post($uri, ['_method' => 'PUT'] + $data, ['Accept' => 'application/json']);
+        $certificate = fn (string $name) => ['new_bank_certificate' => ['file' => UploadedFile::fake()->create($name, 20, 'application/pdf'), 'file_subtype_id' => 11]];
+
+        $send(['account_bank' => $certificate('otro nombre.pdf')])
+            ->assertStatus(422)->assertJsonValidationErrors(['account_bank.bank_certificate' => 'El nombre del certificado bancario debe coincidir con el nombre del proveedor.']);
+
+        $send(['name' => 'ZTEST PROVEEDOR NUEVO', 'account_bank' => $certificate('ZTEST PROVEEDOR.pdf')])
+            ->assertStatus(422)->assertJsonValidationErrors(['account_bank.bank_certificate']);
+
+        $send(['name' => 'ZTEST PROVEEDOR NUEVO', 'account_bank' => $certificate('ZTEST PROVEEDOR NUEVO.pdf')])->assertOk();
+
+        $this->edit($supplier, ['account_bank' => ['account_number' => '7777777777']])->assertOk();
+    }
+
+    public function test_the_history_of_a_supplier_includes_its_person_and_its_account(): void
+    {
+        config(['audit.console' => true]);
+        $supplier = $this->supplier();
+        $user = $this->actingAsUpdater('Supplier');
+        $user->givePermissionTo('supplier_types.suppliers.audit');
+
+        $this->edit($supplier, ['person' => ['phone' => '3009998877'], 'account_bank' => ['account_number' => '2222222222']])->assertOk();
+
+        $keys = collect($this->getJson('/api/typification/supplier_types/suppliers/audit/'.$supplier->id)->assertSuccessful()->json('data.audits'))
+            ->flatMap(fn ($audit) => array_keys($audit['new_values']))->all();
+
+        $this->assertContains('Teléfono', $keys);
+        $this->assertContains('Número de cuenta', $keys);
     }
 
     public function test_the_type_sent_by_the_screen_is_ignored_and_empty_or_unchanged_requests_are_reported(): void

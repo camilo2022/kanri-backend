@@ -346,7 +346,7 @@ class ProcessController extends Controller
      *     path="/workflow/processes/update/{id}",
      *     tags={"Workflow › Processes"},
      *     summary="Editar un proceso",
-     *     description="Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso queda sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos. Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
+     *     description="Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso sigue con subprocesos pero sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos; si se quita la marca de subprocesos el orden se conserva. No se puede quitar la marca de subprocesos mientras tenga subprocesos activos (422 en `settings.subprocesses`). Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -415,8 +415,8 @@ class ProcessController extends Controller
                 $process->auditSync('after_processes', $request->array('after_processes'));
             }
 
-            // Sin subprocesos en secuencia no hay cadenas entre ellos: solo cambia si llega settings
-            if ($request->has('settings') && ($process->settings->subprocess_flow ?? Process::PARALLEL) !== Process::SEQUENCE) {
+            // Al pasar a paralelo se borran las cadenas; si se quita la marca de subprocesos, el orden se conserva
+            if ($request->has('settings') && ($process->settings->subprocesses ?? false) && ($process->settings->subprocess_flow ?? Process::PARALLEL) !== Process::SEQUENCE) {
                 $process->clearSubprocessChains();
             }
 

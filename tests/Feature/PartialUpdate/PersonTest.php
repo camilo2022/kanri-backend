@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\PartialUpdate;
 
+use App\Models\City;
 use App\Models\Country;
 use App\Models\Person;
+use App\Support\AuditChanges;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -130,7 +132,7 @@ class PersonTest extends TestCase
         $this->edit($person, ['location_type' => 'country', 'location_id' => $country->id])->assertStatus(422)->assertJsonValidationErrors(['location_id']);
         $this->edit($person, ['location_type' => 'department', 'location_id' => $department->id])->assertStatus(422)->assertJsonValidationErrors(['location_id']);
         $this->edit($person, ['location_type' => 'city', 'location_id' => $city->id])->assertOk();
-        $this->assertSame(\App\Models\City::class, $person->fresh()->location_type);
+        $this->assertSame(City::class, $person->fresh()->location_type);
         $this->assertSame($city->id, $person->fresh()->location_id);
     }
 
@@ -197,6 +199,58 @@ class PersonTest extends TestCase
         $this->assertNotNull($person->fresh()->photo);
     }
 
+    public function test_a_new_photo_is_recorded_in_the_same_audit_as_the_other_changes(): void
+    {
+        Storage::fake('public');
+        $person = $this->person();
+        $this->actingAsUpdater('Person');
+
+        $this->post($this->updateUri('Person', $person), [
+            '_method' => 'PUT',
+            'address' => 'CALLE NUEVA 1',
+            'photo' => UploadedFile::fake()->image('foto.png', 100, 100),
+            'photo_type_id' => 1,
+            'photo_subtype_id' => 16,
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $audit = $person->audits()->where('event', 'updated')->latest('id')->first();
+        $this->assertSame(['address', 'photo'], array_keys($audit->new_values));
+        $this->assertSame('Cambiada', $audit->new_values['photo']);
+    }
+
+    public function test_a_photo_alone_leaves_its_own_audit(): void
+    {
+        Storage::fake('public');
+        $person = $this->person();
+        $this->actingAsUpdater('Person');
+
+        $this->post($this->updateUri('Person', $person), [
+            '_method' => 'PUT',
+            'photo' => UploadedFile::fake()->image('foto.png', 100, 100),
+            'photo_type_id' => 1,
+            'photo_subtype_id' => 16,
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $audit = $person->audits()->where('event', 'updated')->latest('id')->first();
+        $this->assertSame(['photo' => 'Cambiada'], $audit->new_values);
+    }
+
+    public function test_replacing_a_photo_shows_that_there_was_one_before_and_the_field_is_named(): void
+    {
+        Storage::fake('public');
+        $person = $this->person();
+        $this->actingAsUpdater('Person');
+        $body = ['_method' => 'PUT', 'photo_type_id' => 1, 'photo_subtype_id' => 16];
+
+        $this->post($this->updateUri('Person', $person), $body + ['photo' => UploadedFile::fake()->image('uno.png', 100, 100)], ['Accept' => 'application/json'])->assertOk();
+        $this->post($this->updateUri('Person', $person), $body + ['photo' => UploadedFile::fake()->image('dos.png', 100, 100)], ['Accept' => 'application/json'])->assertOk();
+
+        $audit = $person->audits()->where('event', 'updated')->latest('id')->first();
+        $this->assertSame(['photo' => 'Asignada'], $audit->old_values);
+        $this->assertSame(['photo' => 'Cambiada'], $audit->new_values);
+        $this->assertSame('Foto', AuditChanges::label('people', 'photo'));
+    }
+
     public function test_the_full_body_the_screen_used_to_send_still_works(): void
     {
         $person = $this->person();
@@ -206,7 +260,7 @@ class PersonTest extends TestCase
         $this->edit($person, [
             'document_type_id' => $person->document_type_id,
             'document' => $person->document,
-            'names' => 'Nombre Completo',
+            'names' => 'NOMBRE COMPLETO',
             'last_names' => $person->last_names,
             'gender_id' => $person->gender_id,
             'birth_date' => '1990-05-20',
@@ -220,6 +274,6 @@ class PersonTest extends TestCase
             'phone' => $person->phone,
         ])->assertOk();
 
-        $this->assertSame('Nombre Completo', $person->fresh()->names);
+        $this->assertSame('NOMBRE COMPLETO', $person->fresh()->names);
     }
 }

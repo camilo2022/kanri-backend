@@ -134,6 +134,8 @@ class Movement extends Model implements Auditable
             return $query;
         }
 
+        $combined = null;
+
         // BÚSQUEDAS COMBINADAS CON GUION
         if (str_contains($search, '-')) {
 
@@ -144,7 +146,7 @@ class Movement extends Model implements Auditable
 
             if ($code !== '' && $value !== '') {
 
-                return $query->where(function (Builder $q) use ($code, $value) {
+                $combined = function (Builder $q) use ($code, $value) {
 
                     // REFERENCIA + CORTE
                     $q->whereHas('production_order_detail', function (Builder $detail) use ($code, $value) {
@@ -197,10 +199,43 @@ class Movement extends Model implements Auditable
                             });
                         });
 
-                });
+                };
             }
         }
 
+        if ($combined !== null) {
+            $reference = null;
+            $cut = null;
+
+            // REFERENCIA CON SUFIJO + CORTE (MV2444-SH-A): la referencia ya trae guion, así que el primer guion no separa el corte
+            if (preg_match('/^(.+-.+)-([A-Za-z]{1,2})$/', $search, $parts)) {
+                $reference = Like::escape(trim($parts[1]));
+                $cut = trim($parts[2]);
+            }
+
+            return $query->where(function (Builder $all) use ($combined, $search, $reference, $cut) {
+                $all->where($combined)
+                    ->when($reference !== null, function (Builder $q) use ($reference, $cut) {
+                        return $q->orWhereHas('production_order_detail', function (Builder $detail) use ($reference, $cut) {
+                            $detail->whereHasMorph('model', [Product::class], function (Builder $product) use ($reference) {
+                                $product->where('code', 'LIKE', "%{$reference}%");
+                            });
+                            $detail->whereHas('production_order', function (Builder $order) use ($cut) {
+                                $order->where('cut', $cut);
+                            });
+                        });
+                    })
+                    ->orWhere(function (Builder $q) use ($search) {
+                        $q->searchTerms($search);
+                    });
+            });
+        }
+
+        return $query->searchTerms($search);
+    }
+
+    public function scopeSearchTerms(Builder $query, string $search): Builder
+    {
         // BÚSQUEDA NORMAL POR TÉRMINOS
         $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 

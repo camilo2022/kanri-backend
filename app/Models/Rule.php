@@ -65,6 +65,89 @@ class Rule extends Model implements Auditable
     }
 
     /**
+     * Una relación por condición (la llave de getModelTypesFromRules), para registrar sus cambios con auditSync.
+     */
+    public function collection(): MorphToMany
+    {
+        return $this->related(Collection::class);
+    }
+
+    public function trademark(): MorphToMany
+    {
+        return $this->related(Trademark::class);
+    }
+
+    public function subgroup(): MorphToMany
+    {
+        return $this->related(Subgroup::class);
+    }
+
+    public function group(): MorphToMany
+    {
+        return $this->related(Group::class);
+    }
+
+    public function garment_type(): MorphToMany
+    {
+        return $this->related(GarmentType::class);
+    }
+
+    public function boot_type(): MorphToMany
+    {
+        return $this->related(BootType::class);
+    }
+
+    public function back_type(): MorphToMany
+    {
+        return $this->related(BackType::class);
+    }
+
+    public function waistband_type(): MorphToMany
+    {
+        return $this->related(WaistbandType::class);
+    }
+
+    public function category(): MorphToMany
+    {
+        return $this->related(Category::class);
+    }
+
+    public function subcategory(): MorphToMany
+    {
+        return $this->related(Subcategory::class);
+    }
+
+    public function wash_tone(): MorphToMany
+    {
+        return $this->related(WashTone::class);
+    }
+
+    public function color(): MorphToMany
+    {
+        return $this->related(Color::class);
+    }
+
+    public function yoke_type(): MorphToMany
+    {
+        return $this->related(YokeType::class);
+    }
+
+    public function process(): MorphToMany
+    {
+        return $this->related(Process::class);
+    }
+
+    public function subprocess(): MorphToMany
+    {
+        return $this->related(Subprocess::class);
+    }
+
+    public function operation(): MorphToMany
+    {
+        return $this->related(Operation::class);
+    }
+
+    /**
      * Capacidades de la regla, de menos a más personas: [['people' => 3, 'time' => 40.0, 'time_unit' => 'min'], …].
      * Lee también el formato anterior (un solo people/time/time_unit en settings).
      */

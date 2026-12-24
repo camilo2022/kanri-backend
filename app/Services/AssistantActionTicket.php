@@ -17,9 +17,10 @@ class AssistantActionTicket
      * @param  array<string, mixed>  $data  Lo que se enviará a la ruta (solo los campos de la lista blanca)
      * @param  string|null  $path  La ruta ya resuelta con su identificador (si no, se usa la de la configuración)
      * @param  int|null  $process_id  El proceso que debe tener asignado la persona al confirmar
+     * @param  array<string, mixed>|null  $guard  Lo que debe seguir igual al confirmar (por ejemplo la fecha de un proceso y el estado de un lote)
      * @return array{code: string, expires_at: string}
      */
-    public function issue(User $user, string $conversation_id, string $action, array $data, ?string $path = null, ?int $process_id = null): array
+    public function issue(User $user, string $conversation_id, string $action, array $data, ?string $path = null, ?int $process_id = null, ?array $guard = null): array
     {
         $id = Str::random(40);
         $minutes = (int) config('assistant_chat.write.ticket_minutes');
@@ -30,7 +31,7 @@ class AssistantActionTicket
             'conversation_id' => $conversation_id,
             'action' => $action,
             'data' => $data,
-        ] + array_filter(['path' => $path, 'process_id' => $process_id], fn ($value) => $value !== null), $expires);
+        ] + array_filter(['path' => $path, 'process_id' => $process_id, 'guard' => $guard], fn ($value) => $value !== null), $expires);
 
         return ['code' => $id.'.'.$this->signature($id, $user->id, $conversation_id), 'expires_at' => $expires->toIso8601String()];
     }
