@@ -76,7 +76,8 @@ class TraceabilityReportService
         $from = data_get($filters, 'date.from');
         $to = data_get($filters, 'date.to');
         // Destinos que cumplen los filtros por data_key y el de inventario (null: todos)
-        $allowed = $scope ? $scope(ProductionOrderDetail::query())->pluck('id')->flip() : null;
+        // toBase: solo los ids, sin armar un modelo por destino
+        $allowed = $scope ? $scope(ProductionOrderDetail::query())->toBase()->pluck('id')->flip() : null;
 
         if ($filters['inventory'] ?? null) {
             $stock = $this->stockDestinations($filters['inventory']);
@@ -86,7 +87,8 @@ class TraceabilityReportService
         $orders = ProductionOrder::query()
             ->with(['technical_sheet' => ['product', 'color']])
             ->whereHas('production_order_details.movements')
-            ->when($allowed !== null, fn ($lots) => $lots->whereHas('production_order_details', fn ($pod) => $pod->whereIn('id', $allowed->keys())))
+            // whereIntegerInRaw: los destinos permitidos pueden ser más de los 65.535 valores que admite una consulta preparada
+            ->when($allowed !== null, fn ($lots) => $lots->whereHas('production_order_details', fn ($pod) => $pod->whereIntegerInRaw('id', $allowed->keys())))
             // Con fechas o procesos, solo los lotes con algún ingreso aprobado que los cumpla (inRange y los procesos elegidos
             // deciden luego por destino): así las páginas no quedan vacías
             ->when($from || $to || $process_ids, fn ($lots) => $lots->whereHas('production_order_details.movements', fn ($movement) => $movement

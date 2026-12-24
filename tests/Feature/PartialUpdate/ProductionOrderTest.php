@@ -169,7 +169,7 @@ class ProductionOrderTest extends TestCase
         $this->actingAsUpdater('ProductionOrder');
         $details = $this->details($this->order);
 
-        foreach ([['efficiency', 90], ['width', 1.8], ['observation', 'ZTEST NUEVA'], ['pocket_fabric', true], ['status', ProductionOrder::APPROVED], ['cut', 'C']] as [$field, $value]) {
+        foreach ([['efficiency', 90], ['width', 1.8], ['observation', 'ZTEST NUEVA'], ['pocket_fabric', true], ['status', ProductionOrder::APPROVED]] as [$field, $value]) {
             $before = $this->attributes($this->order);
 
             $this->edit([$field => $value])->assertOk();
@@ -198,14 +198,21 @@ class ProductionOrderTest extends TestCase
         $this->edit(['technical_sheet_id' => $second->id])->assertStatus(422)->assertJsonValidationErrors(['fields']);
     }
 
-    public function test_the_cut_is_unique_per_sheet_and_only_checked_when_it_is_sent(): void
+    public function test_the_cut_of_a_stored_lot_does_not_change(): void
     {
         $this->actingAsUpdater('ProductionOrder');
 
-        $this->edit(['cut' => 'B'])->assertStatus(422)->assertJsonValidationErrors(['cut']);
         $this->edit(['cut' => 'a'])->assertStatus(422)->assertJsonValidationErrors(['cut']);
-        $this->edit(['cut' => 'C'])->assertOk();
 
+        foreach (['B', 'C', 'Z'] as $cut) {
+            $response = $this->edit(['cut' => $cut]);
+            $response->assertStatus(422);
+            $this->assertSame('No se puede cambiar la letra de un lote.', $response->json('errors.cut.0'));
+        }
+
+        // La misma letra que ya tiene se acepta: la pantalla la reenvía
+        $this->edit(['cut' => 'A', 'efficiency' => 90])->assertOk();
+        $this->assertSame('A', $this->order->fresh()->cut);
     }
 
     public function test_status_rules_only_apply_when_it_is_sent(): void
@@ -263,6 +270,26 @@ class ProductionOrderTest extends TestCase
         $this->edit(['color_id' => $this->colors[2]->id])->assertOk();
         $this->assertSame([$this->colors[2]->id], $this->order->color()->pluck('subitems.id')->all());
         $this->assertSame($this->fabric->id, (int) $this->order->fresh()->fabric->model_id);
+    }
+
+    public function test_ids_sent_as_lists_are_rejected_when_editing_and_creating(): void
+    {
+        $this->actingAsUpdater('ProductionOrder');
+
+        foreach (['color_id' => [$this->colors[2]->id], 'fabric_id' => [$this->second_fabric->id], 'supplier_id' => [$this->supplier()->id]] as $field => $value) {
+            $response = $this->edit([$field => $value]);
+            $response->assertStatus(422);
+            $this->assertSame([$field], array_keys($response->json('errors')), "{$field} como lista");
+        }
+
+        $this->assertSame([$this->colors[1]->id], $this->order->color()->pluck('subitems.id')->all());
+
+        $this->actingAs($this->makeUser(['technical_sheets.production_orders.store']), 'sanctum');
+        $response = $this->postJson('/api/technical_sheets/production_orders/store', [
+            'technical_sheet_id' => [$this->sheet->id], 'fabric_id' => [$this->fabric->id], 'color_id' => [$this->colors[1]->id], 'supplier_id' => [$this->supplier()->id],
+        ]);
+        $response->assertStatus(422)->assertJsonValidationErrors(['technical_sheet_id', 'fabric_id', 'color_id', 'supplier_id']);
+        $this->assertSame(2, ProductionOrder::where('technical_sheet_id', $this->sheet->id)->count());
     }
 
     public function test_changing_the_fabric_needs_its_detail_in_the_same_request(): void

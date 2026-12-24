@@ -41,17 +41,17 @@ class ProductionOrderStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'technical_sheet_id' => ['required', 'exists:technical_sheets,id'],
+            'technical_sheet_id' => ['required', 'integer', 'exists:technical_sheets,id'],
             'efficiency' => ['required', 'numeric', 'min:1', 'max:100'],
             'cut' => ['required', 'string', 'regex:/^[A-Z]$/'],
-            'fabric_id' => ['required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
-            'color_id' => ['required', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
+            'fabric_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
+            'color_id' => ['required', 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID.',deleted_at,NULL'],
             'width' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:999999.99'],
             'pocket_fabric' => ['required', 'boolean'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', 'in:'.implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
             'production_place' => ['required', 'string', 'in:BLESS,SATELITE'],
-            'supplier_id' => ['nullable', 'required_if:production_place,SATELITE', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID],
+            'supplier_id' => ['nullable', 'required_if:production_place,SATELITE', 'integer', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID],
             'reasigned_curve' => ['boolean'],
             'reassigned_origins' => ['nullable', 'required_if:reasigned_curve,true', 'array', 'min:1'],
             'reassigned_origins.*.production_order_id' => ['required', 'integer', 'exists:production_orders,id'],
@@ -99,6 +99,11 @@ class ProductionOrderStoreRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error: no se revisa nada más con un valor que no es el enviado
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             if ($this->boolean('reasigned_curve')) {
                 if ($receiver_error = app(ProductionOrderCurveService::class)->receiverError($this->input('status'))) {
                     $validator->errors()->add('reassigned_origins', $receiver_error);
@@ -115,7 +120,7 @@ class ProductionOrderStoreRequest extends FormRequest
                 }
 
                 // La reasignación es total: el lote queda exactamente con lo que recibe
-                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), null, $this->input('removed_details'))) {
+                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), null)) {
                     $validator->errors()->add('reassigned_origins', $curve_error);
                 }
 

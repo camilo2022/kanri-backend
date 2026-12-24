@@ -219,8 +219,14 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertSame($this->fabric->id, (int) $order->fabric->model_id, 'la tela no se tocó');
         $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 8], $this->curveQuantities(), 'la curva no se tocó');
 
-        $this->save(['id' => $this->order->id, 'cut' => 'C'])->assertStatus(200);
-        $this->assertSame('C', ProductionOrder::find($this->order->id)->cut);
+        // La letra de un lote guardado no se cambia (con una Z la referencia no admitiría más lotes)
+        foreach (['C', 'Z'] as $cut) {
+            $this->assertSame('No se puede cambiar la letra de un lote.', $this->errorOf($this->save(['id' => $this->order->id, 'cut' => $cut]), 'cut'));
+        }
+
+        $this->save(['id' => $this->order->id, 'cut' => 'A', 'priority' => 4])->assertStatus(200);
+        $this->save(['id' => $this->order->id, 'priority' => 5])->assertStatus(200);
+        $this->assertSame('A', ProductionOrder::find($this->order->id)->cut);
 
         $this->save(['id' => $this->order->id, 'status' => ProductionOrder::PENDING])->assertStatus(200);
         $this->assertSame(ProductionOrder::PENDING, ProductionOrder::find($this->order->id)->status);
@@ -300,6 +306,10 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertStringContainsString('queda con 12 unidades de la talla ZTEST TALLA 1 y recibe 3', $this->errorOf($this->save($reassignment(3))->assertStatus(422), 'reassigned_origins'));
         $this->assertStringContainsString($total, $this->errorOf($this->save($reassignment(3) + $curve([1 => 3]))->assertStatus(422), 'reassigned_origins'), 'la talla 2 no se recibe y quedaría con 8');
         $this->assertStringContainsString($total, $this->errorOf($this->save($reassignment(3) + $curve([1 => 5, 2 => 0]))->assertStatus(422), 'reassigned_origins'), 'quedaría con más de lo recibido');
+
+        // Esta ruta no quita destinos: uno enviado en removed_details sigue contando con lo que tiene guardado
+        $removed = ['removed_details' => [['model_type' => Product::class, 'model_id' => $this->product->id, 'destination' => 'NACIONAL']]];
+        $this->assertStringContainsString($total, $this->errorOf($this->save($reassignment(3) + $curve([1 => 3]) + $removed)->assertStatus(422), 'reassigned_origins'), 'la talla 2 sigue con 8');
         $this->assertSame(5, (int) $origin_quantity->fresh()->quantity);
         $this->assertSame([$this->sizes[1]->id => 12, $this->sizes[2]->id => 8], $this->curveQuantities());
 
@@ -435,6 +445,26 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertContains('production_order_details.'.$this->first_process->id.'.settings.date', $this->errorKeys($this->save(['id' => $cancelled->id, 'production_order_details' => [$this->processDetail($this->first_process, self::FUTURE)]])));
 
         $this->save(['id' => $cancelled->id, 'priority' => 1])->assertStatus(200);
+    }
+
+    public function test_an_id_sent_as_a_list_is_rejected_and_nothing_is_written(): void
+    {
+        $cancelled = $this->order($this->sheet, 'B', ProductionOrder::CANCELLED);
+
+        // La lista pasaba `exists`, se revisaba contra el lote 1 y se escribía en este
+        $response = $this->save(['id' => [$cancelled->id], 'status' => ProductionOrder::APPROVED]);
+        $response->assertStatus(422);
+        $this->assertSame(['id'], $this->errorKeys($response));
+        $this->assertSame(ProductionOrder::CANCELLED, $cancelled->fresh()->status);
+
+        foreach (['technical_sheet_id' => [$this->sheet->id], 'color_id' => [$this->colors[2]->id], 'supplier_id' => [$this->make('Supplier', ['name' => 'ZTEST PROVEEDOR LISTA', 'description' => 'ZTEST', 'settings' => ['supplier_type' => null]])->id]] as $field => $value) {
+            $response = $this->save(['id' => $this->order->id, $field => $value]);
+            $response->assertStatus(422);
+            $this->assertSame([$field], $this->errorKeys($response), "{$field} como lista");
+        }
+
+        $this->assertSame([$this->colors[1]->id], $this->order->color()->pluck('subitems.id')->all());
+        $this->assertNull($this->order->fresh()->supplier_id);
     }
 
     public function test_changing_to_satellite_without_a_supplier_is_rejected(): void
@@ -806,11 +836,11 @@ class ManagementProductionSaveTest extends TestCase
 
     public function test_the_audit_records_only_what_changed(): void
     {
-        $this->save(['id' => $this->order->id, 'cut' => 'D', 'status' => ProductionOrder::APPROVED])->assertStatus(200);
+        $this->save(['id' => $this->order->id, 'status' => ProductionOrder::PENDING, 'production_place' => 'BLESS'])->assertStatus(200);
 
         $audit = $this->order->audits()->where('event', 'updated')->latest('id')->first();
 
-        $this->assertSame(['cut'], array_keys($audit->getModified()), 'el estado no cambió y no se audita');
+        $this->assertSame(['status'], array_keys($audit->getModified()), 'el lugar no cambió y no se audita');
 
         $this->save(['id' => $this->order->id, 'color_id' => $this->colors[2]->id])->assertStatus(200);
         $this->assertTrue($this->order->audits()->where('event', 'sync')->exists(), 'el cambio de color queda auditado');

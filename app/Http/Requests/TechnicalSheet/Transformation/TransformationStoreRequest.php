@@ -222,7 +222,7 @@ class TransformationStoreRequest extends FormRequest
                 }
 
                 // La reasignación es total: el lote queda exactamente con lo que recibe
-                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), null, $this->input('removed_details'))) {
+                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), null)) {
                     $validator->errors()->add('reassigned_origins', $curve_error);
                 }
 

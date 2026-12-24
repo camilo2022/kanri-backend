@@ -54,14 +54,14 @@ class ProductionOrderSaveRequest extends FormRequest
         $required = $editing ? ['sometimes', 'required'] : ['required'];
 
         return [
-            'id' => ['nullable', 'exists:production_orders,id'],
-            'technical_sheet_id' => [...$required, 'exists:technical_sheets,id'],
+            'id' => ['nullable', 'integer', 'exists:production_orders,id'],
+            'technical_sheet_id' => [...$required, 'integer', 'exists:technical_sheets,id'],
             'cut' => [...$required, 'string', 'regex:/^[A-Z]$/'],
             'status' => [...$required, 'in:'.implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
             'production_place' => [...$required, 'string', 'in:BLESS,SATELITE'],
-            'supplier_id' => array_merge(['nullable'], $editing ? [] : ['required_if:production_place,SATELITE'], ['exists:subitems,id,item_id,'.Supplier::ITEM_ID]),
+            'supplier_id' => array_merge(['nullable'], $editing ? [] : ['required_if:production_place,SATELITE'], ['integer', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID]),
             'priority' => [...$required, 'in:'.implode(',', ProductionOrder::priorities())],
-            'color_id' => [...$required, 'exists:subitems,id,item_id,'.Color::ITEM_ID],
+            'color_id' => [...$required, 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
             'settings' => ['nullable', 'array'],
             'reasigned_curve' => ['boolean'],
             'reassigned_origins' => ['nullable', 'required_if:reasigned_curve,true', 'array', 'min:1'],
@@ -272,6 +272,11 @@ class ProductionOrderSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error: no se revisa nada más con un valor que no es el enviado
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             $editing = $this->editing();
             $order = $this->order();
 
@@ -330,8 +335,8 @@ class ProductionOrderSaveRequest extends FormRequest
                     }
                 }
 
-                // La reasignación es total: el lote queda exactamente con lo que recibe
-                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), $this->id ? (int) $this->id : null, $this->input('removed_details'))) {
+                // La reasignación es total: el lote queda exactamente con lo que recibe (esta ruta no quita destinos: removed_details no cuenta)
+                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), $this->id ? (int) $this->id : null)) {
                     $validator->errors()->add('reassigned_origins', $curve_error);
                 }
 
@@ -421,8 +426,9 @@ class ProductionOrderSaveRequest extends FormRequest
                     if ($cut_error = $sheets->newCutError($sheet_id, $current_cut)) {
                         $validator->errors()->add('cut', $cut_error);
                     }
-                } elseif (ProductionOrder::withTrashed()->where('technical_sheet_id', $sheet_id)->where('cut', $current_cut)->where('id', '!=', $this->id)->exists()) {
-                    $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
+                } elseif ($current_cut !== mb_strtoupper(trim((string) $order->cut), 'UTF-8')) {
+                    // La letra es parte del nombre del lote y la del lote nuevo sale de la más alta usada: no se cambia
+                    $validator->errors()->add('cut', 'No se puede cambiar la letra de un lote.');
                 }
             }
 

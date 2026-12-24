@@ -44,7 +44,8 @@ class InventoryReportService
             ->get();
         $from = data_get($filters, 'date.from');
         $to = data_get($filters, 'date.to');
-        $allowed = $scope ? $scope(ProductionOrderDetail::query())->pluck('id') : null;
+        // toBase: solo los ids, sin armar un modelo por destino
+        $allowed = $scope ? $scope(ProductionOrderDetail::query())->toBase()->pluck('id') : null;
 
         $movements = Movement::withStock()->with([
             'movement_details_input' => fn ($query) => $query->whereIn('status', [MovementDetail::APPROVED, MovementDetail::PENDING])->with('movement_detail_quantities'),
@@ -52,13 +53,14 @@ class InventoryReportService
         ])
             ->where('model_type', Process::class)
             ->whereIn('model_id', $processes->modelKeys())
-            ->when($allowed !== null, fn ($query) => $query->whereIn('production_order_detail_id', $allowed))
+            // whereIntegerInRaw: los destinos permitidos pueden ser más de los 65.535 valores que admite una consulta preparada
+            ->when($allowed !== null, fn ($query) => $query->whereIntegerInRaw('production_order_detail_id', $allowed))
             ->get()
             ->filter(fn (Movement $movement) => $movement->movement_details_input->isNotEmpty() || $movement->movement_details_output->isNotEmpty())
             ->groupBy('production_order_detail_id');
 
         $pods = ProductionOrderDetail::with(['production_order' => ['technical_sheet' => ['product', 'color']], 'model' => ['trademark', 'subcategory' => ['category']]])
-            ->whereIn('id', $movements->keys())
+            ->whereIntegerInRaw('id', $movements->keys())
             ->get()
             ->filter(fn (ProductionOrderDetail $pod) => $this->inRange($movements->get($pod->id), $from, $to))
             ->sortBy(fn (ProductionOrderDetail $pod) => collect([data_get($pod, 'model.code'), data_get($pod, 'production_order.cut'), $pod->destination])->filter()->implode('-'))

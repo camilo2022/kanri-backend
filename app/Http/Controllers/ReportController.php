@@ -22,6 +22,9 @@ use App\Traits\ModelTypes;
 use App\Traits\ReportValues;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
+use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
@@ -245,9 +248,7 @@ class ReportController extends Controller
                 }
             }
 
-            $relation = implode('.', $parts);
-
-            return $query->whereHas($relation, function ($q) use ($column, $from, $to) {
+            return $this->filter_through($query, $parts, function ($q) use ($column, $from, $to) {
                 if ($from && $to) {
                     $q->whereBetween($column, [
                         $from.' 00:00:00',
@@ -283,8 +284,9 @@ class ReportController extends Controller
                     ->values()
                     ->toArray();
 
-                $query->whereHas(
-                    $processes_relation,
+                $query = $this->filter_through(
+                    $query,
+                    explode('.', $processes_relation),
                     function ($q) use ($process_id, $statuses) {
 
                         $q->where('model_id', $process_id)
@@ -300,11 +302,38 @@ class ReportController extends Controller
             return $query->whereIn($column, $values);
         }
 
-        $relation = implode('.', $parts);
-
-        return $query->whereHas($relation, function ($q) use ($column, $values) {
+        return $this->filter_through($query, $parts, function ($q) use ($column, $values) {
             $q->whereIn($column, $values);
         });
+    }
+
+    /**
+     * Filtra $query por una condición sobre el final de una ruta de relaciones (product.trademark.group). Un whereHas
+     * anidado por toda la ruta tarda minutos con dos filtros a la vez (grupo y categoría): aquí cada relación directa
+     * (belongsTo, hasOne, hasMany) se resuelve primero en la tabla relacionada y llega al nivel anterior como una lista de
+     * llaves; las demás (muchos a muchos, polimórficas) siguen con whereHas, solo sobre ese tramo.
+     */
+    private function filter_through($query, array $relations, \Closure $constraint)
+    {
+        $name = array_shift($relations);
+        $relation = Relation::noConstraints(fn () => $query->getModel()->{$name}());
+        $direct = ! $relation instanceof MorphTo
+            && ($relation instanceof BelongsTo || ($relation instanceof HasOneOrMany && ! $relation instanceof MorphOneOrMany));
+
+        if (! $direct) {
+            return $query->whereHas($name, function ($related) use ($relations, $constraint) {
+                $relations ? $this->filter_through($related, $relations, $constraint) : $constraint($related);
+            });
+        }
+
+        // getQuery conserva las condiciones propias de la relación (technical_sheet_details_processes)
+        $related = $relation->getQuery();
+        $relations ? $this->filter_through($related, $relations, $constraint) : $constraint($related);
+
+        // toBase: solo las llaves, sin armar un modelo por fila
+        return $relation instanceof BelongsTo
+            ? $query->whereIntegerInRaw($relation->getQualifiedForeignKeyName(), $related->toBase()->distinct()->pluck($relation->getQualifiedOwnerKeyName()))
+            : $query->whereIntegerInRaw($relation->getQualifiedParentKeyName(), $related->toBase()->distinct()->pluck($relation->getQualifiedForeignKeyName()));
     }
 
     /**

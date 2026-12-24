@@ -54,14 +54,14 @@ class ProductionOrderUpdateRequest extends FormRequest
             'id' => ['required', 'exists:production_orders,id'],
             'efficiency' => ['sometimes', 'required', 'numeric', 'min:1', 'max:100'],
             'cut' => ['sometimes', 'required', 'string', 'regex:/^[A-Z]$/'],
-            'fabric_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
-            'color_id' => ['sometimes', 'required', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
+            'fabric_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.Supply::ITEM_ID.',deleted_at,NULL'],
+            'color_id' => ['sometimes', 'required', 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
             'width' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'min:1', 'max:999999.99'],
             'pocket_fabric' => ['sometimes', 'required', 'boolean'],
             'observation' => ['nullable', 'string', 'max:1000'],
             'status' => ['sometimes', 'required', 'in:'.implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
             'production_place' => ['sometimes', 'required', 'string', 'in:BLESS,SATELITE'],
-            'supplier_id' => ['nullable', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID],
+            'supplier_id' => ['nullable', 'integer', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID],
             'reasigned_curve' => ['boolean'],
             'reassigned_origins' => ['nullable', 'required_if:reasigned_curve,true', 'array', 'min:1'],
             'reassigned_origins.*.production_order_id' => ['required', 'integer', 'exists:production_orders,id'],
@@ -135,6 +135,11 @@ class ProductionOrderUpdateRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error: no se revisa nada más con un valor que no es el enviado
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             $order = $this->order();
             $fields = ['efficiency', 'cut', 'fabric_id', 'color_id', 'width', 'pocket_fabric', 'observation', 'status', 'production_place', 'supplier_id', 'settings', 'production_order_details'];
             $sent = collect($fields)->contains(fn ($field) => $this->has($field)) || $this->hasFile('strokes_file.file') || $this->boolean('reasigned_curve') || ! empty($this->input('removed_details'));
@@ -264,19 +269,9 @@ class ProductionOrderUpdateRequest extends FormRequest
                     }
                 }
             }
-            // El lote es único por ficha técnica (la ficha es la guardada: no se cambia)
-            if ($this->has('cut')) {
-                $exists = ProductionOrder::withTrashed()->where('technical_sheet_id', $order->technical_sheet_id)
-                    ->where('cut', $this->input('cut'))
-                    ->where('id', '<>', $order->id)
-                    ->exists();
-
-                if ($exists) {
-                    $validator->errors()->add(
-                        'cut',
-                        'Ya existe un lote con ese corte para esta referencia.'
-                    );
-                }
+            // La letra es parte del nombre del lote y la del lote nuevo sale de la más alta usada: no se cambia
+            if ($this->has('cut') && ! $validator->errors()->has('cut') && $this->input('cut') !== mb_strtoupper(trim((string) $order->cut), 'UTF-8')) {
+                $validator->errors()->add('cut', 'No se puede cambiar la letra de un lote.');
             }
 
             // Lugar de producción y proveedor van en pareja: el satélite exige proveedor y en BLESS no aplica
