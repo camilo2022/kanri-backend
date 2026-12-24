@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Process;
 use App\Models\ProductionOrder;
+use App\Models\SupplyType;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -312,6 +313,53 @@ class TechnicalSheetStatusTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet.code']);
         $this->postJson('/api/technical_sheets/transformations/store', ['id' => [$other->id], 'technical_sheet' => ['code' => 'ZTEST-O']])
             ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet.code']);
+    }
+
+    public function test_collection_management_keeps_what_does_not_arrive(): void
+    {
+        $this->actingAs($this->makeUser(['management.collections.save']), 'sanctum');
+
+        $catalog = fn (string $model, string $name) => $this->make($model, ['name' => 'ZTEST '.$name, 'description' => 'ZTEST '.$name])->id;
+        $trademark = $this->make('Trademark', ['name' => 'ZTEST MARCA', 'description' => 'ZTEST MARCA']);
+        $product = $this->make('Product', ['code' => 'ZT-987655', 'trademark_id' => $trademark->id, 'subcategory_id' => $catalog('Subcategory', 'SUBCATEGORIA')]);
+        $settings = ['static' => ['values' => ['note' => 'ZTEST']]];
+
+        $this->sheet->forceFill(['product_id' => $product->id, 'observation' => 'ZTEST OBSERVACION', 'collection_id' => $catalog('Collection', 'COLECCION'),
+            'garment_type_id' => $catalog('GarmentType', 'PRENDA'), 'wash_tone_id' => $catalog('WashTone', 'TONO'), 'boot_type_id' => $catalog('BootType', 'BOTA')])->save();
+        $this->detail->forceFill(['settings' => $settings])->save();
+
+        $body = [
+            'id' => $this->sheet->id,
+            'status' => TechnicalSheet::PENDING,
+            'collection_id' => $this->sheet->collection_id,
+            'garment_type_id' => $this->sheet->garment_type_id,
+            'wash_tone_id' => $this->sheet->wash_tone_id,
+            'boot_type_id' => $this->sheet->boot_type_id,
+            'product' => ['id' => $product->id, 'code' => $product->code, 'trademark_id' => $product->trademark_id, 'subcategory_id' => $product->subcategory_id],
+            'technical_sheet_details' => [['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING]],
+            'supplies' => SupplyType::with(['supplies'])->where('settings->in_technical_sheet', true)->get()->map(fn ($type) => $type->supplies->first()?->id)->filter()->values()->all(),
+            'photo_d' => ['name' => 'ZT-987655-D'],
+            'photo_t' => ['name' => 'ZT-987655-T'],
+        ];
+
+        $response = $this->postJson('/api/management/collections/save', $body);
+        $this->assertSame([], $response->json('errors') ?? []);
+        $response->assertSuccessful();
+
+        $this->assertSame('ZTEST-E', $this->sheet->fresh()->code);
+        $this->assertSame('ZTEST OBSERVACION', $this->sheet->fresh()->observation);
+        $this->assertEquals($settings, json_decode(json_encode($this->detail->fresh()->settings), true));
+
+        // Lo que llega vacío sí se borra
+        $this->postJson('/api/management/collections/save', $body + ['observation' => null])->assertSuccessful();
+        $this->assertNull($this->sheet->fresh()->observation);
+
+        // Con candado, lo que no llega no es un cambio y sigue guardado (el código es obligatorio fuera de Pendiente)
+        $this->sheet->fresh()->forceFill(['status' => TechnicalSheet::CANCELLED, 'observation' => 'ZTEST OBSERVACION'])->save();
+        $locked = $this->postJson('/api/management/collections/save', ['status' => TechnicalSheet::CANCELLED, 'code' => 'ZTEST-E'] + $body);
+        $this->assertSame([], $locked->json('errors') ?? []);
+        $this->assertSame('ZTEST OBSERVACION', $this->sheet->fresh()->observation);
+        $this->assertEquals($settings, json_decode(json_encode($this->detail->fresh()->settings), true));
     }
 
     public function test_the_code_must_be_uppercase(): void

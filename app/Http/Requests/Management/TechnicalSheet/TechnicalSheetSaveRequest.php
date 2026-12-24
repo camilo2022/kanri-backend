@@ -143,6 +143,16 @@ class TechnicalSheetSaveRequest extends FormRequest
         ];
     }
 
+    /**
+     * Las tablas se guardan con la estructura del servidor: del navegador solo quedan los valores.
+     */
+    protected function passedValidation(): void
+    {
+        if (is_array($this->input('technical_sheet_details'))) {
+            $this->merge(['technical_sheet_details' => app(TechnicalSheetDetailSettingsService::class)->withServerStructure($this->input('technical_sheet_details'), $this->integer('id') ?: null)]);
+        }
+    }
+
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
@@ -226,7 +236,7 @@ class TechnicalSheetSaveRequest extends FormRequest
                 $partial = app(PartialUpdateService::class);
 
                 foreach (['code', 'collection_id', 'garment_type_id', 'wash_tone_id', 'boot_type_id', 'observation'] as $field) {
-                    if (! $partial->unchanged($sheet, [$field => $this->input($field)])) {
+                    if ($this->has($field) && ! $partial->unchanged($sheet, [$field => $this->input($field)])) {
                         $validator->errors()->add($field, $locked_message);
                     }
                 }

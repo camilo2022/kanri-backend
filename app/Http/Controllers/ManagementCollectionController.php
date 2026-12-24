@@ -348,16 +348,16 @@ class ManagementCollectionController extends Controller
                     'status' => $request->input('status'),
                 ]);
             } else {
+                // El código y la observación son opcionales: si no llegan se conservan; si llegan vacíos se borran
                 $technical_sheet->update([
-                    'code' => $request->input('code'),
                     'product_id' => $product->id,
                     'collection_id' => $request->integer('collection_id'),
                     'garment_type_id' => $request->integer('garment_type_id'),
                     'wash_tone_id' => $request->integer('wash_tone_id'),
                     'boot_type_id' => $request->integer('boot_type_id'),
-                    'observation' => $request->input('observation'),
                     'status' => $request->input('status'),
-                ]);
+                ] + ($request->has('code') ? ['code' => $request->input('code')] : [])
+                    + ($request->has('observation') ? ['observation' => $request->input('observation')] : []));
             }
 
             // Una ficha nueva nace con la línea básica y los subprocesos automáticos de sus procesos, aunque no lleguen
@@ -368,17 +368,19 @@ class ManagementCollectionController extends Controller
             }
 
             foreach ($technical_sheet_details as $technical_sheet_detail) {
-                $detail = TechnicalSheetDetail::updateOrCreate(
-                    [
-                        'technical_sheet_id' => $technical_sheet->id,
-                        'model_type' => $technical_sheet_detail['model_type'],
-                        'model_id' => $technical_sheet_detail['model_id'],
-                    ],
-                    [
-                        'status' => $technical_sheet_detail['status'],
-                        'settings' => $technical_sheet_detail['settings'] ?? (object) [],
-                    ]
-                );
+                $detail = TechnicalSheetDetail::firstOrNew([
+                    'technical_sheet_id' => $technical_sheet->id,
+                    'model_type' => $technical_sheet_detail['model_type'],
+                    'model_id' => $technical_sheet_detail['model_id'],
+                ]);
+                $detail->status = $technical_sheet_detail['status'];
+
+                // Si no llega settings se conservan las tablas guardadas; un detalle nuevo nace con ellas vacías
+                if (array_key_exists('settings', $technical_sheet_detail) || ! $detail->exists) {
+                    $detail->settings = $technical_sheet_detail['settings'] ?? (object) [];
+                }
+
+                $detail->save();
 
                 // Si no llega la tipología se conserva la guardada; si llega vacía se quita
                 if (array_key_exists('typology', $technical_sheet_detail)) {

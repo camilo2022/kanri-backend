@@ -125,6 +125,37 @@ class TechnicalSheetDetailValuesTest extends TestCase
         $this->update($sent(8))->assertSuccessful();
     }
 
+    public function test_the_structure_is_checked_without_values_and_the_server_one_is_stored(): void
+    {
+        $base = 'technical_sheet_details.'.$this->detail->model_id.'.settings.';
+
+        // Paso 1 del salto: una tabla con un campo inventado y sin valores
+        $invented = ['static' => ['body' => [[['cell' => 'td', 'type' => 'text', 'field' => 'ztest_inventado', 'rules' => []]]]]];
+        $this->update(['static' => $invented['static'] + ['insert_values' => false]])
+            ->assertStatus(422)->assertJsonValidationErrors([$base.'static.values']);
+        $this->postJson('/api/management/collections/save', ['id' => $this->sheet->id, 'status' => TechnicalSheet::PENDING, 'supplies' => [], 'technical_sheet_details' => [[
+            'model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::PENDING, 'settings' => ['static' => $invented['static'] + ['insert_values' => false]],
+        ]]])->assertStatus(422)->assertJsonValidationErrors([$base.'static.values']);
+
+        // Con los campos de la configuración pero sin reglas y con otra etiqueta, se guarda la estructura del servidor
+        $altered = $this->schema;
+        $altered['static']['body'][0][0]['label'] = 'ZTEST CAMBIADA';
+        $altered['static']['body'][0][1]['rules'] = [];
+        $altered['dinamic']['body'][0]['rules'] = [];
+
+        $this->update($this->settings(['clip' => 5], [['id' => 1, 'ppp' => 10, 'tone' => 'AZUL']], $altered))->assertSuccessful();
+
+        $saved = json_decode(json_encode($this->detail->fresh()->settings), true);
+        $this->assertSame($this->schema['static']['body'], $saved['static']['body']);
+        $this->assertSame($this->schema['dinamic']['body'], $saved['dinamic']['body']);
+        $this->assertEquals(5, $saved['static']['values']['clip']);
+
+        // Una llave de los valores que no es un campo de la tabla
+        $this->update($this->settings(['clip' => 5, 'ztest_sobra' => 'X'], [['id' => 1, 'ppp' => 10, 'tone' => 'AZUL', 'ztest_sobra' => 'X']]))
+            ->assertStatus(422)->assertJsonValidationErrors([$base.'static.values.ztest_sobra', $base.'dinamic.values.1.ztest_sobra'])
+            ->assertJsonMissingValidationErrors([$base.'dinamic.values.1.id']);
+    }
+
     public function test_collection_management_only_checks_the_values_that_change(): void
     {
         $key = 'technical_sheet_details.'.$this->detail->model_id.'.settings.static.values.clip';

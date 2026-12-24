@@ -83,7 +83,9 @@ class TechnicalSheetDetailSettingsService
      * sus mismos campos; si no, las de la estructura que la ficha ya tenía guardada (una ficha sin «Actualizar estructura»).
      * Cada valor deja su error en `technical_sheet_details.{id del puesto}.settings.{tabla}.values…`. $technical_sheet_id es
      * la ficha guardada (o la de origen de una transformación). Con $only_changed solo se revisan las tablas cuyos valores
-     * cambian respecto a lo guardado.
+     * cambian respecto a lo guardado. La estructura que llega se revisa siempre, aunque no traiga valores: sus campos son
+     * los de la configuración del puesto o los que la ficha ya tenía. Una llave de los valores que no es un campo de la
+     * tabla es un error.
      */
     public function validateValues($validator, mixed $details, ?int $technical_sheet_id, array $messages = [], bool $only_changed = false): void
     {
@@ -114,6 +116,15 @@ class TechnicalSheetDetailSettingsService
                 $values = is_array($block['values'] ?? null) ? $block['values'] : [];
                 $path = "technical_sheet_details.$id.settings.$part.values";
 
+                $server_block = $this->serverBlock($part, $block['body'] ?? null, $schema[$part] ?? null, $saved_settings[$part] ?? null);
+                $definitions = $server_block === null ? null : $this->definitions($part, $server_block['body'] ?? null);
+
+                if ($server_block === null && $this->definitions($part, $block['body'] ?? null)) {
+                    $validator->errors()->add($path, 'La estructura de la tabla no corresponde a la configuración guardada.');
+
+                    continue;
+                }
+
                 if ($only_changed && $saved && $this->comparable($values) === $this->comparable($saved_settings[$part]['values'] ?? [])) {
                     continue;
                 }
@@ -128,9 +139,7 @@ class TechnicalSheetDetailSettingsService
                     continue;
                 }
 
-                $definitions = $this->serverDefinitions($part, $block['body'] ?? null, $schema[$part]['body'] ?? null, $saved_settings[$part]['body'] ?? null);
-
-                if ($definitions === null) {
+                if (! $definitions) {
                     $validator->errors()->add($path, 'La estructura de la tabla no corresponde a la configuración guardada.');
 
                     continue;
@@ -148,6 +157,10 @@ class TechnicalSheetDetailSettingsService
                 }
 
                 if ($part === 'static') {
+                    foreach (array_diff(array_keys($values), array_keys($definitions)) as $unknown) {
+                        $validator->errors()->add("$path.$unknown", 'Este campo no pertenece a la tabla.');
+                    }
+
                     foreach (Validator::make($values, $rules, $messages)->errors()->messages() as $field => $field_messages) {
                         foreach ($field_messages as $message) {
                             $validator->errors()->add("$path.$field", $message);
@@ -165,6 +178,11 @@ class TechnicalSheetDetailSettingsService
                     }
 
                     $row_path = $path.'.'.(isset($row['id']) && is_scalar($row['id']) ? $row['id'] : $index);
+
+                    // `id` es el identificador de la fila, no un campo
+                    foreach (array_diff(array_keys($row), array_keys($definitions), ['id']) as $unknown) {
+                        $validator->errors()->add("$row_path.$unknown", 'Este campo no pertenece a la tabla.');
+                    }
 
                     foreach (Validator::make($row, $rules, $messages)->errors()->messages() as $field => $field_messages) {
                         foreach ($field_messages as $message) {
@@ -221,26 +239,87 @@ class TechnicalSheetDetailSettingsService
     }
 
     /**
-     * Campos con su definición del servidor para la tabla que llega, o null si no corresponde a ninguna estructura guardada.
-     * Si no llega la estructura se toma la que la ficha ya tenía y, si no tenía, la del puesto.
+     * Los detalles con la estructura del servidor en sus tablas: el `header` y el `body` que llegan del navegador se cambian
+     * por los de la configuración del puesto (si la tabla tiene sus mismos campos) o por los que la ficha ya tenía. Del
+     * navegador solo se guardan los valores. Va después de validar.
      */
-    protected function serverDefinitions(string $part, mixed $sent_body, mixed $schema_body, mixed $saved_body): ?array
+    public function withServerStructure(mixed $details, ?int $technical_sheet_id): mixed
     {
+        if (! is_array($details)) {
+            return $details;
+        }
+
+        $stored = $technical_sheet_id
+            ? TechnicalSheetDetail::where('technical_sheet_id', $technical_sheet_id)->get()->keyBy(fn ($detail) => $detail->model_type.':'.$detail->model_id)
+            : collect();
+
+        foreach ($details as $index => $detail) {
+            if (! is_array($detail) || ! is_array($detail['settings'] ?? null) || ! is_string($detail['model_type'] ?? null) || ! is_scalar($detail['model_id'] ?? null)) {
+                continue;
+            }
+
+            $saved_settings = json_decode(json_encode($stored->get($detail['model_type'].':'.$detail['model_id'])?->settings), true) ?: [];
+            $model = in_array($detail['model_type'], [Process::class, Subprocess::class, Operation::class], true)
+                ? $detail['model_type']::withTrashed()->find($detail['model_id'])
+                : null;
+            $schema = json_decode(json_encode($model?->settings->schema ?? null), true) ?: [];
+
+            foreach (['dinamic', 'static'] as $part) {
+                $block = $detail['settings'][$part] ?? null;
+
+                if (! is_array($block) || ! array_key_exists('body', $block)) {
+                    continue;
+                }
+
+                $server_block = $this->serverBlock($part, $block['body'], $schema[$part] ?? null, $saved_settings[$part] ?? null);
+
+                if ($server_block === null) {
+                    continue;
+                }
+
+                unset($block['header'], $block['body']);
+
+                foreach (['header', 'body'] as $key) {
+                    if (array_key_exists($key, $server_block)) {
+                        $block[$key] = $server_block[$key];
+                    }
+                }
+
+                $details[$index]['settings'][$part] = $block;
+            }
+        }
+
+        return $details;
+    }
+
+    /**
+     * Tabla del servidor (con su `header` y su `body`) que corresponde a la que llega, o null si no corresponde a ninguna:
+     * la de la configuración del puesto si tiene los mismos campos y, si no, la que la ficha ya tenía. Si no llega la
+     * estructura se toma la que la ficha ya tenía y, si no tenía, la del puesto.
+     */
+    protected function serverBlock(string $part, mixed $sent_body, mixed $schema_block, mixed $saved_block): ?array
+    {
+        $schema_block = is_array($schema_block) ? $schema_block : [];
+        $saved_block = is_array($saved_block) ? $saved_block : [];
         $sent = array_keys($this->definitions($part, $sent_body));
-        $schema = $this->definitions($part, $schema_body);
-        $saved = $this->definitions($part, $saved_body);
         sort($sent);
 
         if (! $sent) {
-            return ($saved ?: $schema) ?: null;
+            foreach ([$saved_block, $schema_block] as $server_block) {
+                if ($this->definitions($part, $server_block['body'] ?? null)) {
+                    return $server_block;
+                }
+            }
+
+            return null;
         }
 
-        foreach ([$schema, $saved] as $definitions) {
-            $fields = array_keys($definitions);
+        foreach ([$schema_block, $saved_block] as $server_block) {
+            $fields = array_keys($this->definitions($part, $server_block['body'] ?? null));
             sort($fields);
 
             if ($fields === $sent) {
-                return $definitions;
+                return $server_block;
             }
         }
 

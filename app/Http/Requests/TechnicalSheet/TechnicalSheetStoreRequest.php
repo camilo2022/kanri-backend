@@ -135,6 +135,16 @@ class TechnicalSheetStoreRequest extends FormRequest
         ];
     }
 
+    /**
+     * Las tablas se guardan con la estructura del servidor: del navegador solo quedan los valores.
+     */
+    protected function passedValidation(): void
+    {
+        if (is_array($this->input('technical_sheet_details'))) {
+            $this->merge(['technical_sheet_details' => app(TechnicalSheetDetailSettingsService::class)->withServerStructure($this->input('technical_sheet_details'), null)]);
+        }
+    }
+
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
