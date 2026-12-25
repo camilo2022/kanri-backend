@@ -29,7 +29,7 @@ class BuilderUpdateRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -48,11 +48,11 @@ class BuilderUpdateRequest extends FormRequest
         return [
             'uuid' => ['required'],
             'trademark_id' => ['sometimes', 'required', 'array', 'min:1'],
-            'trademark_id.*' => ['exists:subitems,id,item_id,' . Trademark::ITEM_ID . ',deleted_at,NULL'],
+            'trademark_id.*' => ['integer', 'exists:subitems,id,item_id,'.Trademark::ITEM_ID.',deleted_at,NULL'],
             'category_id' => ['sometimes', 'nullable', 'array'],
-            'category_id.*' => ['exists:subitems,id,item_id,' . Category::ITEM_ID . ',deleted_at,NULL'],
+            'category_id.*' => ['integer', 'exists:subitems,id,item_id,'.Category::ITEM_ID.',deleted_at,NULL'],
             'subcategory_id' => ['sometimes', 'nullable', 'array'],
-            'subcategory_id.*' => ['exists:subitems,id,item_id,' . Subcategory::ITEM_ID . ',deleted_at,NULL'],
+            'subcategory_id.*' => ['integer', 'exists:subitems,id,item_id,'.Subcategory::ITEM_ID.',deleted_at,NULL'],
             'percentages' => ['sometimes', 'required', 'array'],
             'percentages.*' => ['required', 'numeric', 'min:0', 'max:100'],
         ];
@@ -64,7 +64,7 @@ class BuilderUpdateRequest extends FormRequest
             'trademark_id' => 'Marcas',
             'category_id' => 'Categorías',
             'subcategory_id' => 'Subcategorías',
-            'percentages' => 'Porcentajes'
+            'percentages' => 'Porcentajes',
         ];
     }
 
@@ -117,7 +117,7 @@ class BuilderUpdateRequest extends FormRequest
 
             if (array_key_exists('percentages', $sent)) {
                 $total = collect($percentages)
-                    ->sum(fn($percentage) => (float) $percentage);
+                    ->sum(fn ($percentage) => (float) $percentage);
 
                 if ($total != 100) {
                     $validator->errors()->add(
@@ -128,14 +128,14 @@ class BuilderUpdateRequest extends FormRequest
             }
 
             if ($this->hasAny(['category_id', 'subcategory_id'])) {
-                if (!empty($subcategory_ids) && empty($category_ids)) {
+                if (! empty($subcategory_ids) && empty($category_ids)) {
                     $validator->errors()->add(
                         'subcategory_ids',
                         'No puedes seleccionar subcategorías sin seleccionar al menos una categoría.'
                     );
                 }
 
-                if (!empty($subcategory_ids) && !empty($category_ids)) {
+                if (! empty($subcategory_ids) && ! empty($category_ids)) {
                     foreach ($subcategory_ids as $subcategory_id) {
                         $subcategory = Subcategory::with('category')->find($subcategory_id);
 
@@ -155,7 +155,7 @@ class BuilderUpdateRequest extends FormRequest
 
                     $size = Size::with('trademark')->find($key);
 
-                    if (!$size) {
+                    if (! $size) {
                         $validator->errors()->add(
                             'percentages',
                             "La talla con ID {$key} no existe."
@@ -166,7 +166,7 @@ class BuilderUpdateRequest extends FormRequest
 
                     $size_trademark_ids = $size->trademark
                         ->pluck('id')
-                        ->map(fn($id) => (string) $id)
+                        ->map(fn ($id) => (string) $id)
                         ->toArray();
 
                     $selected_trademark_ids = array_map(
@@ -174,12 +174,12 @@ class BuilderUpdateRequest extends FormRequest
                         $trademark_ids
                     );
 
-                    $has_valid_trademark = !empty(array_intersect(
+                    $has_valid_trademark = ! empty(array_intersect(
                         $size_trademark_ids,
                         $selected_trademark_ids
                     ));
 
-                    if (!$has_valid_trademark) {
+                    if (! $has_valid_trademark) {
                         $validator->errors()->add(
                             'percentages',
                             array_key_exists('percentages', $sent)

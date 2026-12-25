@@ -210,7 +210,7 @@ class SupplyService
                 }
 
                 if (in_array('required', $column->rules ?? []) && empty($row['ids'])) {
-                    $validator->errors()->add("values.$column->field.$index.ids", 'Es obligatorio.');
+                    $validator->errors()->add("values.$column->field.$index.ids", __('validation.required'));
                 }
 
                 if ($exists && Validator::make(['ids' => $row['ids']], ['ids.*' => [$this->resolveRule($exists)]])->fails()) {
@@ -263,7 +263,7 @@ class SupplyService
                 }
 
                 if (in_array('required', $column->rules ?? []) && empty($uploads) && $kept->isEmpty()) {
-                    $validator->errors()->add($key, 'Es obligatorio.');
+                    $validator->errors()->add($key, __('validation.required'));
                 }
             }
         }

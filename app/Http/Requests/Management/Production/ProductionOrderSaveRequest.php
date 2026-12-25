@@ -54,14 +54,14 @@ class ProductionOrderSaveRequest extends FormRequest
         $required = $editing ? ['sometimes', 'required'] : ['required'];
 
         return [
-            'id' => ['nullable', 'exists:production_orders,id'],
-            'technical_sheet_id' => [...$required, 'exists:technical_sheets,id'],
+            'id' => ['nullable', 'integer', 'exists:production_orders,id'],
+            'technical_sheet_id' => [...$required, 'integer', 'exists:technical_sheets,id'],
             'cut' => [...$required, 'string', 'regex:/^[A-Z]$/'],
             'status' => [...$required, 'in:'.implode(',', [ProductionOrder::PENDING, ProductionOrder::APPROVED, ProductionOrder::CANCELLED])],
             'production_place' => [...$required, 'string', 'in:BLESS,SATELITE'],
-            'supplier_id' => array_merge(['nullable'], $editing ? [] : ['required_if:production_place,SATELITE'], ['exists:subitems,id,item_id,'.Supplier::ITEM_ID]),
+            'supplier_id' => array_merge(['nullable'], $editing ? [] : ['required_if:production_place,SATELITE'], ['integer', 'exists:subitems,id,item_id,'.Supplier::ITEM_ID]),
             'priority' => [...$required, 'in:'.implode(',', ProductionOrder::priorities())],
-            'color_id' => [...$required, 'exists:subitems,id,item_id,'.Color::ITEM_ID],
+            'color_id' => [...$required, 'integer', 'exists:subitems,id,item_id,'.Color::ITEM_ID],
             'settings' => ['nullable', 'array'],
             'reasigned_curve' => ['boolean'],
             'reassigned_origins' => ['nullable', 'required_if:reasigned_curve,true', 'array', 'min:1'],
@@ -70,7 +70,8 @@ class ProductionOrderSaveRequest extends FormRequest
             'reassigned_origins.*.selected_rows.*' => ['string', 'in:NACIONAL,MEDELLIN,STARA'],
             'reassigned_origins.*.reassigned_details' => ['required', 'array', 'min:1'],
             'production_order_details' => $editing ? ['sometimes', 'array'] : ['required', 'array', 'min:1'],
-            'production_order_details.*.model_type' => ['required',  'in:'.implode(',', [Product::class, Supply::class, Color::class, Process::class, Piece::class, ProductionOrder::class])],
+            // ProductionOrder (el vínculo con el lote de origen de una reasignación) no se acepta: solo lo crea la reasignación
+            'production_order_details.*.model_type' => ['required',  'in:'.implode(',', [Product::class, Supply::class, Color::class, Process::class, Piece::class])],
             'production_order_details.*.model_id' => ['nullable', 'numeric'],
             'production_order_details.*.destination' => ['nullable', 'string', 'in:NACIONAL,MEDELLIN,STARA'],
         ];
@@ -271,6 +272,11 @@ class ProductionOrderSaveRequest extends FormRequest
     public function withValidator($validator)
     {
         $validator->after(function ($validator) {
+            // Un id que llega como lista ya tiene su error: no se revisa nada más con un valor que no es el enviado
+            if (collect($validator->failed())->contains(fn ($rules, $attribute) => isset($rules['Integer']) && is_array($this->input($attribute)))) {
+                return;
+            }
+
             $editing = $this->editing();
             $order = $this->order();
 
@@ -329,6 +335,11 @@ class ProductionOrderSaveRequest extends FormRequest
                     }
                 }
 
+                // La reasignación es total: el lote queda exactamente con lo que recibe (esta ruta no quita destinos: removed_details no cuenta)
+                if ($curve_error = app(ProductionOrderCurveService::class)->receivedCurveError(is_array($reassign_origins) ? $reassign_origins : [], $this->input('production_order_details'), $this->id ? (int) $this->id : null)) {
+                    $validator->errors()->add('reassigned_origins', $curve_error);
+                }
+
                 foreach ($this->input('reassigned_origins') ?? [] as $index => $origin) {
                     if (in_array((int) ($origin['production_order_id'] ?? 0), $started_orders, true)) {
                         $validator->errors()->add(
@@ -349,13 +360,32 @@ class ProductionOrderSaveRequest extends FormRequest
             }
 
             if ($sent_ids) {
-                $own_ids = $this->id
-                    ? ProductionOrderDetail::where('production_order_id', (int) $this->id)->whereIn('id', array_filter($sent_ids, 'is_numeric'))->pluck('id')->map(fn ($id) => (int) $id)->all()
-                    : [];
+                $own_details = $this->id
+                    ? ProductionOrderDetail::where('production_order_id', (int) $this->id)->whereIn('id', array_filter($sent_ids, 'is_numeric'))->get()->keyBy('id')
+                    : collect();
 
                 foreach ($sent_ids as $index => $detail_id) {
-                    if (! is_numeric($detail_id) || ! in_array((int) $detail_id, $own_ids, true)) {
+                    $own_detail = is_numeric($detail_id) ? $own_details->get((int) $detail_id) : null;
+
+                    if (! $own_detail) {
                         $validator->errors()->add("production_order_details.$index.id", 'El detalle no pertenece a esta orden.');
+
+                        continue;
+                    }
+
+                    // Una fila guardada no cambia de tipo, ni una curva de destino, ni una fecha de proceso: con su id solo se
+                    // editan sus datos (la tela sí se cambia por otra tela en su misma fila)
+                    $sent_detail = $details[$index];
+                    $other_type = ($sent_detail['model_type'] ?? null) !== $own_detail->model_type;
+                    $other_destination = $own_detail->model_type === Product::class && array_key_exists('destination', $sent_detail) && $sent_detail['destination'] !== $own_detail->destination;
+                    $other_process = $own_detail->model_type === Process::class && (int) ($sent_detail['model_id'] ?? 0) !== (int) $own_detail->model_id;
+
+                    if ($other_type || $other_destination || $other_process) {
+                        $validator->errors()->add("production_order_details.$index.id", match (true) {
+                            $other_type => 'El detalle es de otro tipo: no se puede cambiar.',
+                            $other_destination => "El detalle es la curva del destino {$own_detail->destination}: no se puede pasar a otro destino.",
+                            default => 'El detalle es la fecha de otro proceso: no se puede cambiar de proceso.',
+                        });
                     }
                 }
             }
@@ -396,19 +426,20 @@ class ProductionOrderSaveRequest extends FormRequest
                     if ($cut_error = $sheets->newCutError($sheet_id, $current_cut)) {
                         $validator->errors()->add('cut', $cut_error);
                     }
-                } elseif (ProductionOrder::withTrashed()->where('technical_sheet_id', $sheet_id)->where('cut', $current_cut)->where('id', '!=', $this->id)->exists()) {
-                    $validator->errors()->add('cut', 'Ya existe un lote con ese corte para esta referencia.');
+                } elseif ($current_cut !== mb_strtoupper(trim((string) $order->cut), 'UTF-8')) {
+                    // La letra es parte del nombre del lote y la del lote nuevo sale de la más alta usada: no se cambia
+                    $validator->errors()->add('cut', 'No se puede cambiar la letra de un lote.');
                 }
             }
 
             // Un lote nuevo necesita tela y curva; al editar se conservan las guardadas
             if (! $editing) {
                 if (! collect($details)->contains(fn ($detail) => ($detail['model_type'] ?? null) === Supply::class)) {
-                    $validator->errors()->add('fabric_id', 'Es obligatorio.');
+                    $validator->errors()->add('fabric_id', __('validation.required'));
                 }
 
                 if (! collect($details)->contains(fn ($detail) => ($detail['model_type'] ?? null) === Product::class)) {
-                    $validator->errors()->add('curve', 'Es obligatorio.');
+                    $validator->errors()->add('curve', __('validation.required'));
                 }
             }
 
@@ -427,6 +458,53 @@ class ProductionOrderSaveRequest extends FormRequest
             $technical_sheet = TechnicalSheet::with(['products'])->find($sheet_id);
             $stored_details = $editing ? ProductionOrderDetail::where('production_order_id', $order->id)->get() : collect();
             $fabric_id = (int) $order?->fabric?->model_id;
+
+            // Dentro del mismo envío no se repite el id de un detalle, el destino de una curva, un insumo ni un proceso: lo guardado
+            // solo se compara con lo guardado, y el segundo chocaría al escribir con el primero ya escrito
+            $sent = [];
+            $repeated = false;
+
+            foreach ($details as $index => $detail) {
+                if (! is_array($detail)) {
+                    continue;
+                }
+
+                $type = is_string($detail['model_type'] ?? null) ? $detail['model_type'] : '';
+                $sent_destination = is_string($detail['destination'] ?? null) ? $detail['destination'] : '';
+                $cell = match ($type) {
+                    Product::class => $sent_destination ? "curve.$sent_destination" : 'curve',
+                    Supply::class => 'fabric_id',
+                    // La celda de la fecha de un proceso se busca por el id del proceso
+                    Process::class => 'production_order_details.'.(is_scalar($detail['model_id'] ?? null) ? $detail['model_id'] : $index).'.settings.date',
+                    default => "production_order_details.$index.model_id",
+                };
+                $keys = [];
+
+                if (is_scalar($detail['id'] ?? null) && filled($detail['id'])) {
+                    $keys['id:'.$detail['id']] = ["production_order_details.$index.id", 'El detalle está repetido en el envío.'];
+                }
+
+                if ($type === Product::class && $sent_destination) {
+                    $keys['curve:'.$sent_destination] = [$cell, "La curva del destino $sent_destination está repetida en el envío."];
+                } elseif (in_array($type, [Supply::class, Process::class], true) && is_scalar($detail['model_id'] ?? null)) {
+                    $keys[$type.':'.$detail['model_id']] = [$cell, 'Está repetido en el envío.'];
+                }
+
+                foreach ($keys as $key => [$field, $message]) {
+                    if (isset($sent[$key])) {
+                        $validator->errors()->add($field, $message);
+                        $repeated = true;
+                    }
+
+                    $sent[$key] = true;
+                }
+            }
+
+            if ($repeated) {
+                return;
+            }
+
+            $sent_fabric = false;
 
             foreach ($details as $index => $detail) {
                 $model = $detail['model_type'] ?? null;
@@ -472,6 +550,13 @@ class ProductionOrderSaveRequest extends FormRequest
                     }
 
                     if ($size_errors) {
+                        continue;
+                    }
+
+                    // Solo tallas de la marca del producto, más las que ya tengan este lote o los lotes de origen
+                    if ($brand_error = app(ProductionOrderCurveService::class)->brandSizeError($detail['sizes'], Product::find($detail['model_id'])?->trademark_id, collect([$this->input('id')])->merge(collect($this->input('reassigned_origins'))->pluck('production_order_id'))->filter(fn ($id) => is_numeric($id))->map(fn ($id) => (int) $id)->all())) {
+                        $validator->errors()->add($cell, $brand_error);
+
                         continue;
                     }
 
@@ -529,6 +614,14 @@ class ProductionOrderSaveRequest extends FormRequest
                         }
 
                         if (($settings->paragraph ?? null) === 'fabric') {
+                            // El lote lleva una sola tela
+                            if ($sent_fabric) {
+                                $validator->errors()->add('fabric_id', 'El lote lleva una sola tela: envía solo una.');
+
+                                continue;
+                            }
+
+                            $sent_fabric = true;
                             $fabric_id = (int) $detail['model_id'];
                         }
                     }
@@ -623,7 +716,7 @@ class ProductionOrderSaveRequest extends FormRequest
 
                         if ($after_date && $current_date > $after_date) {
                             $validator->errors()->add(
-                                "production_order_details.$index.settings.date",
+                                "production_order_details.$process->id.settings.date",
                                 "La fecha de programación del proceso {$process->name} no puede ser posterior a la fecha de programación del proceso {$after_process->name}."
                             );
                         }

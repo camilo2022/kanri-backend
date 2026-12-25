@@ -23,6 +23,9 @@ use App\Traits\ModelTypes;
 use App\Traits\ReportValues;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
+use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
@@ -271,9 +274,7 @@ class ReportController extends Controller
                 }
             }
 
-            $relation = implode('.', $parts);
-
-            return $query->whereHas($relation, function ($q) use ($column, $from, $to) {
+            return $this->filter_through($query, $parts, function ($q) use ($column, $from, $to) {
                 if ($from && $to) {
                     $q->whereBetween($column, [
                         $from.' 00:00:00',
@@ -309,8 +310,9 @@ class ReportController extends Controller
                     ->values()
                     ->toArray();
 
-                $query->whereHas(
-                    $processes_relation,
+                $query = $this->filter_through(
+                    $query,
+                    explode('.', $processes_relation),
                     function ($q) use ($process_id, $statuses) {
 
                         $q->where('model_id', $process_id)
@@ -326,11 +328,38 @@ class ReportController extends Controller
             return $query->whereIn($column, $values);
         }
 
-        $relation = implode('.', $parts);
-
-        return $query->whereHas($relation, function ($q) use ($column, $values) {
+        return $this->filter_through($query, $parts, function ($q) use ($column, $values) {
             $q->whereIn($q->qualifyColumn($column), $values);
         });
+    }
+
+    /**
+     * Filtra $query por una condición sobre el final de una ruta de relaciones (product.trademark.group). Un whereHas
+     * anidado por toda la ruta tarda minutos con dos filtros a la vez (grupo y categoría): aquí cada relación directa
+     * (belongsTo, hasOne, hasMany) se resuelve primero en la tabla relacionada y llega al nivel anterior como una lista de
+     * llaves; las demás (muchos a muchos, polimórficas) siguen con whereHas, solo sobre ese tramo.
+     */
+    private function filter_through($query, array $relations, \Closure $constraint)
+    {
+        $name = array_shift($relations);
+        $relation = Relation::noConstraints(fn () => $query->getModel()->{$name}());
+        $direct = ! $relation instanceof MorphTo
+            && ($relation instanceof BelongsTo || ($relation instanceof HasOneOrMany && ! $relation instanceof MorphOneOrMany));
+
+        if (! $direct) {
+            return $query->whereHas($name, function ($related) use ($relations, $constraint) {
+                $relations ? $this->filter_through($related, $relations, $constraint) : $constraint($related);
+            });
+        }
+
+        // getQuery conserva las condiciones propias de la relación (technical_sheet_details_processes)
+        $related = $relation->getQuery();
+        $relations ? $this->filter_through($related, $relations, $constraint) : $constraint($related);
+
+        // toBase: solo las llaves, sin armar un modelo por fila
+        return $relation instanceof BelongsTo
+            ? $query->whereIntegerInRaw($relation->getQualifiedForeignKeyName(), $related->toBase()->distinct()->pluck($relation->getQualifiedOwnerKeyName()))
+            : $query->whereIntegerInRaw($relation->getQualifiedParentKeyName(), $related->toBase()->distinct()->pluck($relation->getQualifiedForeignKeyName()));
     }
 
     /**
@@ -341,7 +370,7 @@ class ReportController extends Controller
      * con el formato elegido, igual que en los reportes por modelo. Los filtros con calculated los aplica el servicio; los
      * demás, por su data_key sobre el modelo del reporte.
      */
-    private function source_rows(Report $report, $request): array
+    private function source_rows(Report $report, $request, ?int $max_cells = null): array
     {
         $service = app($report->settings->service);
 
@@ -403,6 +432,11 @@ class ReportController extends Controller
             })
             ->filter()
             ->values();
+
+        // Excel: si no va a caber, se avisa antes de leer y dar formato a cada celda (lo más lento con miles de filas)
+        if ($max_cells !== null && count($rows) * $columns->count() > $max_cells) {
+            return ['cells' => count($rows) * $columns->count()];
+        }
 
         $this->report_load(collect($rows)->pluck('model'), $columns->reject(fn ($column) => isset($column['size']) || $column['calculated'])->pluck('item.data_key')->all());
 
@@ -687,7 +721,15 @@ class ReportController extends Controller
             $report = Report::findOrFail($id);
 
             if ($report->settings->service ?? null) {
-                $rows = $this->source_rows($report, $request);
+                $rows = $this->source_rows($report, $request, self::EXPORT_MAX_CELLS);
+
+                // El mismo tope de celdas de los reportes por modelo: sin él, un año completo agotaba la memoria (error 500)
+                if (isset($rows['cells'])) {
+                    return response()->json([
+                        'message' => 'Error de validación.',
+                        'errors' => ['filters' => ['El reporte es demasiado grande para descargarlo en Excel ('.number_format($rows['cells'], 0, ',', '.').' celdas; el máximo es '.number_format(self::EXPORT_MAX_CELLS, 0, ',', '.').'). Acota las fechas o los filtros, o elige menos columnas.']],
+                    ], 422);
+                }
 
                 if (count($rows['data']) > self::EXPORT_MAX_ROWS) {
                     return response()->json([

@@ -11,11 +11,14 @@ use App\Http\Resources\TechnicalSheet\ProductionOrder\ProductionOrderCollection;
 use App\Http\Resources\TechnicalSheet\ProductionOrder\ProductionOrderResource;
 use App\Models\File;
 use App\Models\Piece;
+use App\Models\Process;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\ProductionOrderDetailQuantities;
 use App\Models\Supply;
+use App\Models\TechnicalSheet;
+use App\Models\TechnicalSheetDetail;
 use App\Services\ChromePdfService;
 use App\Services\ConsecutiveService;
 use App\Services\FileService;
@@ -32,6 +35,7 @@ use setasign\Fpdi\Fpdi;
  *     schema="ProductionOrder",
  *     type="object",
  *     description="Orden de producción (lote: referencia + corte, por ejemplo LM4521-A) como la entrega `ProductionOrderResource` (find, store y update). Fechas en `Y-m-d H:i:s`. Las relaciones se cargan según la operación: `find` carga todas; `store` y `update` las leen al serializar. Este Resource no trae `uuid` (sí lo trae la lista).",
+ *
  *     @OA\Property(property="id", type="integer", example=1315),
  *     @OA\Property(property="technical_sheet_id", type="integer", example=905),
  *     @OA\Property(property="consecutive", type="string", description="Consecutivo generado por el procedimiento `generate_production_order_consecutive`.", example="OP-000412"),
@@ -64,6 +68,7 @@ use setasign\Fpdi\Fpdi;
  *     schema="ProductionOrderListItem",
  *     type="object",
  *     description="Orden de producción como la entrega `ProductionOrderCollection` (all). Trae `uuid` y los proveedores, pero no `color`, `rolls`, `reassignments` ni `priority`. Las claves `estimate`, `previous_missing` y `previous` solo salen cuando se envían `process_id`, `model_type` y `model_id` (programación del turno); `planned_date` cuando se envía `process_id` con puesto.",
+ *
  *     @OA\Property(property="id", type="integer", example=1315),
  *     @OA\Property(property="has_audits", type="boolean", description="Si la orden tiene historial de auditoría.", example=true),
  *     @OA\Property(property="uuid", type="string", format="uuid", nullable=true, description="Identificador público; se usa en las rutas de PDF.", example="9b2f3a54-6c1e-4d57-8a0f-1e2d3c4b5a69"),
@@ -96,6 +101,7 @@ use setasign\Fpdi\Fpdi;
  * @OA\Schema(
  *     schema="ProductionOrderResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -109,6 +115,7 @@ use setasign\Fpdi\Fpdi;
  * @OA\Schema(
  *     schema="ProductionOrderListResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -124,6 +131,7 @@ use setasign\Fpdi\Fpdi;
  *     type="object",
  *     required={"model_type"},
  *     description="Detalle que se guarda con la orden. Según `model_type`: Product = curva de un destino (`destination` y `sizes`); Supply con `rows` = tela distribuida por tallas; Supply sin `rows` = rollo (`settings.quantity` en metros); Piece = pieza (`settings.quantity`); Color = color de la orden. Los productos con curva en 0 y las telas, rollos y piezas con cantidad vacía o 0 no se guardan.",
+ *
  *     @OA\Property(property="model_type", type="string", enum={"App\Models\Product", "App\Models\Supply", "App\Models\Color", "App\Models\Piece"}, example="App\Models\Product"),
  *     @OA\Property(property="model_id", type="integer", description="Identificador del producto, insumo, color o pieza. Debe existir; para la tela, el de `fabric_id`; para el color, el de `color_id`; para la curva, el producto de la ficha (`GET /products/all`); para una pieza, `GET /pieces/all`.", example=1520),
  *     @OA\Property(property="destination", type="string", nullable=true, enum={"NACIONAL", "MEDELLIN", "STARA"}, description="Obligatorio para los productos.", example="NACIONAL"),
@@ -137,6 +145,7 @@ use setasign\Fpdi\Fpdi;
  *     type="object",
  *     required={"technical_sheet_id", "efficiency", "cut", "fabric_id", "color_id", "width", "pocket_fabric", "status", "production_place", "production_order_details", "settings"},
  *     description="Sin archivo se envía como `application/json`: es la forma de probarlo desde esta página. `multipart/form-data` solo hace falta para adjuntar el PDF de trazos, y ahí cada lista va campo por campo con la notación de corchetes (`settings[0][large]`, `production_order_details[0][model_type]`); el formulario multipart de esta página envía cada lista como un solo texto y la API responde «Debe ser una lista». Los identificadores de los ejemplos son ilustrativos: cambian de una base a otra, y cada campo dice de dónde sale el valor real. Hay diferencias entre crear y editar (ver cada operación).",
+ *
  *     @OA\Property(property="technical_sheet_id", type="integer", description="Ficha técnica de la orden. Debe existir y estar En revisión o Aprobado. Es el `technical_sheet.id` de la referencia en `GET /products/all`.", example=905),
  *     @OA\Property(property="efficiency", type="number", minimum=1, maximum=100, example=85),
  *     @OA\Property(property="cut", type="string", maxLength=1, description="Corte del lote: una sola letra de la A a la Z, en MAYÚSCULAS. No puede repetirse dentro de la misma ficha.", example="A"),
@@ -156,9 +165,11 @@ use setasign\Fpdi\Fpdi;
  *         property="reassigned_origins",
  *         type="array",
  *         description="Obligatorio si `reasigned_curve` es `true`. No se permite reasignar de un lote que ya se empezó a trabajar o está programado.",
+ *
  *         @OA\Items(
  *             type="object",
  *             required={"production_order_id", "selected_rows", "reassigned_details"},
+ *
  *             @OA\Property(property="production_order_id", type="integer", description="Orden de origen.", example=1290),
  *             @OA\Property(property="selected_rows", type="array", @OA\Items(type="string", enum={"NACIONAL", "MEDELLIN", "STARA"})),
  *             @OA\Property(property="reassigned_details", type="array", description="Unidades que entrega el origen, por destino del lote que recibe. Cada `quantity` es un entero de 0 a 100.000 y el origen debe entregar al menos una unidad; no puede pedir más de lo que tiene en sus `selected_rows`.", @OA\Items(type="object", @OA\Property(property="location", type="string", enum={"NACIONAL", "MEDELLIN", "STARA"}, example="NACIONAL"), @OA\Property(property="sizes", type="array", @OA\Items(type="object", @OA\Property(property="size_id", type="integer", example=101), @OA\Property(property="quantity", type="integer", minimum=0, maximum=100000, example=5)))))
@@ -178,20 +189,25 @@ class ProductionOrderController extends Controller
      *     summary="Listar las órdenes de producción",
      *     description="Lista paginada de órdenes (lotes) de todas las fichas, con ficha, producto, curva, tela, piezas, trazos y proveedor. Sin ficha técnica en la ruta exige `start_date` y `end_date` (o `process_id`). Con la ficha en la ruta (`/all/{technical_sheet_id}`) solo las de esa ficha. La usan el cronograma, Gestión de producción y la programación del turno. Sin `per_page` devuelve todas en una sola página.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(
      *         name="search",
      *         in="query",
      *         required=false,
      *         description="Texto a buscar en el consecutivo y en el corte.",
+     *
      *         @OA\Schema(type="string", example="OP-0004")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="column",
      *         in="query",
      *         required=false,
      *         description="Columna para ordenar. Solo se aplica junto con `dir`.",
+     *
      *         @OA\Schema(type="string", enum={"id", "consecutive", "cut", "status", "created_at", "updated_at", "deleted_at"}, example="consecutive")
      *     ),
+     *
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
@@ -201,91 +217,117 @@ class ProductionOrderController extends Controller
      *         in="query",
      *         required=false,
      *         description="Fecha inicial (`Y-m-d`). Solo trae órdenes con algún proceso programado desde esa fecha (`settings.date` de un detalle). Obligatoria si no se envía ni la ficha técnica ni `process_id`.",
+     *
      *         @OA\Schema(type="string", format="date", example="2026-10-01")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="end_date",
      *         in="query",
      *         required=false,
      *         description="Fecha final (`Y-m-d`), igual o posterior a `start_date`. Solo trae órdenes con algún proceso programado hasta esa fecha. Obligatoria en los mismos casos que `start_date`.",
+     *
      *         @OA\Schema(type="string", format="date", example="2026-10-31")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="processes_id[]",
      *         in="query",
      *         required=false,
      *         description="Procesos (al menos uno): solo órdenes con un detalle de alguno de esos procesos; junto con las fechas, programado en ellos.",
+     *
      *         @OA\Schema(type="array", @OA\Items(type="integer", example=301))
      *     ),
+     *
      *     @OA\Parameter(
      *         name="has_programations",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: solo órdenes con algún proceso programado; `false`/`0`: solo las que no tienen ninguno. No pasa por validación (el código lo lee directamente).",
+     *
      *         @OA\Schema(type="boolean", example=true)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="with_typologies",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: cada ficha trae además las tipologías de sus detalles de proceso (cronograma de producción).",
+     *
      *         @OA\Schema(type="boolean", example=false)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="process_id",
      *         in="query",
      *         required=false,
      *         description="Proceso a programar. Solo trae los lotes programables en ese proceso (la ficha lo tiene en revisión o aprobado y, si no es el primero, ya recibió unidades). Con `model_type` y `model_id` filtra por puesto y agrega `estimate`, `previous_missing` y `previous`.",
+     *
      *         @OA\Schema(type="integer", example=301)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="model_type",
      *         in="query",
      *         required=false,
      *         description="Tipo de puesto de trabajo. Se envía junto con `model_id`.",
+     *
      *         @OA\Schema(type="string", enum={"App\Models\Process", "App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Operation")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="model_id",
      *         in="query",
      *         required=false,
      *         description="Puesto de trabajo (proceso, subproceso u operación activo). Se envía junto con `model_type`.",
+     *
      *         @OA\Schema(type="integer", example=312)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="pending_previous",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: con puesto, incluye también los lotes a los que solo les falta el puesto anterior de la cadena (`previous_missing` dice cuál).",
+     *
      *         @OA\Schema(type="boolean", example=false)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="productivity_id",
      *         in="query",
      *         required=false,
      *         description="Turno de productividad cuyas filas sin iniciar no cuentan en `previous_missing`.",
+     *
      *         @OA\Schema(type="integer", example=88)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="chain",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: con `process_id`, programación en cadena (CORTE): los lotes a los que les falta cualquier puesto de la cadena, no solo el indicado.",
+     *
      *         @OA\Schema(type="boolean", example=false)
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Lista de órdenes de producción cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductionOrderListResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Parámetros inválidos, ficha técnica inexistente o faltan las fechas.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"start_date": "start date", "end_date": "end date"}, "errors": {"start_date": {"El campo start date es obligatorio cuando none de technical sheet id / process id están presentes."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -297,27 +339,34 @@ class ProductionOrderController extends Controller
      *     summary="Listar las órdenes de producción de una ficha técnica",
      *     description="Igual que `/all`, pero solo con las órdenes de la ficha de la ruta. Con la ficha, `start_date` y `end_date` dejan de ser obligatorias. Sin `per_page` devuelve todas en una sola página.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(
      *         name="technical_sheet_id",
      *         in="path",
      *         required=true,
      *         description="Ficha técnica. Debe existir.",
+     *
      *         @OA\Schema(type="integer", example=905)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="search",
      *         in="query",
      *         required=false,
      *         description="Texto a buscar en el consecutivo y en el corte.",
+     *
      *         @OA\Schema(type="string", example="OP-0004")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="column",
      *         in="query",
      *         required=false,
      *         description="Columna para ordenar. Solo se aplica junto con `dir`.",
+     *
      *         @OA\Schema(type="string", enum={"id", "consecutive", "cut", "status", "created_at", "updated_at", "deleted_at"}, example="consecutive")
      *     ),
+     *
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
@@ -327,91 +376,117 @@ class ProductionOrderController extends Controller
      *         in="query",
      *         required=false,
      *         description="Fecha inicial (`Y-m-d`). Solo trae órdenes con algún proceso programado desde esa fecha (`settings.date` de un detalle). Obligatoria si no se envía ni la ficha técnica ni `process_id`.",
+     *
      *         @OA\Schema(type="string", format="date", example="2026-10-01")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="end_date",
      *         in="query",
      *         required=false,
      *         description="Fecha final (`Y-m-d`), igual o posterior a `start_date`. Solo trae órdenes con algún proceso programado hasta esa fecha. Obligatoria en los mismos casos que `start_date`.",
+     *
      *         @OA\Schema(type="string", format="date", example="2026-10-31")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="processes_id[]",
      *         in="query",
      *         required=false,
      *         description="Procesos (al menos uno): solo órdenes con un detalle de alguno de esos procesos; junto con las fechas, programado en ellos.",
+     *
      *         @OA\Schema(type="array", @OA\Items(type="integer", example=301))
      *     ),
+     *
      *     @OA\Parameter(
      *         name="has_programations",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: solo órdenes con algún proceso programado; `false`/`0`: solo las que no tienen ninguno. No pasa por validación (el código lo lee directamente).",
+     *
      *         @OA\Schema(type="boolean", example=true)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="with_typologies",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: cada ficha trae además las tipologías de sus detalles de proceso (cronograma de producción).",
+     *
      *         @OA\Schema(type="boolean", example=false)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="process_id",
      *         in="query",
      *         required=false,
      *         description="Proceso a programar. Solo trae los lotes programables en ese proceso (la ficha lo tiene en revisión o aprobado y, si no es el primero, ya recibió unidades). Con `model_type` y `model_id` filtra por puesto y agrega `estimate`, `previous_missing` y `previous`.",
+     *
      *         @OA\Schema(type="integer", example=301)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="model_type",
      *         in="query",
      *         required=false,
      *         description="Tipo de puesto de trabajo. Se envía junto con `model_id`.",
+     *
      *         @OA\Schema(type="string", enum={"App\Models\Process", "App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Operation")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="model_id",
      *         in="query",
      *         required=false,
      *         description="Puesto de trabajo (proceso, subproceso u operación activo). Se envía junto con `model_type`.",
+     *
      *         @OA\Schema(type="integer", example=312)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="pending_previous",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: con puesto, incluye también los lotes a los que solo les falta el puesto anterior de la cadena (`previous_missing` dice cuál).",
+     *
      *         @OA\Schema(type="boolean", example=false)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="productivity_id",
      *         in="query",
      *         required=false,
      *         description="Turno de productividad cuyas filas sin iniciar no cuentan en `previous_missing`.",
+     *
      *         @OA\Schema(type="integer", example=88)
      *     ),
+     *
      *     @OA\Parameter(
      *         name="chain",
      *         in="query",
      *         required=false,
      *         description="`true`/`1`: con `process_id`, programación en cadena (CORTE): los lotes a los que les falta cualquier puesto de la cadena, no solo el indicado.",
+     *
      *         @OA\Schema(type="boolean", example=false)
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Lista de órdenes de producción cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductionOrderListResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Parámetros inválidos, ficha técnica inexistente o faltan las fechas.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"start_date": "start date", "end_date": "end date"}, "errors": {"start_date": {"El campo start date es obligatorio cuando none de technical sheet id / process id están presentes."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -454,9 +529,6 @@ class ProductionOrderController extends Controller
                         });
                     }
                 )
-                ->when($request->boolean('with_typologies'), function ($query) {
-                    return $query->with(['technical_sheet' => ['technical_sheet_details_processes' => ['typology']]]);
-                })
                 ->when($request->filled('process_id'), function ($query) use ($request) {
                     $workstation = $request->filled('model_type') ? $request->input('model_type')::find($request->integer('model_id')) : null;
 
@@ -473,6 +545,11 @@ class ProductionOrderController extends Controller
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
+
+            // Cronograma de producción: solo lo que pinta, para que un rango de años responda
+            if ($request->boolean('with_typologies')) {
+                return $this->successResponse($this->schedule($production_orders), $this->getMessage('Success'), 200);
+            }
 
             $total = $production_orders->count();
 
@@ -501,20 +578,26 @@ class ProductionOrderController extends Controller
      *     summary="Consultar una orden de producción",
      *     description="Devuelve la orden con su ficha (producto con marca, grupo y tallas, subcategoría y categoría, tipo de prenda, subgrupo, colección y fotos), detalles con curvas, tela, color, piezas, rollos (con su tipo de insumo y los datos configurables del tipo), reasignaciones y derivados. Consulta también órdenes desactivadas.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Orden de producción cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductionOrderResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="La orden de producción no existe.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"id": "Identificador de la orden de producción"}, "errors": {"id": {"No hay ningún registro."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -543,37 +626,120 @@ class ProductionOrderController extends Controller
     }
 
     /**
+     * Los lotes de $query como los lee el Cronograma de producción: letra, lugar, estado, la ficha con su código, su tipo de
+     * prenda y la tipología de cada proceso, las fechas de proceso y la curva con sus cantidades. Sin trazos, tela, piezas,
+     * satélite ni PDF, y sin armar un modelo por cada detalle y cada cantidad (toBase): con el listado normal un año completo
+     * pasaba de 800 MB y no respondía.
+     */
+    private function schedule($query): array
+    {
+        // Un lote cancelado conserva las fechas que tenía, pero ya no se programa: no va en el cronograma
+        $production_orders = $query->where('production_orders.status', '!=', ProductionOrder::CANCELLED)->toBase()->get(['production_orders.id', 'production_orders.technical_sheet_id', 'production_orders.cut', 'production_orders.production_place', 'production_orders.status']);
+
+        $details = ProductionOrderDetail::query()
+            ->whereIntegerInRaw('production_order_id', $production_orders->pluck('id'))
+            ->where(function ($detail) {
+                $detail->where('model_type', Product::class)
+                    ->orWhere(fn ($process) => $process->where('model_type', Process::class)->whereNotNull('settings->date'));
+            })
+            ->toBase()
+            ->get(['id', 'production_order_id', 'model_type', 'model_id', 'destination', 'settings']);
+
+        $quantities = ProductionOrderDetailQuantities::query()
+            ->whereIntegerInRaw('production_order_detail_id', $details->where('model_type', Product::class)->pluck('id'))
+            ->toBase()
+            ->get(['id', 'production_order_detail_id', 'size_id', 'quantity'])
+            ->groupBy('production_order_detail_id');
+
+        $technical_sheets = TechnicalSheet::with(['product:id,code', 'garment_type:id,name'])
+            ->select('id', 'product_id', 'garment_type_id')
+            ->whereIntegerInRaw('id', $production_orders->pluck('technical_sheet_id')->unique())
+            ->get()
+            ->keyBy('id');
+
+        // Solo los procesos de la ficha que tienen tipología: es lo único que el cronograma lee de ellos
+        $typologies = TechnicalSheetDetail::with(['typology'])
+            ->select('id', 'technical_sheet_id', 'model_id', 'model_type')
+            ->where('model_type', Process::class)
+            ->whereIntegerInRaw('technical_sheet_id', $technical_sheets->keys())
+            ->has('typology')
+            ->get()
+            ->groupBy('technical_sheet_id');
+
+        $details = $details->groupBy('production_order_id');
+
+        $rows = $production_orders->map(function ($production_order) use ($details, $quantities, $technical_sheets, $typologies) {
+            $technical_sheet = $technical_sheets->get($production_order->technical_sheet_id);
+
+            return [
+                'id' => $production_order->id,
+                'technical_sheet_id' => $production_order->technical_sheet_id,
+                'cut' => $production_order->cut,
+                'production_place' => $production_order->production_place,
+                'status' => $production_order->status,
+                'technical_sheet' => $technical_sheet
+                    ? $technical_sheet->toArray() + ['technical_sheet_details_processes' => ($typologies->get($technical_sheet->id) ?? collect())->values()->toArray()]
+                    : null,
+                'production_order_details' => ($details->get($production_order->id) ?? collect())->map(fn ($detail) => [
+                    'id' => $detail->id,
+                    'model_type' => $detail->model_type,
+                    'model_id' => $detail->model_id,
+                    'destination' => $detail->destination,
+                    'settings' => $detail->model_type === Process::class ? ['date' => json_decode((string) $detail->settings)->date ?? null] : null,
+                    'production_order_detail_quantities' => ($quantities->get($detail->id) ?? collect())->values()->all(),
+                ])->values()->all(),
+            ];
+        });
+
+        return [
+            'production_orders' => $rows->all(),
+            'meta' => ['pagination' => ['total' => $rows->count(), 'count' => $rows->count(), 'per_page' => $rows->count(), 'current_page' => 1, 'total_pages' => 1]],
+        ];
+    }
+
+    /**
      * @OA\Post(
      *     path="/technical_sheets/production_orders/store",
      *     tags={"Technical Sheets › Production Orders"},
      *     summary="Crear una orden de producción",
      *     description="Crea el lote de una ficha técnica con un consecutivo nuevo y un `uuid`. Guarda el color, los detalles (curvas, tela, rollos y piezas) y, si se envía, el PDF de trazos; también puede reasignar curva de otras órdenes (`reasigned_curve`). El PDF de trazos es opcional; si el nombre no es el código de la referencia seguido del corte (`LM4521-A`), se rechaza. Los productos exigen destino y curva en alguna talla; los rollos no pueden superar los metros disponibles. Responde la orden creada.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\MediaType(
      *             mediaType="application/json",
+     *
      *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
+     *
      *             @OA\Examples(example="lote_sin_archivo", summary="Lote sin PDF de trazos (identificadores ilustrativos)", value={"technical_sheet_id": 905, "efficiency": 85, "cut": "A", "fabric_id": 5230, "color_id": 3120, "width": 1.6, "pocket_fabric": false, "observation": null, "status": "Pendiente", "production_place": "BLESS", "supplier_id": null, "settings": {{"large": 12.5, "quantity": 30}}, "production_order_details": {{"model_type": "App\Models\Supply", "model_id": 5230, "destination": null, "rows": {{"id": 1, "sizes": {{"id": null, "size_id": 101, "quantity": 120}, {"id": null, "size_id": 102, "quantity": 80}}}}}, {"model_type": "App\Models\Product", "model_id": 1520, "destination": "NACIONAL", "sizes": {{"size_id": 101, "quantity": 120}, {"size_id": 102, "quantity": 80}}}}})
      *         ),
+     *
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
+     *
      *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest")
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=201,
      *         description="Orden de producción creada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductionOrderResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos, corte repetido en la ficha, rollo sin metros suficientes o reasignación de un lote ya empezado.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"cut": "Identificador de lote", "efficiency": "Eficiencia"}, "errors": {"cut": {"Ya existe un lote con ese corte para esta referencia."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -665,12 +831,17 @@ class ProductionOrderController extends Controller
      *     summary="Editar una orden de producción",
      *     description="Edición parcial: todos los campos son opcionales y solo se actualiza lo que se envía; la ficha técnica no se cambia (`technical_sheet_id` se ignora). `settings` (líneas del trazo) es una lista que reemplaza completa si llega y no puede ir vacía. `production_order_details` es una lista de elementos y solo se aplican los que llegan: el que no llega no se toca (omitir ya NO quita). Cada elemento se identifica por `model_type` (texto exacto con el espacio de nombres: `App\Models\Product` curva de un destino, `App\Models\Supply` tela con `rows` o rollo con `settings.quantity`, `App\Models\Piece` pieza con `settings.quantity`), `model_id` y `destination`: el destino (`NACIONAL`, `MEDELLIN` o `STARA`) es obligatorio solo en los productos y va `null` en tela, rollos y piezas. Para quitar se usa `removed_details` (lista de `{model_type, model_id, destination}`; `destination` solo en productos): un destino queda en 0 (no se borra), una pieza o un rollo se eliminan y la tela no se puede quitar; no puede coincidir con un elemento de `production_order_details`. Pieza y rollo exigen cantidad mayor que cero (para dejarlos en cero se quitan). La tela llega completa: sus cantidades guardadas que no llegan quedan en 0 y no puede quedar sin cantidades. Primero se guardan los cambios y al final se aplica lo que se quita. Si el lote ya se empezó a trabajar no se puede cambiar ni quitar curva, piezas ni rollos. Obtén el `model_id` y el `destination` exactos consultando la orden antes de quitar. Cambiar `fabric_id` exige enviar en el mismo envío el detalle de esa tela con sus filas; si cambia la tela y no se envía `color_id`, el color guardado debe pertenecer a la tela nueva. `production_place` y `supplier_id` van en pareja con lo guardado: el satélite exige proveedor y con BLESS `supplier_id` da 422 (al pasar a BLESS el proveedor se limpia). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Para adjuntar el PDF de trazos (multipart) el frontend envía **POST** a esta misma URL con el campo `_method=PUT`, porque PHP no lee archivos en un PUT multipart. Actualiza los datos de la orden, el color, los detalles y el trazo (se agrega como documento nuevo). Lo que la edición quita (destino con curva en 0, piezas o rollos que ya no llegan) se pone en 0 o se elimina; en un lote que ya se empezó a trabajar o está programado no se permite quitarlos. Al editar no se acepta `strokes_file.strokes_file_id` y el nombre del PDF no se compara con el código y el corte. Responde la orden editada.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\MediaType(
      *             mediaType="application/json",
+     *
      *             @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
+     *
      *             @OA\Examples(example="quitar_pieza", summary="Quitar una pieza", value={"removed_details": {{"model_type": "App\Models\Piece", "model_id": 31}}}),
      *             @OA\Examples(example="quitar_rollo", summary="Quitar un rollo", value={"removed_details": {{"model_type": "App\Models\Supply", "model_id": 5230}}}),
      *             @OA\Examples(example="destino_en_cero", summary="Dejar un destino en 0", value={"removed_details": {{"model_type": "App\Models\Product", "model_id": 1520, "destination": "MEDELLIN"}}}),
@@ -678,8 +849,10 @@ class ProductionOrderController extends Controller
      *             @OA\Examples(example="cambiar_cantidad_pieza", summary="Cambiar la cantidad de una pieza", value={"production_order_details": {{"model_type": "App\Models\Piece", "model_id": 31, "destination": null, "settings": {"quantity": 6}}}}),
      *             @OA\Examples(example="combinacion", summary="Cambiar + quitar + un escalar", value={"efficiency": 90, "production_order_details": {{"model_type": "App\Models\Piece", "model_id": 31, "destination": null, "settings": {"quantity": 6}}}, "removed_details": {{"model_type": "App\Models\Supply", "model_id": 5230}}})
      *         ),
+     *
      *         @OA\MediaType(
      *             mediaType="multipart/form-data",
+     *
      *             @OA\Schema(
      *                 allOf={
      *                     @OA\Schema(ref="#/components/schemas/ProductionOrderRequest"),
@@ -688,19 +861,24 @@ class ProductionOrderController extends Controller
      *             )
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Orden de producción editada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProductionOrderResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos, orden no registrada, corte repetido en la ficha o intento de quitar destinos, piezas o rollos de un lote ya empezado.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"id": "Identificador de la orden de producción"}, "errors": {"pieces": {"No se pueden quitar piezas: el lote ya se empezó a trabajar."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -910,49 +1088,63 @@ class ProductionOrderController extends Controller
      *     tags={"Technical Sheets › Production Orders"},
      *     summary="Ver el PDF de una orden de producción (enlace firmado temporal)",
      *     description="Entrega el PDF de la orden sin pedir sesión: la ruta está protegida por **firma** en la dirección (`signature`, sin vencimiento), no por token. La dirección con `{name}` la envía la lista de órdenes en `pdf_url`; la del código QR del documento va sin `name`. En los dos casos genera el PDF en ese momento. El PDF (A4 horizontal, nombre `PO-<referencia>-<corte>.pdf`) lleva el diseño de la orden y, al final, las páginas del PDF de trazos si existe. Responde el archivo, no JSON.",
+     *
      *     @OA\Parameter(
      *         name="uuid",
      *         in="path",
      *         required=true,
      *         description="Identificador público (`uuid`) de la orden, el que trae la lista en `uuid`. Debe existir.",
+     *
      *         @OA\Schema(type="string", format="uuid", example="9b2f3a54-6c1e-4d57-8a0f-1e2d3c4b5a69")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="name",
      *         in="path",
      *         required=true,
      *         description="Nombre del archivo (`PO-<referencia>-<corte>.pdf`), para que el navegador lo muestre y lo guarde con ese nombre.",
+     *
      *         @OA\Schema(type="string", example="PO-LM4521-A.pdf")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="signature",
      *         in="query",
      *         required=true,
      *         description="Firma de la dirección; la agrega el sistema al generar el enlace.",
+     *
      *         @OA\Schema(type="string")
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="PDF de la orden de producción (se muestra en línea).",
+     *
      *         @OA\MediaType(mediaType="application/pdf", @OA\Schema(type="string", format="binary"))
      *     ),
+     *
      *     @OA\Response(
      *         response=403,
      *         description="Enlace sin firma, con firma inválida o vencido.",
+     *
      *         @OA\JsonContent(
      *             type="object",
+     *
      *             @OA\Property(property="message", type="string", example="El enlace no es válido."),
      *             @OA\Property(property="error", type="string", example="El enlace no es válido.")
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="No existe una orden con ese `uuid`.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"id": "Identificador de la orden de producción"}, "errors": {"uuid": {"No hay ningún registro."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      *
@@ -961,42 +1153,54 @@ class ProductionOrderController extends Controller
      *     tags={"Technical Sheets › Production Orders"},
      *     summary="Ver el PDF de una orden de producción (enlace firmado del código QR)",
      *     description="Misma ruta que `/pdf/{uuid}/{name}` con el `name` omitido (la ruta lo declara opcional): es el enlace firmado sin vencimiento que lleva el código QR impreso en el PDF. Siempre genera el PDF de nuevo. Responde el archivo, no JSON.",
+     *
      *     @OA\Parameter(
      *         name="uuid",
      *         in="path",
      *         required=true,
      *         description="Identificador público (`uuid`) de la orden, el que trae la lista en `uuid`. Debe existir.",
+     *
      *         @OA\Schema(type="string", format="uuid", example="9b2f3a54-6c1e-4d57-8a0f-1e2d3c4b5a69")
      *     ),
+     *
      *     @OA\Parameter(
      *         name="signature",
      *         in="query",
      *         required=true,
      *         description="Firma de la dirección; la agrega el sistema al generar el enlace.",
+     *
      *         @OA\Schema(type="string")
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="PDF de la orden de producción (se muestra en línea).",
+     *
      *         @OA\MediaType(mediaType="application/pdf", @OA\Schema(type="string", format="binary"))
      *     ),
+     *
      *     @OA\Response(
      *         response=403,
      *         description="Enlace sin firma, con firma inválida o vencido.",
+     *
      *         @OA\JsonContent(
      *             type="object",
+     *
      *             @OA\Property(property="message", type="string", example="El enlace no es válido."),
      *             @OA\Property(property="error", type="string", example="El enlace no es válido.")
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="No existe una orden con ese `uuid`.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={"message": "Error de validación.", "attributes": {"id": "Identificador de la orden de producción"}, "errors": {"uuid": {"No hay ningún registro."}}}
      *         )
      *     ),
+     *
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
