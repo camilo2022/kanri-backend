@@ -153,6 +153,7 @@ class ProductController extends Controller
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
      *     @OA\Parameter(ref="#/components/parameters/WithTrashedOptional"),
+     *     @OA\Parameter(name="only_codes", in="query", required=false, description="`true`: todos los productos que cumplen los filtros, sin paginar (sin `meta`) y solo con `id` y `code`. Para selectores.", @OA\Schema(type="boolean")),
      *     @OA\Response(
      *         response=200,
      *         description="Lista de productos cargada correctamente",
@@ -204,9 +205,19 @@ class ProductController extends Controller
                             ->when($request->filled('group_id'), fn ($query) => $query->whereHas('trademark', fn ($trademark) => $trademark->whereHas('group', fn ($group) => $group->whereKey($request->integer('group_id')))));
                     })->when($request->filled('include_product_id'), fn ($query) => $query->orWhere('products.id', $request->integer('include_product_id')));
                 }))
+                ->when($request->filled('warehouse_id'), fn ($query) => $query->whereHas('inventories', fn ($inventory) => $inventory->where('warehouse_id', $request->integer('warehouse_id'))->where('quantity', '>', 0)))
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
+
+            // Para los selectores con todas las referencias: solo id y código, sin paginar ni cargar relaciones
+            if ($request->boolean('only_codes')) {
+                return $this->successResponse(
+                    ['products' => $products->toBase()->get(['products.id', 'products.code'])],
+                    $this->getMessage('Success'),
+                    200
+                );
+            }
 
             // Sin per_page solo se devuelven todos los candidatos de reasignación (with_orders); el resto, 50 por página
             $products = $products->paginate($request->filled('per_page') ? $request->integer('per_page') : ($request->boolean('with_orders') ? $products->count() : 50));

@@ -193,11 +193,13 @@ class PickingOrderService
         return $picking;
     }
 
-    /** ¿Lo contado es igual a lo filtrado en todas las tallas de todas las líneas? */
+    /** ¿Lo contado es igual a lo filtrado en todas las tallas? Las líneas que salieron de la orden (Pendiente o Cancelado) no cuentan. */
     public function matches(PickingOrder $picking): bool
     {
-        $picking->loadMissing(['details' => ['quantities']]);
+        $picking->loadMissing(['details' => ['quantities', 'dispatch_order_detail']]);
 
-        return $picking->details->every(fn (PickingOrderDetail $detail) => $detail->quantities->every(fn ($row) => $row->quantity === $row->expected));
+        return $picking->details
+            ->reject(fn (PickingOrderDetail $detail) => in_array($detail->dispatch_order_detail->status, [DispatchOrderDetail::PENDING, DispatchOrderDetail::CANCELLED], true))
+            ->every(fn (PickingOrderDetail $detail) => $detail->quantities->every(fn ($row) => $row->quantity === $row->expected));
     }
 }

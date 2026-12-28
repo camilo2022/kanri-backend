@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Visit;
 
+use App\Models\Order;
 use App\Models\Visit;
 use App\Services\VisitService;
 use App\Services\PermissionService;
@@ -69,6 +70,19 @@ class VisitFinishRequest extends FormRequest
 
             if ($error = app(VisitService::class)->ownerError($visit, $this->user())) {
                 $validator->errors()->add('id', $error);
+
+                return;
+            }
+
+            // El resultado de la visita de un vendedor lo dan sus pedidos: con pedido es efectiva y sin pedido, inefectiva
+            if ($visit->employee->zones()->exists()) {
+                $has_orders = $visit->orders()->where('status_seller', '<>', Order::CANCELLED)->exists();
+
+                if ($this->input('status') === Visit::EFFECTIVE && ! $has_orders) {
+                    $validator->errors()->add('status', 'La visita solo es efectiva si tiene un pedido.');
+                } elseif ($this->input('status') === Visit::INEFFECTIVE && $has_orders) {
+                    $validator->errors()->add('status', 'La visita tiene un pedido, así que no puede ser inefectiva.');
+                }
             }
         });
     }

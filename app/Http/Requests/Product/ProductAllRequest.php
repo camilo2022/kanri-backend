@@ -26,7 +26,7 @@ class ProductAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['products.all', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update', 'technical_sheets.transformations.store', 'management.production.save'];
+        return ['products.all', 'technical_sheets.production_orders.store', 'technical_sheets.production_orders.update', 'technical_sheets.transformations.store', 'management.production.save', 'orders.store', 'orders.details.store', 'orders.details.store.seller', 'orders.details.store.managed'];
     }
 
     public function rules(): array
@@ -44,6 +44,8 @@ class ProductAllRequest extends FormRequest
             'subcategory_id' => ['nullable', 'integer'],
             'group_id' => ['nullable', 'integer'],
             'include_product_id' => ['nullable', 'integer'],
+            'only_codes' => ['nullable', 'boolean'],
+            'warehouse_id' => ['nullable', 'integer'],
         ];
     }
 
@@ -62,6 +64,8 @@ class ProductAllRequest extends FormRequest
             'subcategory_id' => 'Subcategoría',
             'group_id' => 'Grupo de la marca',
             'include_product_id' => 'Producto que siempre se incluye',
+            'only_codes' => 'Solo los códigos',
+            'warehouse_id' => 'Bodega con unidades de la referencia',
         ];
     }
 
@@ -70,7 +74,7 @@ class ProductAllRequest extends FormRequest
         $this->merge(['with_trashed' => $this->boolean('with_trashed')]);
 
         // Por la URL llegan como texto ("true"), que la regla boolean no acepta
-        foreach (['original', 'with_orders', 'sheet_not_pending'] as $filter) {
+        foreach (['original', 'with_orders', 'sheet_not_pending', 'only_codes'] as $filter) {
             if ($this->has($filter)) {
                 $this->merge([$filter => $this->boolean($filter)]);
             }

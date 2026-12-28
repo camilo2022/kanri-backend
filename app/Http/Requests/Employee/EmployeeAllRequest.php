@@ -28,7 +28,7 @@ class EmployeeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['employees.all', 'users.store', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update', 'notification_types.update'];
+        return ['employees.all', 'users.store', 'workflow.processes.settings', 'workflow.processes.subprocesses.settings', 'workflow.processes.subprocesses.operations.settings', 'supply_types.supplies.store', 'supply_types.supplies.update', 'technical_sheets.store', 'technical_sheets.update', 'technical_sheets.transformations.store', 'technical_sheets.transformations.update', 'notification_types.update', 'reports.view.visits'];
     }
 
     public function rules(): array
@@ -41,7 +41,8 @@ class EmployeeAllRequest extends FormRequest
             'column' => ['nullable', 'string', 'in:'.implode(',', array_keys(Employee::sortable_columns()))],
             'dir' => ['nullable', 'string', 'in:asc,desc'],
             'with_trashed' => ['required', 'boolean'],
-            'with_user' => ['nullable', 'boolean']
+            'with_user' => ['nullable', 'boolean'],
+            'commercial' => ['nullable', 'boolean'],
         ];
     }
 

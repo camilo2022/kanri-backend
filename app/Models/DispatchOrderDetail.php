@@ -54,10 +54,10 @@ class DispatchOrderDetail extends Model implements Auditable
         return $this->belongsTo(OrderDetail::class);
     }
 
-    /** Quién filtró la referencia por última vez: la creó en la orden o la volvió a filtrar después de quedar pendiente. */
+    /** Quién filtró la referencia por última vez: la creó en la orden o la volvió a filtrar después de quedar pendiente o cancelada. */
     public function filtered_audit(): MorphOne
     {
-        return $this->last_audit(fn (Builder $audits) => $audits->where(fn (Builder $values) => $values->where('event', 'created')->orWhere(fn (Builder $again) => $again->where('old_values->status', self::PENDING)->where('new_values->status', self::PREPARED))));
+        return $this->last_audit(fn (Builder $audits) => $audits->where(fn (Builder $values) => $values->where('event', 'created')->orWhere(fn (Builder $again) => $again->whereIn('old_values->status', [self::PENDING, self::CANCELLED])->where('new_values->status', self::PREPARED))));
     }
 
     public function quantities(): HasMany

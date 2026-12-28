@@ -51,6 +51,7 @@ use App\Http\Controllers\ZoneController;
 use App\Http\Controllers\HealthEntityController;
 use App\Http\Controllers\ManagementCollectionController;
 use App\Http\Controllers\ManagementProductionController;
+use App\Http\Controllers\MapController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\MovementController;
 use App\Http\Controllers\NotificationController;
@@ -558,7 +559,6 @@ Route::prefix('/customers')->group(function () {
         Route::prefix('/branches')->group(function () {
             Route::controller(BranchController::class)->group(function () {
                 Route::get('/all/{company_id?}', 'all')->middleware(['auth:sanctum']);
-                Route::get('/geolocation', 'geolocation')->middleware(['auth:sanctum']);
                 Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
                 Route::prefix('/employee')->group(function () {
                     Route::post('/assign/{id}', 'assign_employee')->middleware(['auth:sanctum']);
@@ -1135,7 +1135,7 @@ Route::prefix('/budgets')->group(function () {
 Route::prefix('/visits')->group(function () {
     Route::controller(VisitController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
-        Route::get('/geolocation', 'geolocation')->middleware(['auth:sanctum']);
+        Route::get('/options', 'options')->middleware(['auth:sanctum']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
@@ -1251,8 +1251,15 @@ Route::prefix('/package_types')->group(function () {
 Route::prefix('/geolocations')->group(function () {
     Route::controller(GeolocationController::class)->group(function () {
         Route::get('/all', 'all')->middleware(['auth:sanctum']);
-        Route::get('/geolocation', 'geolocation')->middleware(['auth:sanctum']);
         Route::post('/store', 'store')->middleware(['auth:sanctum']);
+    });
+});
+
+Route::prefix('/maps')->group(function () {
+    Route::controller(MapController::class)->group(function () {
+        Route::get('/customers', 'customers')->middleware(['auth:sanctum']);
+        Route::get('/sellers', 'sellers')->middleware(['auth:sanctum']);
+        Route::get('/merchandisers', 'merchandisers')->middleware(['auth:sanctum']);
     });
 });
 
@@ -1272,6 +1279,7 @@ Route::prefix('/orders')->group(function () {
         Route::prefix('/managed')->group(function () {
             Route::post('/approve/{id}', 'managed_approve')->middleware(['auth:sanctum']);
             Route::post('/authorize/{id}', 'managed_authorize')->middleware(['auth:sanctum']);
+            Route::post('/suspend/{id}', 'managed_suspend')->middleware(['auth:sanctum']);
             Route::post('/reject/{id}', 'managed_reject')->middleware(['auth:sanctum']);
             Route::post('/cancel/{id}', 'managed_cancel')->middleware(['auth:sanctum']);
         });

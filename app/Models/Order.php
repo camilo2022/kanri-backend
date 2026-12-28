@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Facades\URL;
 use OwenIt\Auditing\Auditable as Auditing;
@@ -26,6 +27,8 @@ class Order extends Model implements Auditable
     public const APPROVED = 'Aprobado';
 
     public const AUTHORIZED = 'Autorizado';
+
+    public const SUSPENDED = 'Suspendido';
 
     public const REJECTED = 'Rechazado';
 
@@ -117,6 +120,11 @@ class Order extends Model implements Auditable
         return $this->hasMany(OrderDetail::class);
     }
 
+    public function quantities(): HasManyThrough
+    {
+        return $this->hasManyThrough(OrderDetailQuantity::class, OrderDetail::class);
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
@@ -162,6 +170,7 @@ class Order extends Model implements Auditable
             self::PENDING,
             self::APPROVED,
             self::AUTHORIZED,
+            self::SUSPENDED,
             self::REJECTED,
             self::CANCELLED,
         ];

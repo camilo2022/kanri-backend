@@ -28,7 +28,7 @@ class CompanyAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['companies.all'];
+        return ['companies.all', 'reports.view.visits'];
     }
 
     public function rules(): array

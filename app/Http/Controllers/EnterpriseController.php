@@ -204,7 +204,7 @@ class EnterpriseController extends Controller
             $enterprise->email = $request->input('email');
             $enterprise->address = $request->input('address');
             $enterprise->neighborhood = $request->input('neighborhood');
-            $enterprise->phone_country_id = $request->integer('phone_country_id');
+            $enterprise->phone_country_id = $request->input('phone_country_id');
             $enterprise->phone = $request->input('phone');
             $enterprise->save();
 
@@ -256,13 +256,13 @@ class EnterpriseController extends Controller
         try {
             $enterprise = Enterprise::findOrFail($id);
 
-            foreach (['document_type_id', 'country_id', 'legal_representative_id', 'phone_country_id'] as $field) {
+            foreach (['document_type_id', 'country_id', 'legal_representative_id'] as $field) {
                 if ($request->has($field)) {
                     $enterprise->{$field} = $request->integer($field);
                 }
             }
 
-            foreach (['document', 'name', 'trade_name', 'email', 'address', 'neighborhood', 'phone'] as $field) {
+            foreach (['document', 'name', 'trade_name', 'email', 'address', 'neighborhood', 'phone_country_id', 'phone'] as $field) {
                 if ($request->has($field)) {
                     $enterprise->{$field} = $request->input($field);
                 }

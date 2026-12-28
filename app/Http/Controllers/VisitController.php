@@ -7,16 +7,18 @@ use App\Http\Requests\Visit\VisitDeleteRequest;
 use App\Http\Requests\Visit\VisitFindRequest;
 use App\Http\Requests\Visit\VisitFinishRequest;
 use App\Http\Requests\Visit\VisitObservationRequest;
+use App\Http\Requests\Visit\VisitOptionsRequest;
 use App\Http\Requests\Visit\VisitStartRequest;
 use App\Http\Requests\Visit\VisitStoreRequest;
 use App\Http\Requests\Visit\VisitUpdateRequest;
 use App\Http\Resources\Visit\VisitCollection;
+use App\Http\Resources\Visit\VisitOptionsResource;
 use App\Http\Resources\Visit\VisitResource;
 use App\Models\Visit;
+use App\Services\BranchZoningService;
 use App\Services\VisitService;
-use App\Services\MapService;
 use App\Models\Branch;
-use App\Models\Customer;
+use App\Models\Company;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\Auth;
@@ -30,13 +32,9 @@ class VisitController extends Controller
      *     path="/visits/all",
      *     tags={"Visits"},
      *     summary="Listar visitas",
-     *     description="Sirve de agenda: filtra por empleado, estado y rango de fechas programadas (`from` y `to`, formato Y-m-d).",
+     *     description="Solo las visitas del empleado del usuario. Las de los demás se consultan en el reporte de visitas.",
      *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="employee_id", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="status", in="query", required=false, @OA\Schema(type="string", enum={"Pendiente", "Programada", "En curso", "Efectiva", "Inefectiva", "Cancelada"})),
-     *     @OA\Parameter(name="from", in="query", required=false, @OA\Schema(type="string", format="date")),
-     *     @OA\Parameter(name="to", in="query", required=false, @OA\Schema(type="string", format="date")),
-     *     @OA\Parameter(name="search", in="query", required=false, description="Nombre o documento del empleado.", @OA\Schema(type="string")),
+     *     @OA\Parameter(name="search", in="query", required=false, description="Nombre de lo visitado o documento de la razón social.", @OA\Schema(type="string")),
      *     @OA\Parameter(name="column", in="query", required=false, @OA\Schema(type="string")),
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
@@ -52,11 +50,7 @@ class VisitController extends Controller
     public function all(VisitAllRequest $request)
     {
         try {
-            $visits = $request->visibleVisits(Visit::query())->with(['employee' => ['person'], 'visited', 'branch'])
-                ->when($request->filled('employee_id'), fn ($query) => $query->where('employee_id', $request->integer('employee_id')))
-                ->when($request->filled('status'), fn ($query) => $query->where('status', $request->input('status')))
-                ->when($request->filled('from'), fn ($query) => $query->whereDate('scheduled_date', '>=', $request->input('from')))
-                ->when($request->filled('to'), fn ($query) => $query->whereDate('scheduled_date', '<=', $request->input('to')))
+            $visits = Visit::where('employee_id', $request->user()->employee_id)->with(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders'])
                 ->when($request->filled('search'), fn ($query) => $query->search($request->input('search')))
                 ->when($request->boolean('with_trashed'), fn ($query) => $query->withTrashed())
                 ->when($request->filled('column') && $request->filled('dir'), fn ($query) => $query->sort($request->input('column'), $request->input('dir')));
@@ -64,6 +58,39 @@ class VisitController extends Controller
             $visits = $visits->paginate($request->integer('per_page', $visits->count()));
 
             return $this->successResponse(new VisitCollection($visits), $this->getMessage('Success'), 200);
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/visits/options",
+     *     tags={"Visits"},
+     *     summary="Lo que el usuario puede visitar",
+     *     description="Clientes con sus razones sociales y sucursales, solo los de las zonas del vendedor y las sucursales asociadas de la mercaderista. `visited_types` dice qué puede programar.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Response(response=200, description="Opciones cargadas correctamente"),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function options(VisitOptionsRequest $request)
+    {
+        try {
+            $employee = $request->user()->employee;
+            $visited_types = $employee ? app(VisitService::class)->visitedTypes($employee) : [];
+            $branches = $employee ? app(BranchZoningService::class)->visitableBy(Branch::query(), $employee)
+                ->whereHas('company.customer')->with(['company' => ['customer'], 'location'])->orderBy('name')->get() : collect();
+
+            return $this->successResponse(new VisitOptionsResource(['visited_types' => $visited_types, 'branches' => $branches]), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [
@@ -91,7 +118,7 @@ class VisitController extends Controller
     public function find(VisitFindRequest $request, $id)
     {
         try {
-            $visit = $request->visibleVisits(Visit::query())->with(['employee' => ['person'], 'visited', 'branch'])->withTrashed()->findOrFail($id);
+            $visit = $request->visibleVisits(Visit::query())->with(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders'])->withTrashed()->findOrFail($id);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -110,7 +137,7 @@ class VisitController extends Controller
      *     path="/visits/store",
      *     tags={"Visits"},
      *     summary="Programar una visita",
-     *     description="Queda «Programada». Sin `employee_id` es para el empleado del usuario. Una sucursal debe estar en las zonas del empleado.",
+     *     description="Queda «Programada» para el empleado del usuario. Lo visitado debe estar en sus zonas o entre sus sucursales asociadas (ver /visits/options).",
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(
      *         required=true,
@@ -133,14 +160,14 @@ class VisitController extends Controller
     {
         try {
             $visit = new Visit;
-            $visit->employee_id = $request->integer('employee_id');
+            $visit->employee_id = Auth::user()->employee_id;
             $visit->visited_type = $request->input('visited_type');
             $visit->visited_id = $request->integer('visited_id');
             $visit->scheduled_date = $request->input('scheduled_date');
             $visit->status = Visit::PROGRAMMED;
             $visit->save();
 
-            $visit->load(['employee' => ['person'], 'visited', 'branch']);
+            $visit->load(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders']);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 201);
         } catch (\Throwable $e) {
@@ -179,7 +206,7 @@ class VisitController extends Controller
             $visit->scheduled_date = $request->input('scheduled_date');
             $visit->save();
 
-            $visit->load(['employee' => ['person'], 'visited', 'branch']);
+            $visit->load(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders']);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -219,7 +246,7 @@ class VisitController extends Controller
 
             app(VisitService::class)->start($visit, $request->float('latitude'), $request->float('longitude'));
 
-            $visit->load(['employee' => ['person'], 'visited', 'branch']);
+            $visit->load(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders']);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -272,7 +299,7 @@ class VisitController extends Controller
                 Auth::user()->employee_id
             );
 
-            $visit->load(['employee' => ['person'], 'visited', 'branch']);
+            $visit->load(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders']);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -312,7 +339,7 @@ class VisitController extends Controller
 
             app(VisitService::class)->observe($visit, $request->input('observation'), Auth::user()->employee_id);
 
-            $visit->load(['employee' => ['person'], 'visited', 'branch']);
+            $visit->load(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders']);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -347,73 +374,10 @@ class VisitController extends Controller
             $visit = Visit::findOrFail($id);
             $visit->status = Visit::CANCELLED;
             $visit->save();
-            $visit->delete();
 
-            $visit->load(['employee' => ['person'], 'visited', 'branch']);
+            $visit->load(['employee' => ['person'], 'visited' => fn ($visited) => $visited->morphWith([Company::class => ['customer'], Branch::class => ['company' => ['customer']]]), 'branch', 'orders']);
 
             return $this->successResponse(new VisitResource($visit), $this->getMessage('Success'), 200);
-        } catch (\Throwable $e) {
-            return $this->errorResponse(
-                [
-                    'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage(),
-                ],
-                $this->getCode(class_basename($e))
-            );
-        }
-    }
-
-    /**
-     * @OA\Get(
-     *     path="/visits/geolocation",
-     *     tags={"Visits"},
-     *     summary="Visitas para el mapa",
-     *     description="FeatureCollection de puntos para el mapa. El punto es donde se inició la visita; si aún no se inicia, la sucursal visitada (si tiene coordenadas). Acepta los filtros de `all` (`employee_id`, `status`, `from`, `to`).",
-     *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="employee_id", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="status", in="query", required=false, @OA\Schema(type="string")),
-     *     @OA\Parameter(name="from", in="query", required=false, @OA\Schema(type="string", format="date")),
-     *     @OA\Parameter(name="to", in="query", required=false, @OA\Schema(type="string", format="date")),
-     *     @OA\Response(response=200, description="Visitas cargadas correctamente"),
-     *     @OA\Response(response=422, description="Parámetros de consulta inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
-     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
-     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
-     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
-     * )
-     */
-    public function geolocation(VisitAllRequest $request)
-    {
-        try {
-            $map = app(MapService::class);
-
-            $visits = $request->visibleVisits(Visit::query())->with(['employee' => ['person'], 'visited'])
-                ->when($request->filled('employee_id'), fn ($query) => $query->where('employee_id', $request->integer('employee_id')))
-                ->when($request->filled('status'), fn ($query) => $query->where('status', $request->input('status')))
-                ->when($request->filled('from'), fn ($query) => $query->whereDate('scheduled_date', '>=', $request->input('from')))
-                ->when($request->filled('to'), fn ($query) => $query->whereDate('scheduled_date', '<=', $request->input('to')))
-                ->get();
-
-            $features = $visits->map(function ($visit) use ($map) {
-                $latitude = $visit->start_latitude ?? ($visit->visited instanceof Branch ? $visit->visited->latitude : null);
-                $longitude = $visit->start_longitude ?? ($visit->visited instanceof Branch ? $visit->visited->longitude : null);
-
-                return $latitude === null || $longitude === null ? null : $map->point($latitude, $longitude, [
-                    'id' => $visit->id,
-                    'status' => $visit->status,
-                    'scheduled_date' => $visit->scheduled_date?->format('Y-m-d'),
-                    'employee_id' => $visit->employee_id,
-                    'employee' => trim($visit->employee?->person?->names.' '.$visit->employee?->person?->last_names),
-                    'visited_type' => match ($visit->visited_type) {
-                        Branch::class => 'branch',
-                        Customer::class => 'customer',
-                        default => 'company',
-                    },
-                    'visited_id' => $visit->visited_id,
-                    'distance' => $visit->distance,
-                ]);
-            })->filter()->all();
-
-            return $this->successResponse($map->collection($features), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [

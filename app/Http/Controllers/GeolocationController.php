@@ -7,7 +7,6 @@ use App\Http\Requests\Geolocation\GeolocationStoreRequest;
 use App\Http\Resources\Geolocation\GeolocationCollection;
 use App\Http\Resources\Geolocation\GeolocationResource;
 use App\Models\Geolocation;
-use App\Services\MapService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\Auth;
@@ -41,8 +40,7 @@ class GeolocationController extends Controller
         try {
             $geolocations = Geolocation::where('employee_id', $request->integer('employee_id'))
                 ->when($request->filled('type'), fn ($query) => $query->where('type', $request->input('type')))
-                ->whereDate('recorded_at', '>=', $request->input('from'))
-                ->whereDate('recorded_at', '<=', $request->input('to'))
+                ->whereBetween('recorded_at', [$request->input('from').' 00:00:00', $request->input('to').' 23:59:59'])
                 ->orderBy('recorded_at');
 
             $geolocations = $geolocations->paginate($request->integer('per_page', 500));
@@ -108,58 +106,6 @@ class GeolocationController extends Controller
             $geolocations = Geolocation::with(['employee'])->whereIn('id', $geolocations->pluck('id'))->get();
 
             return $this->successResponse(GeolocationResource::collection($geolocations), $this->getMessage('Success'), 201);
-        } catch (\Throwable $e) {
-            return $this->errorResponse(
-                [
-                    'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage(),
-                ],
-                $this->getCode(class_basename($e))
-            );
-        }
-    }
-
-    /**
-     * @OA\Get(
-     *     path="/geolocations/geolocation",
-     *     tags={"Geolocations"},
-     *     summary="Recorrido de un empleado para el mapa",
-     *     description="Un punto por cada ubicación y una línea (`LineString`) con el recorrido en orden. Mismos parámetros de `all`: `employee_id`, `from`, `to` y `type`.",
-     *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="employee_id", in="query", required=true, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="type", in="query", required=false, @OA\Schema(type="string", enum={"Entrada", "Salida", "Seguimiento"})),
-     *     @OA\Parameter(name="from", in="query", required=true, @OA\Schema(type="string", format="date")),
-     *     @OA\Parameter(name="to", in="query", required=true, @OA\Schema(type="string", format="date")),
-     *     @OA\Response(response=200, description="Recorrido cargado correctamente"),
-     *     @OA\Response(response=422, description="Parámetros de consulta inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
-     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
-     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
-     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
-     * )
-     */
-    public function geolocation(GeolocationAllRequest $request)
-    {
-        try {
-            $map = app(MapService::class);
-
-            $geolocations = Geolocation::where('employee_id', $request->integer('employee_id'))
-                ->when($request->filled('type'), fn ($query) => $query->where('type', $request->input('type')))
-                ->whereDate('recorded_at', '>=', $request->input('from'))
-                ->whereDate('recorded_at', '<=', $request->input('to'))
-                ->orderBy('recorded_at')
-                ->get();
-
-            $features = $geolocations->map(fn ($geolocation) => $map->point($geolocation->latitude, $geolocation->longitude, [
-                'type' => $geolocation->type,
-                'accuracy' => $geolocation->accuracy,
-                'recorded_at' => $geolocation->recorded_at->format('Y-m-d H:i:s'),
-            ]))->all();
-
-            if ($geolocations->isNotEmpty()) {
-                $features[] = $map->line($geolocations->map(fn ($geolocation) => [$geolocation->latitude, $geolocation->longitude])->all(), ['route' => true]);
-            }
-
-            return $this->successResponse($map->collection($features), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
                 [

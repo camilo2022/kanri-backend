@@ -9,6 +9,7 @@ use App\Http\Requests\Order\OrderManagedApproveRequest;
 use App\Http\Requests\Order\OrderManagedAuthorizeRequest;
 use App\Http\Requests\Order\OrderManagedCancelRequest;
 use App\Http\Requests\Order\OrderManagedRejectRequest;
+use App\Http\Requests\Order\OrderManagedSuspendRequest;
 use App\Http\Requests\Order\OrderPdfRequest;
 use App\Http\Requests\Order\OrderSellerApproveRequest;
 use App\Http\Requests\Order\OrderSellerCancelRequest;
@@ -23,8 +24,11 @@ use App\Models\Headquarter;
 use App\Models\Order;
 use App\Models\OrderDetail;
 use App\Services\ChromePdfService;
+use App\Services\CollectionService;
+use App\Services\DispatchOrderTransitionService;
 use App\Services\DispatchOrderService;
 use App\Services\InventoryService;
+use App\Services\OrderDetailTransitionService;
 use App\Services\OrderService;
 use App\Services\QrCodeService;
 use App\Traits\ApiMessage;
@@ -66,7 +70,9 @@ class OrderController extends Controller
     {
         try {
             $orders = $request->visibleOrders(Order::query())
-                ->with(['branch' => ['company'], 'created_by' => ['employee' => ['person']]])->withCount('details')
+                ->with(['branch' => ['company' => ['customer'], 'location' => fn ($morph) => $morph->morphWith([City::class => ['department']])], 'created_by' => ['employee' => ['person']], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details'])->withCount('details')->withSum('quantities', 'quantity')
+                // La lista muestra los pedidos de la colección en curso
+                ->where('collection_id', app(CollectionService::class)->current()?->id)
                 ->when($request->filled('headquarter_id'), fn ($query) => $query->where('headquarter_id', $request->integer('headquarter_id')))
                 ->when($request->filled('branch_id'), fn ($query) => $query->where('branch_id', $request->integer('branch_id')))
                 ->when($request->filled('created_by'), fn ($query) => $query->whereHas('created_by', fn ($seller) => $seller->whereKey($request->integer('created_by'))))
@@ -109,7 +115,7 @@ class OrderController extends Controller
     public function find(OrderFindRequest $request, $id)
     {
         try {
-            $order = $request->visibleOrders(Order::with(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]))->findOrFail($id);
+            $order = $request->visibleOrders(Order::with(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]))->findOrFail($id);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -166,7 +172,7 @@ class OrderController extends Controller
                 Headquarter::findOrFail($request->integer('headquarter_id'))
             );
 
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 201);
         } catch (\Throwable $e) {
@@ -185,7 +191,7 @@ class OrderController extends Controller
      *     path="/orders/update/{id}",
      *     tags={"Orders"},
      *     summary="Editar un pedido",
-     *     description="Solo un pedido pendiente. Se envía lo que cambia: `dispatch_type`, `dispatch_date` (Antes o Después) y `observation_seller`.",
+     *     description="Un pedido pendiente: se envía lo que cambia de `dispatch_type`, `dispatch_date` (Antes o Después) y `observation_seller`. Un pedido que cartera ya aprobó o autorizó: solo `observation_managed`.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(required=true, @OA\JsonContent(
@@ -205,16 +211,16 @@ class OrderController extends Controller
         try {
             $order = Order::findOrFail($id);
 
-            $data = $request->safe()->only(['dispatch_type', 'dispatch_date', 'observation_seller']);
+            $data = $request->safe()->only(['dispatch_type', 'dispatch_date', 'observation_seller', 'observation_managed']);
 
             // Con despacho inmediato no hay fecha
-            if (($data['dispatch_type'] ?? $order->dispatch_type) === Order::IMMEDIATE) {
+            if (($data['dispatch_type'] ?? null) === Order::IMMEDIATE) {
                 $data['dispatch_date'] = null;
             }
 
             $order->fill($data);
             $order->save();
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -259,7 +265,7 @@ class OrderController extends Controller
                 $detail->status = $status;
                 $detail->save();
             }
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -279,7 +285,7 @@ class OrderController extends Controller
      *     path="/orders/seller/pending/{id}",
      *     tags={"Orders"},
      *     summary="Devolver un pedido a pendiente (vendedor)",
-     *     description="Solo un pedido aprobado por el vendedor que cartera todavía no gestionó (para completarlo). Las referencias agotadas vuelven a pendientes.",
+     *     description="Un pedido aprobado o cancelado por el vendedor que cartera todavía no gestionó. Las referencias agotadas y las que se cancelaron con el pedido vuelven a pendientes.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\Response(response=200, description="Pedido actualizado correctamente"),
@@ -294,15 +300,20 @@ class OrderController extends Controller
         try {
             $order = Order::findOrFail($id);
 
+            // De un pedido cancelado vuelven las referencias que se cancelaron con él; las que ya estaban canceladas, no
+            $cancellation = $order->status_seller === Order::CANCELLED ? $order->status_seller_audit : null;
+
             $order->status_seller = Order::PENDING;
             $order->save();
 
             // Las referencias agotadas vuelven a pendientes
-            $order->details()->where('status', OrderDetail::SOLD_OUT)->get()->each(function (OrderDetail $detail) {
-                $detail->status = OrderDetail::PENDING;
-                $detail->save();
+            $order->details()->with('status_audit')->whereIn('status', [OrderDetail::SOLD_OUT, OrderDetail::CANCELLED])->get()->each(function (OrderDetail $detail) use ($cancellation) {
+                if ($detail->status === OrderDetail::SOLD_OUT || ($cancellation && $detail->status_audit?->id > $cancellation->id)) {
+                    $detail->status = OrderDetail::PENDING;
+                    $detail->save();
+                }
             });
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -321,7 +332,7 @@ class OrderController extends Controller
      *     path="/orders/seller/cancel/{id}",
      *     tags={"Orders"},
      *     summary="Cancelar un pedido (vendedor)",
-     *     description="Pasa a «Cancelado» todas las referencias que no han terminado. No se puede con referencias despachadas.",
+     *     description="Solo con el pedido pendiente del vendedor: aprobado, solo cartera lo cancela. Pasa a «Cancelado» sus referencias.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\Response(response=200, description="Pedido actualizado correctamente"),
@@ -343,7 +354,7 @@ class OrderController extends Controller
                 $detail->status = OrderDetail::CANCELLED;
                 $detail->save();
             });
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -383,17 +394,19 @@ class OrderController extends Controller
         try {
             $order = Order::findOrFail($id);
 
+            $details = app(OrderDetailTransitionService::class)->approvable($order);
+
             $order->status_managed = $order->status_managed === Order::AUTHORIZED ? Order::AUTHORIZED : Order::APPROVED;
             $order->observation_managed = $request->input('observation_managed') ?? $order->observation_managed;
             $order->save();
 
             if (! $request->boolean('partial')) {
-                $order->details()->where('status', OrderDetail::PENDING)->get()->each(function (OrderDetail $detail) {
+                $details->each(function (OrderDetail $detail) {
                     $detail->status = OrderDetail::APPROVED;
                     $detail->save();
                 });
             }
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -413,7 +426,7 @@ class OrderController extends Controller
      *     path="/orders/managed/authorize/{id}",
      *     tags={"Orders"},
      *     summary="Autorizar un pedido (cartera)",
-     *     description="Deja el pedido «Autorizado» y pasa a «Aprobado» todas las referencias pendientes. Con el pedido autorizado se habilita despacharlo.",
+     *     description="Un pedido pendiente, suspendido, rechazado o cancelado por cartera: lo deja «Autorizado» y pasa a «Aprobado» todas las referencias pendientes. Con el pedido autorizado se habilita despacharlo.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(required=false, @OA\JsonContent(@OA\Property(property="observation_managed", type="string", nullable=true, maxLength=1000))),
@@ -429,15 +442,64 @@ class OrderController extends Controller
         try {
             $order = Order::findOrFail($id);
 
+            $details = app(OrderDetailTransitionService::class)->approvable($order);
+
             $order->status_managed = Order::AUTHORIZED;
             $order->observation_managed = $request->input('observation_managed') ?? $order->observation_managed;
             $order->save();
 
-            $order->details()->where('status', OrderDetail::PENDING)->get()->each(function (OrderDetail $detail) {
+            $details->each(function (OrderDetail $detail) {
                 $detail->status = OrderDetail::APPROVED;
                 $detail->save();
             });
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
+
+            return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
+
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Post(
+     *     path="/orders/managed/suspend/{id}",
+     *     tags={"Orders"},
+     *     summary="Suspender un pedido (cartera)",
+     *     description="Pasa a «Suspendido» las referencias pendientes, aprobadas y comprometidas, y cancela la línea de la orden de despacho de las comprometidas. Después se aprueba, autoriza, rechaza o cancela.",
+     *     security={{"sanctum":{}}},
+     *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *     @OA\RequestBody(required=false, @OA\JsonContent(@OA\Property(property="observation_managed", type="string", nullable=true, maxLength=1000))),
+     *     @OA\Response(response=200, description="Pedido actualizado correctamente"),
+     *     @OA\Response(response=422, description="Datos inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function managed_suspend(OrderManagedSuspendRequest $request, $id)
+    {
+        try {
+            $order = Order::findOrFail($id);
+
+            $order->status_managed = Order::SUSPENDED;
+            $order->observation_managed = $request->input('observation_managed') ?? $order->observation_managed;
+            $order->save();
+
+            // Lo pendiente, lo aprobado y lo comprometido se detiene; lo comprometido sale también de su orden de despacho
+            $order->details()->whereIn('status', [OrderDetail::PENDING, OrderDetail::APPROVED, OrderDetail::COMMITTED])->get()->each(function (OrderDetail $detail) {
+                app(DispatchOrderTransitionService::class)->cancelLines($detail);
+
+                $detail->status = OrderDetail::SUSPENDED;
+                $detail->save();
+            });
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -457,7 +519,7 @@ class OrderController extends Controller
      *     path="/orders/managed/reject/{id}",
      *     tags={"Orders"},
      *     summary="Rechazar un pedido (cartera)",
-     *     description="Solo con cartera pendiente. Pasa a «Rechazado» las referencias pendientes.",
+     *     description="Pasa a «Rechazado» todas las referencias menos las despachadas y las agotadas, y cancela la línea de la orden de despacho de las comprometidas.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(required=false, @OA\JsonContent(@OA\Property(property="observation_managed", type="string", nullable=true, maxLength=1000))),
@@ -477,11 +539,14 @@ class OrderController extends Controller
             $order->observation_managed = $request->input('observation_managed') ?? $order->observation_managed;
             $order->save();
 
-            $order->details()->where('status', OrderDetail::PENDING)->get()->each(function (OrderDetail $detail) {
+            // Todo lo que no se ha despachado ni está agotado; lo comprometido sale también de su orden de despacho
+            $order->details()->whereNotIn('status', [OrderDetail::DISPATCHED, OrderDetail::SOLD_OUT, OrderDetail::REJECTED])->get()->each(function (OrderDetail $detail) {
+                app(DispatchOrderTransitionService::class)->cancelLines($detail);
+
                 $detail->status = OrderDetail::REJECTED;
                 $detail->save();
             });
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -501,7 +566,7 @@ class OrderController extends Controller
      *     path="/orders/managed/cancel/{id}",
      *     tags={"Orders"},
      *     summary="Cancelar un pedido (cartera)",
-     *     description="Solo con cartera pendiente. Pasa a «Cancelado» las referencias pendientes.",
+     *     description="Pasa a «Cancelado» todas las referencias menos las despachadas y las agotadas, y cancela la línea de la orden de despacho de las comprometidas.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(required=false, @OA\JsonContent(@OA\Property(property="observation_managed", type="string", nullable=true, maxLength=1000))),
@@ -521,11 +586,14 @@ class OrderController extends Controller
             $order->observation_managed = $request->input('observation_managed') ?? $order->observation_managed;
             $order->save();
 
-            $order->details()->where('status', OrderDetail::PENDING)->get()->each(function (OrderDetail $detail) {
+            // Todo lo que no se ha despachado ni está agotado; lo comprometido sale también de su orden de despacho
+            $order->details()->whereNotIn('status', [OrderDetail::DISPATCHED, OrderDetail::SOLD_OUT, OrderDetail::CANCELLED])->get()->each(function (OrderDetail $detail) {
+                app(DispatchOrderTransitionService::class)->cancelLines($detail);
+
                 $detail->status = OrderDetail::CANCELLED;
                 $detail->save();
             });
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 
@@ -572,7 +640,7 @@ class OrderController extends Controller
 
             app(DispatchOrderService::class)->dispatchAuthorized($order, $details, $request->input('registered'));
 
-            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user'], 'status_managed_audit' => ['user'], 'details' => ['product', 'quantities' => ['size']]]);
+            $order->load(['branch' => ['company'], 'created_by' => ['employee' => ['person']], 'status_seller_audit' => ['user' => ['employee' => ['person']]], 'status_managed_audit' => ['user' => ['employee' => ['person']]], 'details' => ['product' => ['trademark' => ['sizes'], 'subcategory' => ['category']], 'warehouse', 'quantities' => ['size']]]);
 
             return $this->successResponse(new OrderResource($order), $this->getMessage('Success'), 200);
 

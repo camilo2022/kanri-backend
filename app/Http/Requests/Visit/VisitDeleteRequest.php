@@ -59,7 +59,7 @@ class VisitDeleteRequest extends FormRequest
             $visit = Visit::findOrFail($this->input('id'));
 
             if ($visit->status !== Visit::PROGRAMMED) {
-                $validator->errors()->add('id', 'Solo se puede eliminar una visita programada.');
+                $validator->errors()->add('id', 'Solo se puede cancelar una visita programada.');
 
                 return;
             }

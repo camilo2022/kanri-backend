@@ -208,7 +208,7 @@ class OrderDetailController extends Controller
      *     path="/orders/details/approve/{id}",
      *     tags={"OrderDetails"},
      *     summary="Aprobar una referencia (cartera)",
-     *     description="Pendiente → Aprobado. Si cartera no había gestionado el pedido, queda «Aprobado» (aprobación parcial).",
+     *     description="Pendiente, Suspendido, Cancelado o Rechazado → Aprobado. Si cartera no había gestionado el pedido, queda «Aprobado» (aprobación parcial).",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\Response(response=200, description="Referencia actualizada correctamente"),
@@ -265,8 +265,8 @@ class OrderDetailController extends Controller
         try {
             $detail = OrderDetail::findOrFail($id);
 
-            // Regla de cartera: la línea de la orden de despacho de una referencia comprometida queda pendiente
-            app(DispatchOrderTransitionService::class)->releaseLines($detail);
+            // Regla de cartera: la línea de la orden de despacho de una referencia comprometida se cancela
+            app(DispatchOrderTransitionService::class)->cancelLines($detail);
 
             $detail->status = OrderDetail::CANCELLED;
             $detail->save();
@@ -305,8 +305,8 @@ class OrderDetailController extends Controller
         try {
             $detail = OrderDetail::findOrFail($id);
 
-            // Regla de cartera: la línea de la orden de despacho de una referencia comprometida queda pendiente
-            app(DispatchOrderTransitionService::class)->releaseLines($detail);
+            // Regla de cartera: la línea de la orden de despacho de una referencia comprometida se cancela
+            app(DispatchOrderTransitionService::class)->cancelLines($detail);
 
             $detail->status = OrderDetail::REJECTED;
             $detail->save();
@@ -345,8 +345,8 @@ class OrderDetailController extends Controller
         try {
             $detail = OrderDetail::findOrFail($id);
 
-            // Regla de cartera: la línea de la orden de despacho de una referencia comprometida queda pendiente
-            app(DispatchOrderTransitionService::class)->releaseLines($detail);
+            // Regla de cartera: la línea de la orden de despacho de una referencia comprometida se cancela
+            app(DispatchOrderTransitionService::class)->cancelLines($detail);
 
             $detail->status = OrderDetail::SUSPENDED;
             $detail->save();

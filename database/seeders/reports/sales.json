@@ -536,6 +536,10 @@
                         "value": "Autorizado"
                     },
                     {
+                        "label": "Suspendido",
+                        "value": "Suspendido"
+                    },
+                    {
                         "label": "Rechazado",
                         "value": "Rechazado"
                     },

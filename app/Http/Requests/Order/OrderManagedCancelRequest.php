@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Order;
 
 use App\Models\Order;
+use App\Models\OrderDetail;
+use App\Services\DispatchOrderTransitionService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -61,8 +63,10 @@ class OrderManagedCancelRequest extends FormRequest
             $order = Order::findOrFail($this->input('id'));
             if ($order->status_seller !== Order::APPROVED) {
                 $validator->errors()->add('id', 'Cartera gestiona solo los pedidos aprobados por el vendedor.');
-            } elseif ($order->status_managed !== Order::PENDING) {
+            } elseif (! in_array($order->status_managed, [Order::PENDING, Order::SUSPENDED, Order::APPROVED, Order::AUTHORIZED], true)) {
                 $validator->errors()->add('id', 'El pedido ya fue gestionado por cartera.');
+            } elseif ($error = app(DispatchOrderTransitionService::class)->managedOrderError($order, [OrderDetail::PENDING, OrderDetail::APPROVED, OrderDetail::COMMITTED, OrderDetail::SUSPENDED])) {
+                $validator->errors()->add('id', $error);
             }
         });
     }

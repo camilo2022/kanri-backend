@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Order;
 
 use App\Models\Order;
-use App\Models\OrderDetail;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -58,10 +57,9 @@ class OrderSellerCancelRequest extends FormRequest
             }
 
             $order = Order::findOrFail($this->input('id'));
-            if ($order->status_seller === Order::CANCELLED) {
-                $validator->errors()->add('id', 'El pedido ya está cancelado.');
-            } elseif ($order->details()->where('status', OrderDetail::DISPATCHED)->exists()) {
-                $validator->errors()->add('id', 'El pedido tiene referencias despachadas: no se puede cancelar.');
+            // Aprobado por el vendedor, el pedido es de cartera: solo ella lo cancela, suspende o rechaza
+            if ($order->status_seller !== Order::PENDING) {
+                $validator->errors()->add('id', $order->status_seller === Order::CANCELLED ? 'El pedido ya está cancelado.' : 'El pedido ya fue aprobado por el vendedor: solo cartera lo puede cancelar.');
             }
         });
     }

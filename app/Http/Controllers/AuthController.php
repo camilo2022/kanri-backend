@@ -221,7 +221,7 @@ class AuthController extends Controller
             $user = Auth::user();
 
             $user->load([
-                'employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund', 'headquarters' => ['enterprise'], 'zones', 'subzones', 'trademarks', 'warehouses'],
+                'employee' => ['person' => ['gender', 'blood_type', 'phone_country'], 'position' => ['area'], 'risk_manager', 'health_entity', 'pension_fund', 'compensation_fund', 'headquarters' => ['enterprise'], 'zones', 'subzones', 'trademarks', 'warehouses' => ['headquarters']],
                 'roles' => ['permissions'],
                 'permissions',
                 'processes',

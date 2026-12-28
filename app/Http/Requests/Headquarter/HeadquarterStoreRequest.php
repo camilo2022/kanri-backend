@@ -41,9 +41,9 @@ class HeadquarterStoreRequest extends FormRequest
             'location_type' => ['required', 'string', 'in:'.implode(',', array_keys(LocationService::LOCATION_TYPES))],
             'location_id' => ['required', 'integer'],
             'address' => ['required', 'string', 'max:255'],
-            'neighborhood' => ['nullable', 'string', 'uppercase', 'max:100'],
-            'phone_country_id' => ['required', 'integer', 'exists:countries,id'],
-            'phone' => ['required', 'string', 'max:20'],
+            'neighborhood' => ['required', 'string', 'uppercase', 'max:100'],
+            'phone_country_id' => ['nullable', 'required_with:phone', 'integer', 'exists:countries,id'],
+            'phone' => ['nullable', 'string', 'max:20'],
             'settings' => ['nullable', 'array'],
             'settings.syncs' => ['nullable', 'array'],
             'settings.syncs.*.system' => ['required', 'string', 'in:siesa,tns', 'distinct'],
@@ -58,7 +58,7 @@ class HeadquarterStoreRequest extends FormRequest
             $location = app(LocationService::class);
 
             // Teléfono según las reglas de su país (un país sin reglas no se puede usar)
-            if (! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
+            if ($this->filled('phone') && ! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
                 if ($error = $contact->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
                     $validator->errors()->add('phone', $error);
                 }

@@ -24,6 +24,7 @@ class ReportSeeder extends Seeder
         'sales',
         'dispatches',
         'budgets',
+        'visits',
     ];
 
     public function run(): void

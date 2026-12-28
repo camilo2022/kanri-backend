@@ -27,7 +27,7 @@ class CompanyCollection extends ResourceCollection
                     'customer' => $item->customer,
                     'document_type' => $item->document_type,
                     'phone_country' => $item->phone_country,
-                    'level' => $item->level->first(),
+                    'level' => $item->level,
                 ];
             }),
             'meta' => [

@@ -15,6 +15,8 @@ class CityCollection extends ResourceCollection
                     'id' => $city->id,
                     'department_id' => $city->department_id,
                     'name' => $city->name,
+                    'zone' => $city->zone->first(),
+                    'subzone' => $city->subzone->first(),
                 ];
             }),
             'meta' => [

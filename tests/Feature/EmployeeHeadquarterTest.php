@@ -6,7 +6,9 @@ use App\Models\Employee;
 use App\Models\Enterprise;
 use App\Models\Country;
 use App\Models\Headquarter;
+use App\Models\Subzone;
 use App\Models\User;
+use App\Models\Zone;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\Support\MakesPeople;
 use Tests\Support\MakesUsers;
@@ -37,6 +39,7 @@ class EmployeeHeadquarterTest extends TestCase
             'country_id' => $this->country->id,
             'legal_representative_id' => $this->person()->id,
             'address' => 'CALLE 10 # 5-20',
+            'neighborhood' => 'CENTRO',
             'phone_country_id' => $this->country->id,
             'phone' => '3104567812',
         ]);
@@ -51,6 +54,7 @@ class EmployeeHeadquarterTest extends TestCase
             'location_type' => Country::class,
             'location_id' => $this->country->id,
             'address' => 'CARRERA 1 # 2-3',
+            'neighborhood' => 'NORTE',
             'phone_country_id' => $this->country->id,
             'phone' => '3001112233',
         ]);
@@ -97,6 +101,27 @@ class EmployeeHeadquarterTest extends TestCase
         $this->giveAccess($user, [$n, $m]);
 
         $this->assertEqualsCanonicalizing([$n->id, $m->id], $user->employee->headquarters()->pluck('headquarters.id')->all());
+    }
+
+    public function test_a_zone_with_subzones_needs_its_subzone(): void
+    {
+        $headquarter = $this->headquarter('N', 'ZTEST NACIONAL');
+        $zone = $this->make('Zone', ['name' => 'ZTEST ZONA', 'settings' => (object) ['subzones' => true]]);
+        $subzone = $this->make('Subzone', ['name' => 'ZTEST SUBZONA']);
+        $zone->subzones()->attach($subzone->id);
+        $headquarter->zones()->attach($zone->id);
+        $headquarter->subzones()->attach($subzone->id);
+
+        $user = $this->userWithEmployee();
+        $this->giveAccess($user, [$headquarter]);
+        $this->actingAs($this->makeUser(['employees.zoning.assign']), 'sanctum');
+        $uri = "/api/employees/zoning/assign/{$user->employee_id}";
+
+        $this->postJson($uri, ['model_type' => Zone::class, 'model_id' => $zone->id])->assertStatus(422)->assertJsonValidationErrors('model_id');
+        $this->postJson($uri, ['model_type' => Subzone::class, 'model_id' => $subzone->id])->assertOk();
+
+        $this->assertSame([$zone->id], $user->employee->zones()->pluck('subitems.id')->all());
+        $this->assertSame([$subzone->id], $user->employee->subzones()->pluck('subitems.id')->all());
     }
 
     public function test_assigning_again_does_not_duplicate(): void

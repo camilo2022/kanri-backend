@@ -17,7 +17,7 @@ class ReportSeederTest extends TestCase
     public function test_the_seeder_creates_every_report_with_its_settings_and_permission_and_can_run_again(): void
     {
         $files = glob(database_path('seeders/reports/*.json'));
-        $this->assertCount(10, $files);
+        $this->assertCount(11, $files);
 
         $this->seed(ReportSeeder::class);
         $total = Report::count();

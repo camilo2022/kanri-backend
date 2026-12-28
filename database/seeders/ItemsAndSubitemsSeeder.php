@@ -1575,11 +1575,10 @@ class ItemsAndSubitemsSeeder extends Seeder
 
         foreach ([
             ['name' => 'PRODUCTO TERMINADO', 'description' => 'BODEGA DE PRODUCTO TERMINADO', 'code' => 'PT', 'siesa' => 'PT001', 'tns' => 'PT001'],
-            ['name' => 'PROYECCIÓN', 'description' => 'BODEGA DE PROYECCIÓN', 'code' => 'PRY', 'siesa' => null, 'tns' => null],
             ['name' => 'PREVENTA', 'description' => 'BODEGA DE PREVENTA', 'code' => 'PVT', 'siesa' => null, 'tns' => null],
             ['name' => 'PREVENTA MEDELLÍN', 'description' => 'BODEGA DE PREVENTA MEDELLÍN', 'code' => 'PBM', 'siesa' => null, 'tns' => null],
-            ['name' => 'BMEC', 'description' => 'BODEGA MEGACENTRO', 'code' => 'BMEC', 'siesa' => null, 'tns' => 'BMEC'],
-            ['name' => 'BCAR', 'description' => 'BODEGA CAMIÓN', 'code' => 'BCAR', 'siesa' => null, 'tns' => 'BCAR'],
+            ['name' => 'BODEGA MEGACENTRO', 'description' => 'BODEGA MEGACENTRO', 'code' => 'BMEC', 'siesa' => null, 'tns' => 'BMEC'],
+            ['name' => 'BODEGA CAMIÓN', 'description' => 'BODEGA CAMIÓN', 'code' => 'BCAR', 'siesa' => null, 'tns' => 'BCAR'],
         ] as $definition) {
             $warehouse = new Warehouse;
             $warehouse->name = $definition['name'];
@@ -1590,8 +1589,8 @@ class ItemsAndSubitemsSeeder extends Seeder
                     $syncs[] = ['system' => $system, 'code' => $definition[$system]];
                 }
             }
-            // La proyección se carga de forma masiva
-            $warehouse->settings = ['code' => $definition['code'], 'bulk_upload' => $definition['code'] === 'PRY', 'syncs' => $syncs];
+            // La preventa se carga de forma masiva
+            $warehouse->settings = ['code' => $definition['code'], 'bulk_upload' => $definition['code'] === 'PVT', 'syncs' => $syncs];
             $warehouse->save();
         }
 

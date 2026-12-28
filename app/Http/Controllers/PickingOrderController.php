@@ -48,7 +48,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($id);
 
             return $this->successResponse(new PickingOrderResource($picking), $this->getMessage('Success'), 200);
@@ -88,7 +88,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($picking->id)), $this->getMessage('Success'), 201);
         } catch (\Throwable $e) {
             return $this->errorResponse(
@@ -140,7 +140,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($id)), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
@@ -178,7 +178,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($id)), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
@@ -216,7 +216,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($id)), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
@@ -254,7 +254,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($id)), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(
@@ -292,7 +292,7 @@ class PickingOrderController extends Controller
                 'created_by' => ['employee' => ['person']],
                 'approved_audit',
                 'cancelled_audit',
-                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product']]],
+                'details' => ['quantities' => ['size'], 'dispatch_order_detail' => ['order_detail' => ['order', 'product' => ['trademark' => ['sizes']]]]],
             ])->findOrFail($picking->id)), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->errorResponse(

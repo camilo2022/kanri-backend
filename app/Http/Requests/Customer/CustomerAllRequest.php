@@ -26,7 +26,7 @@ class CustomerAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['customers.all'];
+        return ['customers.all', 'reports.view.visits'];
     }
 
     public function rules(): array

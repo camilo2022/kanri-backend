@@ -70,6 +70,13 @@ class EmployeeZoningAssignRequest extends FormRequest
                 return;
             }
 
+            // Si la zona maneja subzonas hay que seleccionar la subzona (con ella queda también la zona)
+            if ($this->input('model_type') === Zone::class && Zone::findOrFail($this->input('model_id'))->settings?->subzones) {
+                $validator->errors()->add('model_id', 'La zona tiene subzonas: selecciona la subzona.');
+
+                return;
+            }
+
             // Solo se asigna lo que atienden las sedes del empleado
             if (! app(EmployeeZoningService::class)->allowedIds(Employee::findOrFail($this->input('id')), $this->input('model_type'))->contains((int) $this->input('model_id'))) {
                 $validator->errors()->add('model_id', 'Las sedes del empleado no atienden esta zona o subzona.');

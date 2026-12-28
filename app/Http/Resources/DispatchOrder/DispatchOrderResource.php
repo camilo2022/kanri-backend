@@ -13,6 +13,7 @@ class DispatchOrderResource extends JsonResource
             'dispatch_order' => [
                 'id' => $this->id,
                 'uuid' => $this->uuid,
+                'pdf_url' => $this->pdfUrl(),
                 'headquarter_id' => $this->headquarter_id,
                 'consecutive' => $this->consecutive,
                 'branch_id' => $this->branch_id,

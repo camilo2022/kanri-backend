@@ -28,7 +28,7 @@ class BranchAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['branches.all'];
+        return ['branches.all', 'reports.view.visits'];
     }
 
     public function rules(): array

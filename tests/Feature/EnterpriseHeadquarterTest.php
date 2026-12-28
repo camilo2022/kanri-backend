@@ -293,6 +293,26 @@ class EnterpriseHeadquarterTest extends TestCase
         $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($other))->assertCreated();
     }
 
+    public function test_the_neighborhood_is_required_and_the_phone_is_optional(): void
+    {
+        $this->acting();
+        $without_phone = ['phone_country_id' => null, 'phone' => null];
+
+        $this->postJson('/api/enterprises/store', $this->enterprisePayload(['neighborhood' => null]))->assertStatus(422)->assertJsonValidationErrors('neighborhood');
+        $this->postJson('/api/enterprises/store', $this->enterprisePayload($without_phone + ['email' => null]))->assertCreated();
+
+        $enterprise = Enterprise::where('document', '900123456')->firstOrFail();
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise, ['neighborhood' => null]))->assertStatus(422)->assertJsonValidationErrors('neighborhood');
+        $this->postJson('/api/enterprises/headquarters/store', $this->headquarterPayload($enterprise))->assertCreated();
+
+        $headquarter = Headquarter::where('enterprise_id', $enterprise->id)->firstOrFail();
+        $this->putJson('/api/enterprises/headquarters/update/'.$headquarter->id, $without_phone)->assertOk();
+        $this->assertNull($headquarter->fresh()->phone_country_id);
+
+        // Un número sin indicativo no se acepta
+        $this->putJson('/api/enterprises/headquarters/update/'.$headquarter->id, ['phone_country_id' => null, 'phone' => '3001112233'])->assertStatus(422)->assertJsonValidationErrors('phone_country_id');
+    }
+
     public function test_the_code_must_be_uppercase(): void
     {
         $this->acting();

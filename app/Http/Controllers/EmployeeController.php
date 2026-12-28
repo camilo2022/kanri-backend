@@ -215,6 +215,10 @@ class EmployeeController extends Controller
                 ->when($request->boolean('with_trashed'), function ($query) {
                     return $query->withTrashed();
                 })
+                // Vendedores (con zonas) y mercaderistas (con sucursales de clientes)
+                ->when($request->boolean('commercial'), function ($query) {
+                    return $query->where(fn ($query) => $query->whereHas('zones')->orWhereHas('branches'));
+                })
                 ->when($request->has('with_user'), function ($query) use ($request) {
                     return $request->boolean('with_user')
                         ? $query->whereHas('user')
@@ -909,7 +913,7 @@ class EmployeeController extends Controller
      *     path="/employees/zoning/assign/{id}",
      *     tags={"Employees"},
      *     summary="Asignar una zona o una subzona a un empleado",
-     *     description="Se asigna de a una por petición. Al asignar una subzona se asigna también su zona. Al asignar una zona se asignan también sus subzonas que atienden las sedes del empleado. Solo se puede asignar lo que atienden las sedes del empleado. Si el empleado ya las tenía no pasa nada.",
+     *     description="Se asigna de a una por petición. Al asignar una subzona se asigna también su zona. Si la zona maneja subzonas hay que enviar la subzona. Solo se puede asignar lo que atienden las sedes del empleado. Si el empleado ya las tenía no pasa nada.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
      *     @OA\RequestBody(
@@ -942,10 +946,9 @@ class EmployeeController extends Controller
 
             if ($request->input('model_type') === Zone::class) {
 
-                $zone = Zone::with('subzones')->findOrFail($request->integer('model_id'));
+                $zone = Zone::findOrFail($request->integer('model_id'));
 
                 $employee->auditAttach('zones', collect([$zone->id])->diff($employee->zones()->pluck('subitems.id'))->all());
-                $employee->auditAttach('subzones', $zone->subzones->pluck('id')->intersect(app(EmployeeZoningService::class)->allowedIds($employee, Subzone::class))->diff($employee->subzones()->pluck('subitems.id'))->all());
 
             } else {
 

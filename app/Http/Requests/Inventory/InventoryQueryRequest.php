@@ -28,7 +28,7 @@ class InventoryQueryRequest extends FormRequest
     // Quien arma el detalle de un pedido consulta las unidades sin otro permiso
     public function permissions(): array
     {
-        return ['inventories.query', 'orders.details.store', 'orders.details.store.seller', 'orders.details.store.managed'];
+        return ['inventories.query', 'orders.store', 'orders.details.store', 'orders.details.store.seller', 'orders.details.store.managed'];
     }
 
     public function rules(): array

@@ -25,7 +25,7 @@ class OrderDetailStoreRequest extends FormRequest
 
     public function authorize(): bool
     {
-        $order = Order::find($this->input('order_id'));
+        $order = Order::find($this->integer('order_id'));
 
         $user = $this->user();
         $has = fn (string $name): bool => $user->getDirectPermissions()->contains('name', $name);
@@ -42,8 +42,8 @@ class OrderDetailStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'order_id' => ['required', 'numeric', 'exists:orders,id'],
-            'product_id' => ['required', 'integer', 'exists:products,id,deleted_at,NULL', 'unique:order_details,product_id,NULL,id,order_id,'.$this->input('order_id')],
+            'order_id' => ['required', 'integer', 'exists:orders,id'],
+            'product_id' => ['required', 'integer', 'exists:products,id,deleted_at,NULL', 'unique:order_details,product_id,NULL,id,order_id,'.$this->integer('order_id')],
             'warehouse_id' => ['required', 'integer', 'exists:subitems,id,deleted_at,NULL'],
             'quantities' => ['required', 'array', 'min:1'],
             'quantities.*.size_id' => ['required', 'integer', 'exists:subitems,id,deleted_at,NULL'],

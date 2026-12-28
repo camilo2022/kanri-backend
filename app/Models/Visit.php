@@ -7,6 +7,7 @@ use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
@@ -93,6 +94,12 @@ class Visit extends Model implements Auditable
         return $this->belongsTo(Branch::class)->withTrashed();
     }
 
+    /** Pedidos que se tomaron en la visita. */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(Order::class);
+    }
+
     public function scopeSearch(Builder $query, ?string $search = null): Builder
     {
         $search = trim((string) $search);
@@ -102,9 +109,13 @@ class Visit extends Model implements Auditable
 
         $term = Like::escape(preg_replace('/\s+/', ' ', $search));
 
-        return $query->whereHas('employee.person', function (Builder $person) use ($term) {
-            $person->where('document', 'LIKE', '%'.$term.'%')
-                ->orWhereRaw("CONCAT_WS(' ', names, last_names) LIKE ?", ['%'.$term.'%']);
+        return $query->whereHasMorph('visited', [Customer::class, Company::class, Branch::class], function (Builder $visited, string $type) use ($term) {
+            $visited->where('name', 'LIKE', '%'.$term.'%')
+                ->when($type === Company::class, fn (Builder $company) => $company->orWhere('document', 'LIKE', '%'.$term.'%')
+                    ->orWhereHas('customer', fn (Builder $customer) => $customer->where('name', 'LIKE', '%'.$term.'%')))
+                ->when($type === Branch::class, fn (Builder $branch) => $branch->orWhereHas('company', fn (Builder $company) => $company
+                    ->where('name', 'LIKE', '%'.$term.'%')->orWhere('document', 'LIKE', '%'.$term.'%')
+                    ->orWhereHas('customer', fn (Builder $customer) => $customer->where('name', 'LIKE', '%'.$term.'%'))));
         });
     }
 

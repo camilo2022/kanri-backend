@@ -50,8 +50,8 @@ class RankingService
         }
 
         return [
-            'companies' => $this->save(Company::class, Level::ITEM_ID, $company_levels),
-            'branches' => $this->save(Branch::class, Range::ITEM_ID, $branch_ranges),
+            'companies' => $this->saveLevels($company_levels),
+            'branches' => $this->saveRanges($branch_ranges),
         ];
     }
 
@@ -71,14 +71,30 @@ class RankingService
             ->map(fn ($quantity) => (int) $quantity);
     }
 
-    /** Deja a cada registro con su nivel o rango (id => subitem_id, null para quitarlo). Devuelve cuántos cambiaron. */
-    private function save(string $model_type, int $item_id, Collection $assigned): int
+    /** Deja a cada razón social con su nivel (id => level_id, null para quitarlo). Devuelve cuántas cambiaron. */
+    private function saveLevels(Collection $assigned): int
     {
-        $table = fn () => DB::table('model_has_subitems')->where('model_type', $model_type)
-            ->whereIn('subitem_id', DB::table('subitems')->where('item_id', $item_id)->select('id'));
+        $current = DB::table('companies')->pluck('level_id', 'id');
+        // Las que ya no se clasifican (inactivas) quedan sin nivel
+        $changed = $current->map(fn ($level_id, $id) => $assigned->get($id))->filter(fn ($level_id, $id) => $level_id !== $current->get($id));
+
+        foreach ($changed->groupBy(fn ($level_id) => $level_id, true) as $rows) {
+            foreach ($rows->chunk(1000) as $chunk) {
+                DB::table('companies')->whereIn('id', $chunk->keys())->update(['level_id' => $chunk->first()]);
+            }
+        }
+
+        return $changed->count();
+    }
+
+    /** Deja a cada sucursal con su rango (id => subitem_id, null para quitarlo). Devuelve cuántas cambiaron. */
+    private function saveRanges(Collection $assigned): int
+    {
+        $table = fn () => DB::table('model_has_subitems')->where('model_type', Branch::class)
+            ->whereIn('subitem_id', DB::table('subitems')->where('item_id', Range::ITEM_ID)->select('id'));
 
         $current = $table()->pluck('subitem_id', 'model_id');
-        // Los que ya no se clasifican (inactivos) quedan sin nivel ni rango
+        // Las que ya no se clasifican (inactivas) quedan sin rango
         $assigned = $assigned->union($current->diffKeys($assigned)->map(fn () => null));
         $changed = $assigned->filter(fn ($subitem_id, $id) => $subitem_id !== $current->get($id));
 
@@ -86,7 +102,7 @@ class RankingService
             $table()->whereIn('model_id', $chunk->keys())->delete();
 
             DB::table('model_has_subitems')->insert($chunk->filter()->map(fn ($subitem_id, $id) => [
-                'subitem_id' => $subitem_id, 'model_type' => $model_type, 'model_id' => $id,
+                'subitem_id' => $subitem_id, 'model_type' => Branch::class, 'model_id' => $id,
             ])->values()->all());
         }
 

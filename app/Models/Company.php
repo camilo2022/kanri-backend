@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
@@ -28,6 +27,7 @@ class Company extends Model implements Auditable
         'email',
         'phone_country_id',
         'phone',
+        'level_id',
         'settings',
     ];
 
@@ -61,12 +61,9 @@ class Company extends Model implements Auditable
         return $this->belongsTo(Country::class, 'phone_country_id');
     }
 
-    /**
-     * Nivel de la razón social (Diamante, Oro…). El nivel es el `subitem` en model_has_subitems y tiene uno solo.
-     */
-    public function level(): MorphToMany
+    public function level(): BelongsTo
     {
-        return $this->morphToMany(Level::class, 'model', 'model_has_subitems', 'model_id', 'subitem_id');
+        return $this->belongsTo(Level::class);
     }
 
     public function branches(): HasMany

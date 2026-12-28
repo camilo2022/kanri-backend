@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\PickingOrder;
 
+use App\Services\PickingOrderService;
 use Carbon\Carbon;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,7 +23,7 @@ class PickingOrderResource extends JsonResource
                 'cancelled_by' => $this->cancelled_audit?->user,
                 'cancelled_at' => $this->formatDate($this->cancelled_audit?->created_at),
                 // ¿Lo contado es igual a lo filtrado en todas las tallas?
-                'matches' => $this->details->every(fn ($detail) => $detail->quantities->every(fn ($row) => $row->quantity === $row->expected)),
+                'matches' => app(PickingOrderService::class)->matches($this->resource),
                 'details' => $this->details,
                 'dispatch_order' => $this->dispatch_order,
             ],

@@ -42,9 +42,9 @@ class EnterpriseStoreRequest extends FormRequest
             'legal_representative_id' => ['required', 'integer', 'exists:people,id,deleted_at,NULL'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
-            'neighborhood' => ['nullable', 'string', 'uppercase', 'max:100'],
-            'phone_country_id' => ['required', 'integer', 'exists:countries,id'],
-            'phone' => ['required', 'string', 'max:20'],
+            'neighborhood' => ['required', 'string', 'uppercase', 'max:100'],
+            'phone_country_id' => ['nullable', 'required_with:phone', 'integer', 'exists:countries,id'],
+            'phone' => ['nullable', 'string', 'max:20'],
             'logo' => ['sometimes', 'mimes:jpg,jpeg,png,webp,avif', 'max:10240', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
         ];
     }
@@ -69,7 +69,7 @@ class EnterpriseStoreRequest extends FormRequest
             }
 
             // Teléfono según las reglas de su país (un país sin reglas no se puede usar)
-            if (! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
+            if ($this->filled('phone') && ! $validator->errors()->has('phone_country_id') && ! $validator->errors()->has('phone')) {
                 if ($error = $service->phoneError($this->integer('phone_country_id'), (string) $this->input('phone'))) {
                     $validator->errors()->add('phone', $error);
                 }

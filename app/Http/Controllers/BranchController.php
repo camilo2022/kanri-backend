@@ -16,7 +16,6 @@ use App\Models\Branch;
 use App\Models\City;
 use App\Models\Department;
 use App\Services\BranchZoningService;
-use App\Services\MapService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Support\Facades\Auth;
@@ -355,57 +354,6 @@ class BranchController extends Controller
 
             return $this->successResponse(
                 new BranchResource($branch),
-                $this->getMessage('Success'),
-                200
-            );
-        } catch (\Throwable $e) {
-            return $this->errorResponse(
-                [
-                    'message' => $this->getMessage(class_basename($e)),
-                    'error' => $e->getMessage(),
-                ],
-                $this->getCode(class_basename($e))
-            );
-        }
-    }
-
-    /**
-     * @OA\Get(
-     *     path="/customers/companies/branches/geolocation",
-     *     tags={"Branches"},
-     *     summary="Sucursales con coordenadas para el mapa",
-     *     description="FeatureCollection de puntos (`[longitud, latitud]`) para el mapa. Solo trae las sucursales que el usuario ve por sus zonas y que tienen latitud y longitud. Acepta los mismos filtros de `all` (`company_id`, `search`).",
-     *     security={{"sanctum":{}}},
-     *     @OA\Parameter(name="company_id", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="search", in="query", required=false, @OA\Schema(type="string")),
-     *     @OA\Response(response=200, description="Sucursales cargadas correctamente"),
-     *     @OA\Response(response=422, description="Parámetros de consulta inválidos.", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
-     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
-     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
-     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
-     * )
-     */
-    public function geolocation(BranchAllRequest $request)
-    {
-        try {
-            $map = app(MapService::class);
-
-            $branches = app(BranchZoningService::class)->visibleTo(Branch::query(), Auth::user()?->employee)->with('company')
-                ->whereNotNull('latitude')->whereNotNull('longitude')
-                ->when($request->filled('company_id'), fn ($query) => $query->where('company_id', $request->integer('company_id')))
-                ->tap(fn ($query) => app(BranchZoningService::class)->inZone($query, $request->integer('zone_id') ?: null, $request->integer('subzone_id') ?: null))
-                ->when($request->filled('search'), fn ($query) => $query->search($request->input('search')))
-                ->get();
-
-            return $this->successResponse(
-                $map->collection($branches->map(fn ($branch) => $map->point($branch->latitude, $branch->longitude, [
-                    'id' => $branch->id,
-                    'code' => $branch->code,
-                    'name' => $branch->name,
-                    'address' => $branch->address,
-                    'company_id' => $branch->company_id,
-                    'company' => $branch->company?->name,
-                ]))->all()),
                 $this->getMessage('Success'),
                 200
             );

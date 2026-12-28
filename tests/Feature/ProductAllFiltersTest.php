@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Product;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\Support\MakesUsers;
 use Tests\TestCase;
@@ -20,5 +21,15 @@ class ProductAllFiltersTest extends TestCase
         $this->getJson('/api/products/all?with_trashed=false&original=true&with_orders=true&sheet_not_pending=true&per_page=5')->assertStatus(200);
         $this->getJson('/api/products/all?with_trashed=false&original=false&with_orders=0&per_page=5')->assertStatus(200);
         $this->getJson('/api/products/all?with_trashed=false&per_page=5')->assertStatus(200);
+    }
+
+    public function test_only_codes_returns_every_product_with_its_id_and_code(): void
+    {
+        $this->actingAs($this->makeUser(['products.all']), 'sanctum');
+
+        $products = $this->getJson('/api/products/all?with_trashed=false&only_codes=true')->assertStatus(200)->json('data.products');
+
+        $this->assertCount(Product::count(), $products);
+        $this->assertSame([], array_filter($products, fn ($product) => array_keys($product) !== ['id', 'code']));
     }
 }

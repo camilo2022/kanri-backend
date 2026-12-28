@@ -23,6 +23,16 @@ class BranchZoningService
     }
 
     /**
+     * Sucursales que un empleado puede visitar: las de sus zonas (vendedor) y las que tiene asociadas (mercaderista).
+     */
+    public function visitableBy(Builder $query, Employee $employee): Builder
+    {
+        return $query->where(fn (Builder $branches) => $branches
+            ->where(fn (Builder $zoned) => $this->visibleTo($zoned, $employee))
+            ->orWhereHas('employee', fn (Builder $assigned) => $assigned->whereKey($employee->id)));
+    }
+
+    /**
      * Una ciudad con subzona se ve si el empleado tiene esa subzona; una ciudad con zona pero sin subzona, si tiene la zona.
      * Una sucursal sin ciudad (solo departamento o país) no tiene zona: la ve todo empleado con zonas.
      * Un empleado sin zonas asignadas (o un usuario sin empleado) no ve nada.

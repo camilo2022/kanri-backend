@@ -1,0 +1,191 @@
+{
+    "name": "REPORTE DE VISITAS",
+    "description": "VISITAS DE LOS VENDEDORES Y MERCADERISTAS POR CORRERÍA, CON LO VISITADO, LA HORA DE LLEGADA Y DE SALIDA, EL RESULTADO Y LAS OBSERVACIONES",
+    "permission": "reports.view.visits",
+    "settings": {
+        "model": "App\\Models\\Visit",
+        "fields": {
+            "visit": {
+                "label": "Visita",
+                "fields": {
+                    "collection": {
+                        "label": "Correría",
+                        "data_key": "collection"
+                    },
+                    "scheduled_date": {
+                        "label": "Fecha programada",
+                        "data_key": "scheduled_date"
+                    },
+                    "status": {
+                        "label": "Estado",
+                        "data_key": "status"
+                    },
+                    "started_at": {
+                        "label": "Inicio",
+                        "data_key": "started_at"
+                    },
+                    "ended_at": {
+                        "label": "Fin",
+                        "data_key": "ended_at"
+                    },
+                    "duration": {
+                        "label": "Duración",
+                        "data_key": "duration"
+                    },
+                    "distance": {
+                        "label": "Distancia a la sucursal (m)",
+                        "data_key": "distance"
+                    },
+                    "observations": {
+                        "label": "Observaciones",
+                        "data_key": "observations"
+                    }
+                }
+            },
+            "seller": {
+                "label": "Vendedor",
+                "fields": {
+                    "seller": {
+                        "label": "Vendedor",
+                        "data_key": "seller"
+                    },
+                    "seller_document": {
+                        "label": "Documento",
+                        "data_key": "employee.person.document"
+                    },
+                    "seller_position": {
+                        "label": "Cargo",
+                        "data_key": "employee.position.name"
+                    }
+                }
+            },
+            "visited": {
+                "label": "Lo visitado",
+                "fields": {
+                    "visited_type": {
+                        "label": "Tipo",
+                        "data_key": "visited_type"
+                    },
+                    "customer": {
+                        "label": "Cliente",
+                        "data_key": "customer"
+                    },
+                    "company": {
+                        "label": "Razón social",
+                        "data_key": "company"
+                    },
+                    "branch": {
+                        "label": "Sucursal",
+                        "data_key": "branch"
+                    },
+                    "city": {
+                        "label": "Ciudad",
+                        "data_key": "city"
+                    },
+                    "visited_branch": {
+                        "label": "Sucursal donde estuvo",
+                        "data_key": "visited_branch"
+                    }
+                }
+            }
+        },
+        "filters": {
+            "App\\Models\\Collection": {
+                "data": "collections",
+                "type": "select",
+                "label": "Correría",
+                "data_key": "collection_id",
+                "calculated": true,
+                "required": true,
+                "required_export": true,
+                "show_by_default": true
+            },
+            "App\\Models\\Employee": {
+                "data": "employees",
+                "type": "select",
+                "label": "Vendedor",
+                "data_key": "employee_id",
+                "params": {
+                    "commercial": true
+                },
+                "show_by_default": true
+            },
+            "visit_status": {
+                "data": "visit_statuses",
+                "type": "select",
+                "label": "Estado",
+                "data_key": "status",
+                "options": [
+                    {
+                        "label": "Pendiente",
+                        "value": "Pendiente"
+                    },
+                    {
+                        "label": "Programada",
+                        "value": "Programada"
+                    },
+                    {
+                        "label": "En curso",
+                        "value": "En curso"
+                    },
+                    {
+                        "label": "Efectiva",
+                        "value": "Efectiva"
+                    },
+                    {
+                        "label": "Inefectiva",
+                        "value": "Inefectiva"
+                    },
+                    {
+                        "label": "Cancelada",
+                        "value": "Cancelada"
+                    }
+                ],
+                "show_by_default": true
+            },
+            "scheduled_date": {
+                "data": "scheduled_date",
+                "type": "date_range",
+                "label": "Fecha programada",
+                "data_key": "scheduled_date",
+                "required_export": false,
+                "show_by_default": true
+            },
+            "App\\Models\\Customer": {
+                "data": "customers",
+                "type": "morph",
+                "label": "Cliente",
+                "data_key": "visited",
+                "morph": {
+                    "App\\Models\\Customer": "id",
+                    "App\\Models\\Company": "customer_id",
+                    "App\\Models\\Branch": "company.customer_id"
+                },
+                "show_by_default": true
+            },
+            "App\\Models\\Company": {
+                "data": "companies",
+                "type": "morph",
+                "label": "Razón social",
+                "data_key": "visited",
+                "morph": {
+                    "App\\Models\\Company": "id",
+                    "App\\Models\\Branch": "company_id"
+                },
+                "show_by_default": true
+            },
+            "App\\Models\\Branch": {
+                "data": "branches",
+                "type": "morph",
+                "label": "Sucursal",
+                "data_key": "visited",
+                "morph": {
+                    "App\\Models\\Branch": "id"
+                },
+                "show_by_default": true
+            }
+        },
+        "paginate": true,
+        "service": "App\\Services\\VisitReportService"
+    }
+}

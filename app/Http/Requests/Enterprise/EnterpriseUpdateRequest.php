@@ -47,9 +47,9 @@ class EnterpriseUpdateRequest extends FormRequest
             'legal_representative_id' => ['sometimes', 'required', 'integer', 'exists:people,id,deleted_at,NULL'],
             'email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
             'address' => ['sometimes', 'required', 'string', 'max:255'],
-            'neighborhood' => ['sometimes', 'nullable', 'string', 'uppercase', 'max:100'],
-            'phone_country_id' => ['sometimes', 'required', 'integer', 'exists:countries,id'],
-            'phone' => ['sometimes', 'required', 'string', 'max:20'],
+            'neighborhood' => ['sometimes', 'required', 'string', 'uppercase', 'max:100'],
+            'phone_country_id' => ['sometimes', 'nullable', 'required_with:phone', 'integer', 'exists:countries,id'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:20'],
             'logo' => ['sometimes', 'mimes:jpg,jpeg,png,webp,avif', 'max:10240', 'dimensions:max_width='.File::MAX_IMAGE_SIDE.',max_height='.File::MAX_IMAGE_SIDE],
         ];
     }
@@ -112,7 +112,9 @@ class EnterpriseUpdateRequest extends FormRequest
                 $country_id = $this->has('phone_country_id') ? $this->integer('phone_country_id') : (int) $record?->phone_country_id;
                 $phone = $this->has('phone') ? (string) $this->input('phone') : (string) $record?->phone;
 
-                if (! $country_id) {
+                if ($phone === '') {
+                    // Sin teléfono: no hay nada que validar
+                } elseif (! $country_id) {
                     $validator->errors()->add('phone_country_id', 'No tiene país del teléfono: envíalo también.');
                 } elseif ($error = $contact->phoneError($country_id, $phone)) {
                     $validator->errors()->add('phone', $error);

@@ -30,10 +30,15 @@ class OrderCollection extends ResourceCollection
                     'observation_seller' => $item->observation_seller,
                     'observation_managed' => $item->observation_managed,
                     'details_count' => $item->details_count,
+                    // Unidades de todas las referencias, en cualquier estado
+                    'units' => (int) $item->quantities_sum_quantity,
                     'created_at' => $this->formatDate($item->created_at),
                     'updated_at' => $this->formatDate($item->updated_at),
+                    'pdf_url' => $item->pdfUrl(),
                     'branch' => $item->branch,
                     'creator' => $item->created_by,
+                    'status_managed_by' => $item->status_managed_audit?->user,
+                    'details' => $item->details,
                 ];
             }),
             'meta' => [

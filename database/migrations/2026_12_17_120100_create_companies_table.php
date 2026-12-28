@@ -3,6 +3,7 @@
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\DocumentType;
+use App\Models\Level;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -23,6 +24,7 @@ return new class extends Migration
             $table->string('email')->nullable()->comment('Correo');
             $table->foreignIdFor(Country::class, 'phone_country_id')->nullable()->comment('País del teléfono')->constrained('countries')->cascadeOnUpdate()->restrictOnDelete();
             $table->string('phone')->nullable()->comment('Teléfono');
+            $table->foreignIdFor(Level::class)->nullable()->comment('Nivel')->constrained()->cascadeOnUpdate()->nullOnDelete();
             $table->json('settings')->nullable()->comment('Configuración comercial');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de actualización');

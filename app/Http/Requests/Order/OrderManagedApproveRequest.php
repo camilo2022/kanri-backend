@@ -3,7 +3,7 @@
 namespace App\Http\Requests\Order;
 
 use App\Models\Order;
-use App\Models\OrderDetail;
+use App\Services\OrderDetailTransitionService;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -68,13 +68,10 @@ class OrderManagedApproveRequest extends FormRequest
                 return;
             }
 
-            // Aprobar o autorizar también continúa una aprobación parcial
-            if (! in_array($order->status_managed, [Order::PENDING, Order::APPROVED, Order::AUTHORIZED], true)) {
-                $validator->errors()->add('id', 'El pedido ya fue gestionado por cartera.');
-
-                return;
+            // Uno suspendido, rechazado o cancelado se reactiva; uno ya aprobado se completa si le quedan referencias pendientes
+            if (app(OrderDetailTransitionService::class)->approvable($order)->isEmpty()) {
+                $validator->errors()->add('id', 'El pedido no tiene referencias por aprobar.');
             }
-
         });
     }
 

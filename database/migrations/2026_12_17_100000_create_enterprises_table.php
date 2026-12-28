@@ -23,8 +23,8 @@ return new class extends Migration
             $table->foreignIdFor(Country::class)->comment('País')->constrained()->onUpdate('cascade')->onDelete('cascade');
             $table->foreignIdFor(Person::class, 'legal_representative_id')->comment('Representante legal')->constrained('people')->cascadeOnUpdate()->restrictOnDelete();
             $table->string('email')->nullable()->comment('Correo');
-            $table->string('address')->nullable()->comment('Dirección');
-            $table->string('neighborhood', 100)->nullable()->comment('Barrio');
+            $table->string('address')->comment('Dirección');
+            $table->string('neighborhood', 100)->comment('Barrio');
             $table->foreignIdFor(Country::class, 'phone_country_id')->nullable()->comment('País del teléfono')->constrained('countries')->cascadeOnUpdate()->restrictOnDelete();
             $table->string('phone')->nullable()->comment('Teléfono');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación');

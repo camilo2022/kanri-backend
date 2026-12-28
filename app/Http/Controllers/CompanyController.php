@@ -100,7 +100,7 @@ class CompanyController extends Controller
     public function all(CompanyAllRequest $request)
     {
         try {
-            $companies = Company::with(['customer', 'document_type', 'phone_country', 'level'])
+            $companies = Company::with(['customer', 'document_type' => ['person_type'], 'phone_country', 'level'])
                 ->when($request->filled('customer_id'), fn ($query) => $query->where('customer_id', $request->integer('customer_id')))
                 ->when($request->filled('zone_id') || $request->filled('subzone_id'), fn ($query) => $query->whereHas('branches', fn ($branches) => app(BranchZoningService::class)->inZone($branches, $request->integer('zone_id') ?: null, $request->integer('subzone_id') ?: null)))
                 ->when($request->filled('search'), function ($query) use ($request) {
@@ -148,7 +148,7 @@ class CompanyController extends Controller
     public function find(CompanyFindRequest $request, $id)
     {
         try {
-            $company = Company::with(['customer', 'document_type', 'phone_country', 'level', 'branches'])->withTrashed()->findOrFail($id);
+            $company = Company::with(['customer', 'document_type' => ['person_type'], 'phone_country', 'level', 'branches'])->withTrashed()->findOrFail($id);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -193,7 +193,7 @@ class CompanyController extends Controller
             $company->phone_country_id = $request->integer('phone_country_id');
             $company->save();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+            $company->load(['customer', 'document_type' => ['person_type'], 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -246,7 +246,7 @@ class CompanyController extends Controller
 
             $company->save();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+            $company->load(['customer', 'document_type' => ['person_type'], 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -294,7 +294,7 @@ class CompanyController extends Controller
             $company->settings = $request->mergedSettings();
             $company->save();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+            $company->load(['customer', 'document_type' => ['person_type'], 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -333,7 +333,7 @@ class CompanyController extends Controller
             $company = Company::findOrFail($id);
             $company->delete();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+            $company->load(['customer', 'document_type' => ['person_type'], 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),
@@ -372,7 +372,7 @@ class CompanyController extends Controller
             $company = Company::withTrashed()->findOrFail($id);
             $company->restore();
 
-            $company->load(['customer', 'document_type', 'phone_country', 'level', 'branches']);
+            $company->load(['customer', 'document_type' => ['person_type'], 'phone_country', 'level', 'branches']);
 
             return $this->successResponse(
                 new CompanyResource($company),

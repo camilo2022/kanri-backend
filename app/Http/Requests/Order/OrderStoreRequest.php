@@ -112,18 +112,20 @@ class OrderStoreRequest extends FormRequest
                 return;
             }
 
-            // La visita es del empleado y de este cliente
+            // La visita es del empleado y de este cliente: se puede pedir para cualquiera de sus razones sociales y sucursales
             if ($this->filled('visit_id')) {
                 $visit = Visit::with('visited')->findOrFail($this->integer('visit_id'));
                 $branch = Branch::findOrFail($this->integer('branch_id'));
 
                 if ($visit->employee_id !== $employee->id) {
                     $validator->errors()->add('visit_id', 'La visita es de otro empleado.');
-                } elseif (! (match ($visit->visited_type) {
-                    Branch::class => $visit->visited_id === $branch->id,
-                    Company::class => $visit->visited_id === $branch->company_id,
-                    default => $visit->visited_id === $branch->company->customer_id,
-                })) {
+                } elseif (! in_array($visit->status, [Visit::IN_PROGRESS, Visit::EFFECTIVE], true) || $visit->ended_at) {
+                    $validator->errors()->add('visit_id', 'La visita no está en curso.');
+                } elseif ($branch->company->customer_id !== match ($visit->visited_type) {
+                    Branch::class => $visit->visited->company->customer_id,
+                    Company::class => $visit->visited->customer_id,
+                    default => $visit->visited_id,
+                }) {
                     $validator->errors()->add('visit_id', 'La visita no es de este cliente.');
                 }
             }

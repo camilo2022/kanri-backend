@@ -5,9 +5,9 @@ namespace App\Http\Requests\Visit;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Customer;
-use App\Models\Employee;
 use App\Services\BranchZoningService;
 use App\Services\PermissionService;
+use App\Services\VisitService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -43,7 +43,6 @@ class VisitStoreRequest extends FormRequest
         };
 
         return [
-            'employee_id' => ['nullable', 'numeric', 'exists:employees,id,deleted_at,NULL'],
             'visited_type' => ['required', 'string', 'in:'.implode(',', [Customer::class, Company::class, Branch::class])],
             'visited_id' => ['required', 'integer', ...($table ? ['exists:'.$table.',id,deleted_at,NULL'] : [])],
             'scheduled_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -53,7 +52,6 @@ class VisitStoreRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'employee_id' => 'Empleado',
             'visited_type' => 'Tipo de lo visitado',
             'visited_id' => 'Lo visitado',
             'scheduled_date' => 'Fecha programada',
@@ -74,30 +72,31 @@ class VisitStoreRequest extends FormRequest
                 return;
             }
 
-            $employee = Employee::find($this->integer('employee_id') ?: $this->user()->employee_id);
+            $employee = $this->user()->employee;
 
             if (! $employee) {
-                $validator->errors()->add('employee_id', 'Indica el empleado que hace la visita.');
+                $validator->errors()->add('visited_id', 'Tu usuario no tiene un empleado asociado para programar visitas.');
 
                 return;
             }
 
-            // Sin el permiso para programar a cualquiera, solo programa su propia ruta
-            if (! $this->user()->getDirectPermissions()->contains('name', 'visits.store') && $employee->id !== $this->user()->employee_id) {
-                $validator->errors()->add('employee_id', 'Solo puedes programar visitas de tu propia ruta.');
+            $visited_type = $this->input('visited_type');
+
+            if (! in_array($visited_type, app(VisitService::class)->visitedTypes($employee), true)) {
+                $validator->errors()->add('visited_type', 'Solo puedes programar visitas a tus sucursales.');
 
                 return;
             }
 
-            // Una sucursal se visita si está en las zonas del empleado
-            if ($this->input('visited_type') === Branch::class && ! app(BranchZoningService::class)->visibleTo(Branch::whereKey($this->integer('visited_id')), $employee)->exists()) {
-                $validator->errors()->add('visited_id', 'La sucursal no está en las zonas del empleado.');
+            // Un cliente o una razón social se visita si tiene al menos una sucursal que el empleado pueda visitar
+            $branches = Branch::query()
+                ->when($visited_type === Branch::class, fn ($query) => $query->whereKey($this->integer('visited_id')))
+                ->when($visited_type === Company::class, fn ($query) => $query->where('company_id', $this->integer('visited_id')))
+                ->when($visited_type === Customer::class, fn ($query) => $query->whereHas('company', fn ($company) => $company->where('customer_id', $this->integer('visited_id'))));
+
+            if (! app(BranchZoningService::class)->visitableBy($branches, $employee)->exists()) {
+                $validator->errors()->add('visited_id', 'No está en tus zonas ni entre tus sucursales.');
             }
         });
-    }
-
-    protected function passedValidation()
-    {
-        $this->merge(['employee_id' => $this->integer('employee_id') ?: $this->user()->employee_id]);
     }
 }

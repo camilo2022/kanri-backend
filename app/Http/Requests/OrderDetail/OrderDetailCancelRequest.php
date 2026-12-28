@@ -29,7 +29,7 @@ class OrderDetailCancelRequest extends FormRequest
         $has = fn (string $name): bool => $user->getDirectPermissions()->contains('name', $name);
 
         return app(PermissionService::class)->authorize($this->user(), $this->permissions())
-            && (! $order || $has('orders.details.cancel') || ($has('orders.details.cancel.seller') && $order->created_by?->id === $user->id) || ($has('orders.details.cancel.managed') && $order->status_seller === Order::APPROVED));
+            && (! $order || $has('orders.details.cancel') || ($has('orders.details.cancel.seller') && $order->status_seller === Order::PENDING && $order->created_by?->id === $user->id) || ($has('orders.details.cancel.managed') && $order->status_seller === Order::APPROVED));
     }
 
     public function permissions(): array

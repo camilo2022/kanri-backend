@@ -64,6 +64,8 @@ class ModulesAndSubmodulesSeeder extends Seeder
                     ['name' => 'Tipologías', 'url' => '/typologies', 'icon' => 'FaTypo3', 'permission' => 'typologies.all'],
                     ['name' => 'Tipos de Parada', 'url' => '/stop_types', 'icon' => 'FaStopCircle', 'permission' => 'stop_types.all'],
                     ['name' => 'Reglas', 'url' => '/rules', 'icon' => 'FaRuler', 'permission' => 'rules.all'],
+                    ['name' => 'Transportadoras', 'url' => '/carriers', 'icon' => 'FaShippingFast', 'permission' => 'carriers.all'],
+                    ['name' => 'Tipos de Empaque', 'url' => '/package_types', 'icon' => 'FaBoxOpen', 'permission' => 'package_types.all'],
                 ],
             ],
             [
@@ -83,10 +85,26 @@ class ModulesAndSubmodulesSeeder extends Seeder
                 ],
             ],
             [
-                'module' => ['name' => 'Comercial', 'icon' => 'FaStore'],
+                'module' => ['name' => 'Organización', 'icon' => 'FaSitemap'],
                 'submodules' => [
                     ['name' => 'Empresas', 'url' => '/enterprises', 'icon' => 'FaBuilding', 'permission' => 'enterprises.all'],
-                    ['name' => 'Sedes', 'url' => '/headquarters', 'icon' => 'FaMapMarkerAlt', 'permission' => 'headquarters.all'],
+                    ['name' => 'Bodegas', 'url' => '/warehouses', 'icon' => 'FaWarehouse', 'permission' => 'warehouses.all'],
+                    ['name' => 'Zonas', 'url' => '/zones', 'icon' => 'FaMap', 'permission' => 'zones.all'],
+                    ['name' => 'Clientes', 'url' => '/customers', 'icon' => 'FaHandshake', 'permission' => 'customers.all'],
+                    ['name' => 'Niveles', 'url' => '/levels', 'icon' => 'FaLayerGroup', 'permission' => 'levels.all'],
+                    ['name' => 'Rangos', 'url' => '/ranges', 'icon' => 'FaChartBar', 'permission' => 'ranges.all'],
+                ],
+            ],
+            [
+                'module' => ['name' => 'Comercial', 'icon' => 'FaStore'],
+                'submodules' => [
+                    ['name' => 'Visitas', 'url' => '/visits', 'icon' => 'FaRoute', 'permission' => 'visits.all.seller'],
+                    ['name' => 'Mapas', 'url' => '/maps', 'icon' => 'FaMapMarked', 'permission' => 'geolocations.all'],
+                    ['name' => 'Presupuestos', 'url' => '/budgets', 'icon' => 'FaBullseye', 'permission' => 'budgets.all'],
+                    ['name' => 'Inventario', 'url' => '/inventories', 'icon' => 'FaClipboardList', 'permission' => 'inventories.all'],
+                    ['name' => 'Pedidos', 'url' => '/orders', 'icon' => 'FaShoppingCart', 'permission' => 'orders.seller'],
+                    ['name' => 'Filtro', 'url' => '/filter', 'icon' => 'FaFilter', 'permission' => 'filter.references'],
+                    ['name' => 'O. de Despacho', 'url' => '/dispatch_orders', 'icon' => 'FaTruck', 'permission' => 'dispatch_orders.all'],
                 ],
             ],
             [

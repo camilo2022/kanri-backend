@@ -13,10 +13,10 @@ class InventoryCollection extends ResourceCollection
             'inventories' => $this->collection->map(function ($inventory) {
                 return [
                     'id' => $inventory->id,
-                    'warehouse' => $inventory->warehouse?->only(['id', 'name']),
+                    'warehouse' => $inventory->warehouse?->only(['id', 'name', 'settings']),
                     'product' => $inventory->product?->only(['id', 'code']),
                     'size' => $inventory->size?->only(['id', 'name']),
-                    'color' => $inventory->color?->only(['id', 'name']),
+                    'color' => $inventory->color?->only(['id', 'name', 'settings']),
                     'quantity' => $inventory->quantity,
                     'updated_at' => $this->formatDate($inventory->updated_at),
                 ];

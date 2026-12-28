@@ -58,8 +58,8 @@ class OrderSellerPendingRequest extends FormRequest
 
             $order = Order::findOrFail($this->input('id'));
 
-            if ($order->status_seller !== Order::APPROVED) {
-                $validator->errors()->add('id', 'Solo se devuelve a pendiente un pedido aprobado por el vendedor.');
+            if ($order->status_seller === Order::PENDING) {
+                $validator->errors()->add('id', 'El pedido ya está pendiente.');
             } elseif ($order->status_managed !== Order::PENDING) {
                 $validator->errors()->add('id', 'Cartera ya gestionó el pedido: no se puede devolver a pendiente.');
             }

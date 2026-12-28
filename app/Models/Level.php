@@ -6,6 +6,7 @@ use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use OwenIt\Auditing\Auditable as Auditing;
@@ -71,9 +72,9 @@ class Level extends Model implements Auditable
     /**
      * Razones sociales que tienen este nivel.
      */
-    public function companies(): MorphToMany
+    public function companies(): HasMany
     {
-        return $this->morphedByMany(Company::class, 'model', 'model_has_subitems', 'subitem_id', 'model_id');
+        return $this->hasMany(Company::class);
     }
 
     public function scopeSearch(Builder $query, ?string $search = null): Builder

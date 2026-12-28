@@ -38,6 +38,7 @@ class VisitResource extends JsonResource
                 'employee' => $this->employee,
                 'visited' => $this->visited,
                 'branch' => $this->branch,
+                'orders' => $this->orders,
             ],
         ];
     }

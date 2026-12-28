@@ -48,6 +48,7 @@ class CityController extends Controller
      *         description="Departamento del que se listan las ciudades.",
      *         @OA\Schema(type="integer", example=5)
      *     ),
+     *     @OA\Parameter(name="zone_id", in="query", required=false, description="Solo las ciudades de esta zona y las que no tienen zona.", @OA\Schema(type="integer")),
      *     @OA\Parameter(ref="#/components/parameters/Search"),
      *     @OA\Parameter(
      *         name="column",
@@ -84,7 +85,9 @@ class CityController extends Controller
     public function all(CityAllRequest $request, $department_id)
     {
         try {
-            $cities = City::where('department_id', $request->integer('department_id'))
+            $cities = City::with(['zone', 'subzone'])->where('department_id', $request->integer('department_id'))
+                // Solo las ciudades de la zona y las que no tienen zona
+                ->when($request->filled('zone_id'), fn ($query) => $query->where(fn ($q) => $q->whereDoesntHave('zone')->orWhereHas('zone', fn ($zone) => $zone->whereKey($request->integer('zone_id')))))
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
                 })

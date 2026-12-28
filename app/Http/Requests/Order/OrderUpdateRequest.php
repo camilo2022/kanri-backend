@@ -28,7 +28,7 @@ class OrderUpdateRequest extends FormRequest
         $has = fn (string $name): bool => $user->getDirectPermissions()->contains('name', $name);
 
         return app(PermissionService::class)->authorize($this->user(), $this->permissions())
-            && (! $order || $has('orders.update') || ($has('orders.update.seller') && $order->created_by?->id === $user->id) || ($has('orders.update.managed') && $order->status_seller === Order::APPROVED));
+            && (! $order || $has('orders.update') || ($has('orders.update.seller') && ! $this->exists('observation_managed') && $order->created_by?->id === $user->id) || ($has('orders.update.managed') && $order->status_seller === Order::APPROVED));
     }
 
     public function permissions(): array
@@ -43,6 +43,7 @@ class OrderUpdateRequest extends FormRequest
             'dispatch_type' => ['sometimes', 'required', 'string', 'in:'.implode(',', Order::dispatch_types())],
             'dispatch_date' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
             'observation_seller' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'observation_managed' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
     }
 
@@ -53,6 +54,7 @@ class OrderUpdateRequest extends FormRequest
             'dispatch_type' => 'Tipo de despacho',
             'dispatch_date' => 'Fecha de despacho',
             'observation_seller' => 'Observación',
+            'observation_managed' => 'Observación de cartera',
         ];
     }
 
@@ -64,6 +66,20 @@ class OrderUpdateRequest extends FormRequest
             }
 
             $order = Order::findOrFail($this->input('id'));
+
+            // Cartera corrige su observación después de aprobar; lo demás del pedido ya no se cambia
+            if ($this->exists('observation_managed')) {
+                if ($order->status_seller !== Order::APPROVED || ! in_array($order->status_managed, [Order::APPROVED, Order::AUTHORIZED], true)) {
+                    $validator->errors()->add('observation_managed', 'La observación de cartera se cambia cuando cartera ya aprobó el pedido.');
+                } elseif ($this->hasAny(['dispatch_type', 'dispatch_date', 'observation_seller'])) {
+                    $validator->errors()->add('id', 'De un pedido aprobado solo se cambia la observación de cartera.');
+                } elseif (app(PartialUpdateService::class)->unchanged($order, $this->only(['observation_managed']))) {
+                    $validator->errors()->add('fields', 'No hiciste ningún cambio para actualizar.');
+                }
+
+                return;
+            }
+
             if ($order->status_seller !== Order::PENDING) {
                 $validator->errors()->add('id', 'Solo se puede editar un pedido pendiente.');
 

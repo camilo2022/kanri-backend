@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Location\City;
 
 use App\Models\City;
+use App\Models\Zone;
 use App\Services\PermissionService;
 
 use Illuminate\Contracts\Validation\Validator;
@@ -34,6 +35,7 @@ class CityAllRequest extends FormRequest
     {
         return [
             'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'zone_id' => ['nullable', 'integer', 'exists:subitems,id,deleted_at,NULL,item_id,'.Zone::ITEM_ID],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -46,6 +48,7 @@ class CityAllRequest extends FormRequest
     {
         return [
             'department_id' => 'Departamento',
+            'zone_id' => 'Zona',
             'per_page' => 'Registros por pagina.',
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\DispatchOrder;
 use App\Models\DispatchOrderDetail;
+use App\Models\Order;
 use App\Models\OrderDetail;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -172,17 +173,23 @@ class DispatchOrderTransitionService
         return $this->changeLine($line_id, DispatchOrderDetail::CANCELLED);
     }
 
-    /**
-     * Regla de cartera: cuando cartera cancela, suspende o rechaza una referencia comprometida, su línea activa en la orden de
-     * despacho pasa a Pendiente en cualquier estado en que esté; con facturas registradas no se puede. La referencia la
-     * cambia el llamador.
-     */
-    public function releaseLines(OrderDetail $detail): void
+    /** Regla de cartera: al suspender, rechazar o cancelar una referencia comprometida, su línea activa se cancela en la orden de despacho. */
+    public function cancelLines(OrderDetail $detail): void
     {
         foreach ($detail->dispatch_lines()->whereIn('status', DispatchOrderDetail::committing_statuses())->get() as $line) {
-            $line->status = DispatchOrderDetail::PENDING;
+            $line->status = DispatchOrderDetail::CANCELLED;
             $line->save();
         }
+    }
+
+    /** Mensaje si cartera ya no puede suspender, rechazar o cancelar el pedido: no le quedan referencias de esos estados o alguna está en una orden de despacho con facturas. */
+    public function managedOrderError(Order $order, array $statuses): ?string
+    {
+        if (in_array($order->status_managed, [Order::APPROVED, Order::AUTHORIZED], true) && ! $order->details()->whereIn('status', $statuses)->exists()) {
+            return 'El pedido no tiene referencias por gestionar.';
+        }
+
+        return $order->details()->where('status', OrderDetail::COMMITTED)->get()->map(fn (OrderDetail $detail) => $this->invoicedLineError($detail))->filter()->first();
     }
 
     private function changeLine(int $line_id, string $to): DispatchOrderDetail

@@ -586,6 +586,7 @@ class RolesAndPermissionsSeeder extends Seeder
                     ['name' => 'reports.view.sales', 'title' => 'Visualizar reporte de ventas', 'description' => 'Permite visualizar el reporte de ventas (referencias pedidas por correría, con tallas, cliente y vendedor)'],
                     ['name' => 'reports.view.dispatch_orders', 'title' => 'Visualizar reporte de despachos', 'description' => 'Permite visualizar el reporte de órdenes de despacho con sus referencias, tallas, guía y quién hizo cada paso'],
                     ['name' => 'reports.view.budgets', 'title' => 'Visualizar reporte de presupuesto', 'description' => 'Permite visualizar el reporte de presupuesto por correría, vendedor, marca y sucursal, con las unidades pedidas en cada estado'],
+                    ['name' => 'reports.view.visits', 'title' => 'Visualizar reporte de visitas', 'description' => 'Permite visualizar el reporte de visitas de los vendedores y mercaderistas por correría'],
                 ],
             ],
             [
@@ -842,6 +843,9 @@ class RolesAndPermissionsSeeder extends Seeder
                     ['name' => 'orders.managed_authorize', 'title' => 'Autorizar pedido (cartera)', 'description' => 'Permite autorizar en cartera, y así habilitar el despacho de cualquier pedido.'],
                     ['name' => 'orders.managed_authorize.seller', 'title' => 'Autorizar pedido (cartera) (propios)', 'description' => 'Permite autorizar en cartera, y así habilitar el despacho de los pedidos que creó.'],
                     ['name' => 'orders.managed_authorize.managed', 'title' => 'Autorizar pedido (cartera) (aprobados por el vendedor)', 'description' => 'Permite autorizar en cartera, y así habilitar el despacho de los pedidos aprobados por el vendedor.'],
+                    ['name' => 'orders.managed_suspend', 'title' => 'Suspender pedido (cartera)', 'description' => 'Permite suspender un pedido en cartera de cualquier pedido.'],
+                    ['name' => 'orders.managed_suspend.seller', 'title' => 'Suspender pedido (cartera) (propios)', 'description' => 'Permite suspender un pedido en cartera de los pedidos que creó.'],
+                    ['name' => 'orders.managed_suspend.managed', 'title' => 'Suspender pedido (cartera) (aprobados por el vendedor)', 'description' => 'Permite suspender un pedido en cartera de los pedidos aprobados por el vendedor.'],
                     ['name' => 'orders.managed_reject', 'title' => 'Rechazar pedido (cartera)', 'description' => 'Permite rechazar un pedido en cartera de cualquier pedido.'],
                     ['name' => 'orders.managed_reject.seller', 'title' => 'Rechazar pedido (cartera) (propios)', 'description' => 'Permite rechazar un pedido en cartera de los pedidos que creó.'],
                     ['name' => 'orders.managed_reject.managed', 'title' => 'Rechazar pedido (cartera) (aprobados por el vendedor)', 'description' => 'Permite rechazar un pedido en cartera de los pedidos aprobados por el vendedor.'],

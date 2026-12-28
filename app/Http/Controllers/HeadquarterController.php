@@ -205,7 +205,7 @@ class HeadquarterController extends Controller
             $headquarter->location_id = $request->integer('location_id');
             $headquarter->address = $request->input('address');
             $headquarter->neighborhood = $request->input('neighborhood');
-            $headquarter->phone_country_id = $request->integer('phone_country_id');
+            $headquarter->phone_country_id = $request->input('phone_country_id');
             $headquarter->phone = $request->input('phone');
             $headquarter->settings = $request->input('settings');
             $headquarter->save();
@@ -249,13 +249,13 @@ class HeadquarterController extends Controller
         try {
             $headquarter = Headquarter::findOrFail($id);
 
-            foreach (['enterprise_id', 'location_id', 'phone_country_id'] as $field) {
+            foreach (['enterprise_id', 'location_id'] as $field) {
                 if ($request->has($field)) {
                     $headquarter->{$field} = $request->integer($field);
                 }
             }
 
-            foreach (['code', 'name', 'location_type', 'address', 'neighborhood', 'phone', 'settings'] as $field) {
+            foreach (['code', 'name', 'location_type', 'address', 'neighborhood', 'phone_country_id', 'phone', 'settings'] as $field) {
                 if ($request->has($field)) {
                     $headquarter->{$field} = $request->input($field);
                 }

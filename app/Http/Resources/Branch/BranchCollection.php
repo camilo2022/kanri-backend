@@ -34,7 +34,7 @@ class BranchCollection extends ResourceCollection
                     'deleted_at' => $this->formatDate($item->deleted_at),
                     'location_type' => array_search($item->location_type, LocationService::LOCATION_TYPES, true) ?: null,
                     'location' => $item->location instanceof City
-                        ? $item->location->setRelation('zone', $item->location->zone?->first())->setRelation('subzone', $item->location->subzone?->first())
+                        ? [...$item->location->toArray(), 'zone' => $item->location->zone->first(), 'subzone' => $item->location->subzone->first()]
                         : $item->location,
                     'company' => $item->company,
                     'phone_country' => $item->phone_country,

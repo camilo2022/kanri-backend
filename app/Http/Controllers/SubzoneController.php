@@ -96,7 +96,7 @@ class SubzoneController extends Controller
     {
         try {
             $subzones = Subzone::with(['item', 'zone'])
-                ->when($zone_id, fn ($query) => $query->whereHas('zone', fn ($zone) => $zone->where('subitems.id', $zone_id)))
+                ->when($zone_id, fn ($query) => $query->whereHas('zone', fn ($zone) => $zone->whereKey($zone_id)))
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
                 })

@@ -12,7 +12,8 @@ class ReportDateRangeService
     /**
      * Errores del rango de fechas de un reporte de fuente calculada (trazabilidad, productividad, inventario), por clave de
      * error. Cada borde debe ser una fecha válida (AAAA-MM-DD); la inicial no puede ser mayor que la final y el rango no
-     * pasa de MAX_DAYS días. Con $required (descarga a Excel) los dos bordes son obligatorios.
+     * pasa de MAX_DAYS días. Con $required (descarga a Excel) los dos bordes son obligatorios,
+     * salvo en un filtro con required_export en false.
      *
      * @return array<string, string>
      */
@@ -36,7 +37,7 @@ class ReportDateRangeService
                 $value = $range[$edge] ?? null;
 
                 if (blank($value)) {
-                    if ($required) {
+                    if ($required && ($config->required_export ?? true)) {
                         $errors["filters.$key.$edge"] = 'Es obligatorio';
                     }
 

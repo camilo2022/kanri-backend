@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Employee;
 use App\Models\User;
 use App\Models\Visit;
 
@@ -12,6 +15,16 @@ use App\Models\Visit;
 class VisitService
 {
     public function __construct(private GeolocationService $geolocation) {}
+
+    /**
+     * Qué puede visitar un empleado: el vendedor (con zonas) un cliente, una razón social o una sucursal; la mercaderista, solo sus sucursales.
+     *
+     * @return array<int, class-string>
+     */
+    public function visitedTypes(Employee $employee): array
+    {
+        return $employee->zones()->exists() ? [Customer::class, Company::class, Branch::class] : [Branch::class];
+    }
 
     /**
      * Las visitas se inician, cierran y comentan solo por el empleado que las hace.

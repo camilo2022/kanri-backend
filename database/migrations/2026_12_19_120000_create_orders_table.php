@@ -25,7 +25,7 @@ return new class extends Migration
             $table->foreignIdFor(Collection::class)->comment('Colección (correría) en la que se creó el pedido')->constrained('subitems')->cascadeOnUpdate()->restrictOnDelete();
             $table->foreignIdFor(Visit::class)->nullable()->comment('Visita en la que se tomó el pedido')->constrained()->cascadeOnUpdate()->nullOnDelete();
             $table->enum('status_seller', ['Pendiente', 'Aprobado', 'Cancelado'])->default('Pendiente')->comment('Estado del vendedor');
-            $table->enum('status_managed', ['Pendiente', 'Aprobado', 'Autorizado', 'Rechazado', 'Cancelado'])->default('Pendiente')->comment('Estado de gestión (cartera)');
+            $table->enum('status_managed', ['Pendiente', 'Aprobado', 'Autorizado', 'Suspendido', 'Rechazado', 'Cancelado'])->default('Pendiente')->comment('Estado de gestión (cartera)');
             $table->enum('dispatch_type', ['Inmediato', 'Antes', 'Después'])->default('Inmediato')->comment('Cuándo se despacha: Inmediato, Antes o Después de la fecha');
             $table->date('dispatch_date')->nullable()->comment('Fecha de despacho (Antes o Después)');
             $table->text('observation_seller')->nullable()->comment('Observación comercial');

@@ -67,7 +67,7 @@ class VisitStartRequest extends FormRequest
                 $validator->errors()->add('id', $error);
             }
 
-            if (Visit::where('employee_id', $visit->employee_id)->where('status', Visit::IN_PROGRESS)->exists()) {
+            if (Visit::where('employee_id', $visit->employee_id)->whereIn('status', [Visit::IN_PROGRESS, Visit::EFFECTIVE])->whereNull('ended_at')->exists()) {
                 $validator->errors()->add('id', 'Ya tienes una visita en curso: ciérrala antes de iniciar otra.');
             }
         });

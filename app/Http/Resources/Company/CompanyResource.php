@@ -23,7 +23,7 @@ class CompanyResource extends JsonResource
                 'customer' => $this->customer,
                 'document_type' => $this->document_type,
                 'phone_country' => $this->phone_country,
-                'level' => $this->level->first(),
+                'level' => $this->level,
                 'branches' => $this->branches,
             ],
         ];
