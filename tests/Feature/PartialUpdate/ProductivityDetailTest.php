@@ -13,6 +13,7 @@ use App\Models\Rule;
 use App\Models\Size;
 use App\Models\Stop;
 use App\Models\Subprocess;
+use App\Models\Supply;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
@@ -153,6 +154,10 @@ class ProductivityDetailTest extends TestCase
         $received = $this->make('MovementDetail', ['movement_id' => $movement->id, 'status' => MovementDetail::APPROVED]);
         $this->make('MovementDetailQuantity', ['movement_detail_id' => $received->id, 'size_id' => $sizes[1]->id, 'quantity' => 60]);
         $this->make('MovementDetailQuantity', ['movement_detail_id' => $received->id, 'size_id' => $sizes[2]->id, 'quantity' => 40]);
+
+        // Sin rollos asignados el lote no se programa en el primer proceso
+        $roll = Supply::create(['name' => 'ZTEST ROLLO '.$consecutive, 'description' => 'ZTEST ROLLO', 'settings' => ['values' => ['meters' => 100]]]);
+        $this->make('ProductionOrderDetail', ['production_order_id' => $order->id, 'model_type' => Supply::class, 'model_id' => $roll->id, 'settings' => ['quantity' => 100]]);
 
         return $order;
     }

@@ -237,6 +237,7 @@ class ProductionOrder extends Model implements Auditable
         $candidates = static::query()
             ->programmableIn($process_id)
             ->notWorkedIn($process)
+            ->withRollsFor($process)
             ->get();
 
         return $query->whereIn('production_orders.id', $service->chainPendingIds($process, $service->workstationsOf($process), $candidates));
@@ -313,9 +314,19 @@ class ProductionOrder extends Model implements Auditable
         $candidates = static::query()
             ->programmableIn($process_id)
             ->notWorkedIn($process)
+            ->withRollsFor($process)
             ->get();
 
         return $query->whereIn('production_orders.id', app(ProductivityDetailService::class)->programmableIds($process, $workstation, $candidates, $pending_previous));
+    }
+
+    /**
+     * En el primer proceso, solo los lotes con algún rollo asignado: la tela se define antes de cortar
+     * (ProductivityDetailService::rollsError lo valida al programar y al iniciar). En los demás procesos no filtra.
+     */
+    public function scopeWithRollsFor(Builder $query, Process $process): Builder
+    {
+        return $process->isFirst() ? $query->whereHas('rolls') : $query;
     }
 
     /**

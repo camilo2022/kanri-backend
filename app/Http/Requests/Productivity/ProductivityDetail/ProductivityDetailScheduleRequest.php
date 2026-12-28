@@ -111,6 +111,12 @@ class ProductivityDetailScheduleRequest extends FormRequest
                     continue;
                 }
 
+                if ($error = $service->rollsError($production_order, $process)) {
+                    $validator->errors()->add("production_orders.$index", $error);
+
+                    continue;
+                }
+
                 if ($service->lotUnitsIn($production_order, $process) < 1) {
                     $validator->errors()->add("production_orders.$index", 'La orden de producción no tiene unidades en las tallas que hoy tiene la marca: no se puede trabajar.');
                 }

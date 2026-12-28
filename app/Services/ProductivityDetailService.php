@@ -2539,6 +2539,18 @@ class ProductivityDetailService
     }
 
     /**
+     * Mensaje si el lote no tiene rollos asignados y el proceso es el primero, o null. La tela se define antes de cortar: sin
+     * rollos el lote no se programa ni se inicia ahí, y así al finalizar siempre hay tela utilizada que registrar. En los
+     * procesos siguientes no se pregunta (el lote ya pasó por el primero; lo migrado puede no tener rollos).
+     */
+    public function rollsError(ProductionOrder $production_order, Process $process): ?string
+    {
+        return $process->isFirst() && ! $production_order->rolls()->exists()
+            ? 'El lote no tiene rollos asignados: asígnalos en la orden de producción antes de trabajarlo.'
+            : null;
+    }
+
+    /**
      * Por qué no se puede programar el lote en este puesto del primer proceso, o null.
      */
     public function lotScheduleError(Productivity $shift, ProductionOrder $production_order, Model $workstation, Process $process, int $people, ?int $except_id = null): ?string

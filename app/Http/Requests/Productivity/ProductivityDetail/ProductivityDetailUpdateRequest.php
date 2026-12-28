@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Productivity\ProductivityDetail;
 
+use App\Models\Employee;
 use App\Models\Operation;
 use App\Models\Process;
 use App\Models\ProductionOrder;
@@ -9,7 +10,6 @@ use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\Subprocess;
 use App\Models\TechnicalSheetDetail;
-use App\Models\Employee;
 use App\Services\PartialUpdateService;
 use App\Services\PermissionService;
 use App\Services\ProcessAccessService;
@@ -203,6 +203,12 @@ class ProductivityDetailUpdateRequest extends FormRequest
             // El lote debe haber llegado al proceso y tener unidades por hacer en el paso de la ficha del puesto
             // Por lote (se mide por lote o crea el ingreso) o por unidades, según la configuración del puesto
             $by_lot = $service->schedulesByLot($process, $workstation);
+
+            if ($error = $service->rollsError($production_order, $process)) {
+                $validator->errors()->add('production_order_id', $error);
+
+                return;
+            }
 
             if ($by_lot && ($error = $service->lotScheduleError($shift, $production_order, $workstation, $process, count($this->input('employees')), $ignore_id))) {
                 $validator->errors()->add('production_order_id', $error);

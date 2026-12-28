@@ -120,6 +120,12 @@ class ProductivityDetailStartRequest extends FormRequest
                 return;
             }
 
+            if ($error = $service->rollsError($production_order, $process)) {
+                $validator->errors()->add('production_order', $error);
+
+                return;
+            }
+
             // El proceso debe estar «En revisión» o «Aprobado» en la ficha técnica de la referencia (si sigue «Pendiente»,
             // aún no hay información para producir)
             $ready = TechnicalSheetDetail::where('technical_sheet_id', $production_order->technical_sheet_id)

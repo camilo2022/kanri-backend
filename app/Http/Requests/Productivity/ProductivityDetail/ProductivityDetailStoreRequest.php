@@ -107,6 +107,7 @@ class ProductivityDetailStoreRequest extends FormRequest
 
             if (! $service->schedulable($process, $workstation)) {
                 $validator->errors()->add('model_id', "{$workstation->name} no se programa: se mide por lote o registra sus unidades al finalizar.");
+
                 return;
             }
 
@@ -123,7 +124,6 @@ class ProductivityDetailStoreRequest extends FormRequest
 
                 return;
             }
-
 
             $ready = TechnicalSheetDetail::where('technical_sheet_id', $production_order->technical_sheet_id)
                 ->where('model_type', Process::class)
@@ -147,6 +147,12 @@ class ProductivityDetailStoreRequest extends FormRequest
             // El lote debe haber llegado al proceso y tener unidades por hacer en el paso de la ficha del puesto
             // Por lote (se mide por lote o crea el ingreso) o por unidades, según la configuración del puesto
             $by_lot = $service->schedulesByLot($process, $workstation);
+
+            if ($error = $service->rollsError($production_order, $process)) {
+                $validator->errors()->add('production_order_id', $error);
+
+                return;
+            }
 
             if ($by_lot && ($error = $service->lotScheduleError($shift, $production_order, $workstation, $process, count($this->input('employees')), null))) {
                 $validator->errors()->add('production_order_id', $error);

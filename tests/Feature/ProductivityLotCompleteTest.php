@@ -36,6 +36,8 @@ class ProductivityLotCompleteTest extends TestCase
 
     private ProductionOrderDetail $curve;
 
+    private ProductionOrderDetail $roll;
+
     private int $size_id;
 
     private string $token;
@@ -73,8 +75,9 @@ class ProductivityLotCompleteTest extends TestCase
         $this->shift->save();
 
         $this->worker = $this->employee(['workstation_id' => $this->station->id]);
+        $this->roll = $this->makeRoll();
 
-        $this->user = $this->makeUser(['productivity.workstation', 'movements.approve', 'movements.decline', 'movements.find']);
+        $this->user = $this->makeUser(['productivity.workstation', 'movements.approve', 'movements.decline', 'movements.cancel', 'movements.find']);
         $this->user->processes()->sync([$this->process->id]);
         $this->actingAs($this->user, 'sanctum');
     }
@@ -112,6 +115,7 @@ class ProductivityLotCompleteTest extends TestCase
     {
         return $this->postJson("/api/productivity/details/workstation/{$this->token}/finish", array_merge(
             ['quantities' => [['production_order_detail_id' => $this->curve->id, 'size_id' => $this->size_id, 'quantity' => $units]]],
+            ['rolls' => [['production_order_detail_id' => $this->roll->id, 'used' => 10]]],
             $lot_complete === null ? [] : ['lot_complete' => $lot_complete],
         ));
     }
@@ -127,6 +131,14 @@ class ProductivityLotCompleteTest extends TestCase
 
     private function resolve(string $action, MovementDetail $movement_detail): void
     {
+        // Un ingreso de productividad ya no se rechaza por la API (solo se aprueba). El rechazo se pone sobre el registro para
+        // seguir cubriendo que reabre el lote: es lo que usará la anulación con permiso y motivo
+        if ($action === 'decline') {
+            $movement_detail->update(['status' => MovementDetail::DECLINED]);
+
+            return;
+        }
+
         $route = Route::getRoutes()->getByAction("App\\Http\\Controllers\\MovementController@{$action}");
 
         $this->postJson('/'.$route->uri(), ['movement_detail_id' => $movement_detail->id])->assertOk();
@@ -261,7 +273,7 @@ class ProductivityLotCompleteTest extends TestCase
         $this->start()->assertCreated();
         $row = ['production_order_detail_id' => $this->curve->id, 'size_id' => $this->size_id, 'quantity' => 2];
 
-        $this->postJson("/api/productivity/details/workstation/{$this->token}/finish", ['quantities' => [$row, $row]])
+        $this->postJson("/api/productivity/details/workstation/{$this->token}/finish", ['quantities' => [$row, $row], 'rolls' => [['production_order_detail_id' => $this->roll->id, 'used' => 10]]])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['quantities.1.size_id'])
             ->assertJsonMissingValidationErrors(['quantities.0.size_id']);
@@ -271,6 +283,51 @@ class ProductivityLotCompleteTest extends TestCase
         $this->assertFalse(MovementDetail::where('model_type', ProductivityDetail::class)->where('model_id', $work->id)->exists());
 
         $this->finish(4)->assertOk();
+    }
+
+    public function test_an_intake_from_productivity_is_only_approved_never_declined_cancelled_or_left_in_zero(): void
+    {
+        $intake = $this->register(2, false);
+        $route = fn (string $action) => '/'.Route::getRoutes()->getByAction("App\\Http\\Controllers\\MovementController@{$action}")->uri();
+
+        $this->postJson($route('decline'), ['movement_detail_id' => $intake->id, 'observation' => 'NO COINCIDE'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.movement_detail_id.0', 'Este ingreso viene de productividad: las unidades ya se trabajaron y no se puede rechazar. Apruébalo con las unidades que realmente hay.');
+        $this->postJson($route('cancel'), ['movement_detail_id' => $intake->id])->assertStatus(422)->assertJsonValidationErrors(['movement_detail_id']);
+        $this->postJson($route('approve'), ['movement_detail_id' => $intake->id, 'quantities' => [['size_id' => $this->size_id, 'quantity' => 0]]])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.quantities.0', 'Este ingreso viene de productividad: las unidades ya se trabajaron. Debe recibir al menos una unidad.');
+
+        $this->assertSame(MovementDetail::PENDING, $intake->fresh()->status);
+        $this->assertSame(2, $this->pending());
+    }
+
+    public function test_approving_with_less_units_leaves_the_difference_pending(): void
+    {
+        $intake = $this->register(3, false);
+        $this->assertSame(1, $this->pending());
+        $route = '/'.Route::getRoutes()->getByAction('App\\Http\\Controllers\\MovementController@approve')->uri();
+
+        $this->postJson($route, ['movement_detail_id' => $intake->id, 'quantities' => [['size_id' => $this->size_id, 'quantity' => 2]]])->assertOk();
+
+        $this->assertSame(MovementDetail::APPROVED, $intake->fresh()->status);
+        $this->assertSame(4, $this->stored(), 'el lote sigue abierto: la curva es la planeada');
+        $this->assertSame(2, $this->pending(), 'se contaron 2 de las 3 registradas: quedan 2 de las 4 por registrar');
+        $this->start()->assertCreated();
+    }
+
+    public function test_a_lot_without_rolls_is_not_started_in_the_first_process(): void
+    {
+        $this->roll->forceDelete();
+
+        $this->start()
+            ->assertStatus(422)
+            ->assertJsonPath('errors.production_order.0', 'El lote no tiene rollos asignados: asígnalos en la orden de producción antes de trabajarlo.');
+        $this->assertNotNull($this->service->rollsError($this->order, $this->process));
+
+        $this->makeRoll();
+        $this->assertNull($this->service->rollsError($this->order->fresh(), $this->process));
+        $this->start()->assertCreated();
     }
 
     public function test_a_lot_whose_records_have_no_mark_is_recalculated_as_before(): void

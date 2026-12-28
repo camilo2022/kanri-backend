@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Movement;
 
 use App\Models\MovementDetail;
+use App\Models\ProductivityDetail;
 use App\Services\PermissionService;
 use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
@@ -57,6 +58,17 @@ class MovementDeclineRequest extends FormRequest
 
             // Rechazar no crea ni mueve unidades: el traslado ya se validó al guardarse, solo debe seguir pendiente
             $movement_detail = MovementDetail::find($this->input('movement_detail_id'));
+
+            // Rechazar es no recibir lo que otro proceso envía. El ingreso que crea productividad no lo envía nadie: son
+            // unidades que el proceso ya trabajó, así que solo se aprueba (completo o con menos unidades)
+            if ($movement_detail && $movement_detail->model_type === ProductivityDetail::class) {
+                $validator->errors()->add(
+                    'movement_detail_id',
+                    'Este ingreso viene de productividad: las unidades ya se trabajaron y no se puede rechazar. Apruébalo con las unidades que realmente hay.'
+                );
+
+                return;
+            }
 
             if ($movement_detail && $movement_detail->status !== MovementDetail::PENDING) {
                 $validator->errors()->add(

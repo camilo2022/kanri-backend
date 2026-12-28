@@ -192,6 +192,14 @@ class MovementApproveRequest extends FormRequest
                         );
                     }
 
+                    // El ingreso de productividad no se rechaza, y aprobarlo en cero sería rechazarlo: recibe al menos una unidad
+                    if ($movement_detail->model_type === ProductivityDetail::class && $received_total < 1) {
+                        $validator->errors()->add(
+                            'quantities',
+                            'Este ingreso viene de productividad: las unidades ya se trabajaron. Debe recibir al menos una unidad.'
+                        );
+                    }
+
                     foreach ($received_quantities as $index => $quantity) {
                         $quantity_id = $quantity['id'] ?? null;
                         $size_id = $quantity['size_id'] ?? null;

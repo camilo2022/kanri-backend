@@ -8,11 +8,13 @@ use App\Models\MovementDetailQuantity;
 use App\Models\Process;
 use App\Models\Product;
 use App\Models\ProductionOrder;
+use App\Models\ProductionOrderDetail;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\ProductivityDetailModel;
 use App\Models\Rule;
 use App\Models\Subprocess;
+use App\Models\Supply;
 use App\Models\TechnicalSheetDetail;
 use Illuminate\Support\Str;
 
@@ -99,6 +101,19 @@ trait MakesProductionLot
 
         $this->rule = $this->make('Rule', ['name' => 'ZTEST REGLA LOTE', 'description' => null, 'settings' => ['capacities' => [['people' => 1, 'time' => 30, 'time_unit' => 'seg']]]]);
         $this->rule->related(Process::class)->sync([$this->process->id]);
+    }
+
+    /** Rollo de tela asignado al lote (sin él, el lote no se programa ni se inicia en el primer proceso). */
+    protected function makeRoll(float $meters = 100): ProductionOrderDetail
+    {
+        $supply = Supply::create(['name' => 'ZTEST ROLLO '.Str::upper(Str::random(8)), 'description' => 'ZTEST ROLLO', 'settings' => ['values' => ['meters' => $meters]]]);
+
+        return ProductionOrderDetail::create([
+            'production_order_id' => $this->order->id,
+            'model_type' => Supply::class,
+            'model_id' => $supply->id,
+            'settings' => ['quantity' => $meters],
+        ]);
     }
 
     /** Trabajo iniciado en el puesto del lote, sin empleados ni producido. */

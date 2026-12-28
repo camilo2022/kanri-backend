@@ -55,7 +55,7 @@ class MovementCancelRequest extends FormRequest
             if ($movement_detail && $movement_detail->model_type !== Movement::class) {
                 $validator->errors()->add(
                     'movement_detail_id',
-                    'Un ingreso de productividad no se puede cancelar: el proceso que lo recibe lo rechaza.'
+                    'Este ingreso viene de productividad: las unidades ya se trabajaron y no se puede cancelar. Apruébalo con las unidades que realmente hay.'
                 );
             } elseif ($movement_detail && ! app(ProcessAccessService::class)->allows($this->user(), [$movement_detail->model?->model_id])) {
                 // Cancelar lo hace el proceso que envía: el del movimiento de origen del traslado

@@ -7,6 +7,7 @@ use App\Models\MovementDetail;
 use App\Models\MovementDetailQuantity;
 use App\Models\Process;
 use App\Models\ProductionOrder;
+use App\Services\ProductivityDetailService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\MakesPeople;
@@ -30,6 +31,7 @@ class ProductionOrderChainPendingTest extends TestCase
 
         config(['audit.console' => true]);
         $this->makeLot();
+        $this->makeRoll();
         $this->actingAs($this->makeUser(['technical_sheets.production_orders.all', 'productivity.workstation']), 'sanctum');
     }
 
@@ -131,7 +133,10 @@ class ProductionOrderChainPendingTest extends TestCase
         $before = $this->make('Process', ['name' => 'ZTEST PROCESO ANTERIOR', 'description' => 'ZTEST', 'settings' => ['in_production_order' => true]]);
         $this->process->before_processes()->sync([$before->id]);
 
-        $this->assertTrue($this->offered(), 'recibió 100 y no ha enviado nada');
+        $this->order->rolls()->get()->each->forceDelete();
+
+        $this->assertTrue($this->offered(), 'recibió 100 y no ha enviado nada; en un proceso posterior los rollos no cuentan');
+        $this->assertNull(app(ProductivityDetailService::class)->rollsError($this->order, $this->process->fresh()));
 
         $this->intakeElsewhere(60, $this->movement);
         $this->assertTrue($this->offered(), 'envió 60 y le quedan 40');
@@ -141,6 +146,18 @@ class ProductionOrderChainPendingTest extends TestCase
 
         $this->makeWork();
         $this->assertTrue($this->offered(), 'con un registro en el puesto se revisa como siempre');
+    }
+
+    public function test_in_the_first_process_a_lot_without_rolls_is_not_offered(): void
+    {
+        $this->removeIntake();
+        $this->assertNotNull($this->listed());
+        $this->assertTrue($this->offered());
+
+        $this->order->rolls()->get()->each->forceDelete();
+
+        $this->assertNull($this->listed(), 'sin rollos asignados no se ofrece para programar en el primer proceso');
+        $this->assertFalse($this->offered());
     }
 
     public function test_the_workstation_screen_can_skip_the_list_of_references(): void
