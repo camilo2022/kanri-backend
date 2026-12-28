@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Productivity;
 
-use App\Models\Productivity;
 use App\Models\Process;
+use App\Models\Productivity;
 use App\Services\PermissionService;
 use App\Services\ProcessAccessService;
 use Illuminate\Contracts\Validation\Validator;
@@ -88,6 +88,13 @@ class ProductivityStoreRequest extends FormRequest
                 $validator->errors()->add('settings.goal_hour', 'Es obligatorio cuando el proceso se mide por lotes.');
             }
         });
+    }
+
+    public function messages(): array
+    {
+        return [
+            'end_time.after' => 'La hora de fin debe ser posterior a la hora de inicio.',
+        ];
     }
 
     public function attributes(): array

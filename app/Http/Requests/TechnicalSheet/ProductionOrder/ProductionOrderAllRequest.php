@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\TechnicalSheet\ProductionOrder;
 
-use App\Models\ProductionOrder;
-
 use App\Models\Operation;
 use App\Models\Process;
+use App\Models\ProductionOrder;
 use App\Models\Subprocess;
 use App\Services\PermissionService;
 use Illuminate\Contracts\Validation\Validator;
@@ -59,8 +58,12 @@ class ProductionOrderAllRequest extends FormRequest
             'chain' => ['nullable', 'boolean'],
             // Cronograma de producción: cada ficha con la tipología de cada proceso
             'with_typologies' => ['nullable', 'boolean'],
-            'start_date' => ['required_without_all:technical_sheet_id,process_id', 'nullable', 'date'],
-            'end_date' => ['required_without_all:technical_sheet_id,process_id', 'nullable', 'date', 'after_or_equal:start_date'],
+            'start_date' => ['required_without_all:technical_sheet_id,process_id', 'nullable', 'string', 'date'],
+            // after_or_equal lee start_date tal como llega: con una lista (start_date[]=1) revienta en vez de fallar
+            'end_date' => array_merge(
+                ['required_without_all:technical_sheet_id,process_id', 'nullable', 'string', 'date'],
+                is_string($this->input('start_date')) ? ['after_or_equal:start_date'] : []
+            ),
         ];
     }
 

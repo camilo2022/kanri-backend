@@ -219,6 +219,13 @@ class ProductivityUpdateRequest extends FormRequest
         }
     }
 
+    public function messages(): array
+    {
+        return [
+            'end_time.after' => 'La hora de fin debe ser posterior a la hora de inicio.',
+        ];
+    }
+
     public function attributes(): array
     {
         return [

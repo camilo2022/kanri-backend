@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MovementDetail;
 use App\Models\MovementDetailQuantity;
 use App\Models\Operation;
 use App\Models\ProductionOrder;
@@ -131,12 +132,18 @@ class ProductivityReportService
     protected function metrics(ProductivityDetail $detail): array
     {
         // Sin +1 (REVISIÓN CORTE registra la curva al finalizar): las unidades son las del ingreso que creó el registro
+        // Los ingresos rechazados o cancelados no cuentan: esas unidades no entraron
         $registered = (int) MovementDetailQuantity::whereNotNull('size_id')
-            ->whereHas('movement_detail', fn ($query) => $query->where('model_type', ProductivityDetail::class)->where('model_id', $detail->id))
+            ->whereHas('movement_detail', fn ($query) => $query
+                ->where('model_type', ProductivityDetail::class)
+                ->where('model_id', $detail->id)
+                ->whereNotIn('status', [MovementDetail::DECLINED, MovementDetail::CANCELLED]))
             ->sum('quantity');
         $summary = $this->service->summary($detail, $detail->end ?? now(), $registered ?: null);
         $by_units = $this->service->detailMeasuredByUnits($detail);
         $goal = $detail->settings->scheduled->units ?? null;
+        // El registro que solo cerró el lote (sin unidades) no hizo prendas: su tiempo no entra en la eficiencia
+        $closes = $this->service->closesLot($detail);
         $units = $by_units ? (int) $summary['units'] : ($goal ?? $this->service->lotUnitsIn($detail->production_order, $detail->productivity->model));
 
         return [
@@ -148,10 +155,10 @@ class ProductivityReportService
             'total_minutes' => $summary['duration_minutes'],
             'stop_minutes' => $summary['stop_minutes'],
             'worked_minutes' => round($summary['duration_minutes'] - $summary['stop_minutes'], 2),
-            'person_minutes' => $summary['worked_minutes'],
+            'person_minutes' => $closes ? 0 : $summary['worked_minutes'],
             'units' => $units,
             'standard_unit' => $by_units && ($standard = $this->service->standardMinutes($detail, $summary['people'])) !== null ? round($standard, 2) : null,
-            'standard_earned' => $summary['standard_minutes'],
+            'standard_earned' => $closes ? 0 : $summary['standard_minutes'],
             'goal' => $goal !== null ? (int) $goal : null,
         ];
     }

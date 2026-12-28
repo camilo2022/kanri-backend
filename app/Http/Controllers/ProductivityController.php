@@ -285,12 +285,12 @@ class ProductivityController extends Controller
         try {
             return $this->successResponse(
                 new ProductivityResource(Productivity::with([
-                    'model' => ['before_processes', 'employees' => ['person'], 'subprocesses' => ['employees' => ['person'], 'after_subprocesses', 'operations' => ['employees' => ['person'], 'after_operations', 'after_subprocesses']]],
+                    'model' => ['before_processes', 'employees:id,person_id,workstation_id' => ['person:id,names,last_names'], 'subprocesses' => ['employees:id,person_id,workstation_id' => ['person:id,names,last_names'], 'after_subprocesses', 'operations' => ['employees:id,person_id,workstation_id' => ['person:id,names,last_names'], 'after_operations', 'after_subprocesses']]],
                     'productivity_details' => [
                         'model',
                         'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['production_order_detail_quantities']],
                         'rule',
-                        'employees' => ['person'],
+                        'employees:id,person_id' => ['person:id,names,last_names'],
                         'stops',
                         'produced_quantities',
                         'movement_details' => ['movement_detail_quantities'],

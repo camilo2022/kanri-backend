@@ -10,7 +10,6 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
-
 class ProductivityDetailWorkstationRequest extends FormRequest
 {
     protected function failedValidation(Validator $validator)
@@ -37,6 +36,8 @@ class ProductivityDetailWorkstationRequest extends FormRequest
         return [
             'token' => ['required', 'string', 'uuid'],
             'productivity_detail_id' => ['nullable', 'integer'],
+            // false: sin la lista de referencias para elegir (refrescar el trabajo en curso, abrir Finalizar)
+            'references' => ['nullable', 'boolean'],
         ];
     }
 

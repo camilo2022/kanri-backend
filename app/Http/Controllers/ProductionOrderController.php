@@ -546,6 +546,11 @@ class ProductionOrderController extends Controller
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });
 
+            // Programación en cadena: su selector solo usa la referencia, el lote y la fecha planeada
+            if ($request->boolean('chain') && $request->filled('process_id')) {
+                return $this->successResponse($this->chainReferences($production_orders, $request->integer('process_id')), $this->getMessage('Success'), 200);
+            }
+
             // Cronograma de producción: solo lo que pinta, para que un rango de años responda
             if ($request->boolean('with_typologies')) {
                 return $this->successResponse($this->schedule($production_orders), $this->getMessage('Success'), 200);
@@ -623,6 +628,44 @@ class ProductionOrderController extends Controller
                 $this->getCode(class_basename($e))
             );
         }
+    }
+
+    /**
+     * Los lotes de $query como los lee la Programación en cadena (CORTE): la referencia, la letra y la fecha planeada en el
+     * proceso. Sin tiempo estimado ni puestos anteriores (esa pantalla no los usa) y sin armar el lote completo: con el
+     * listado normal, cada lote costaba varias consultas y la lista no respondía.
+     */
+    private function chainReferences($query, int $process_id): array
+    {
+        $production_orders = $query->toBase()->get(['production_orders.id', 'production_orders.technical_sheet_id', 'production_orders.cut']);
+
+        $technical_sheets = TechnicalSheet::with(['product:id,code'])
+            ->select('id', 'product_id')
+            ->whereIntegerInRaw('id', $production_orders->pluck('technical_sheet_id')->unique())
+            ->get()
+            ->keyBy('id');
+
+        // Fecha que Gestión de Producción le puso al lote en este proceso: la programación la muestra, no obliga
+        $planned = ProductionOrderDetail::query()
+            ->whereIntegerInRaw('production_order_id', $production_orders->pluck('id'))
+            ->where('model_type', Process::class)
+            ->where('model_id', $process_id)
+            ->toBase()
+            ->get(['production_order_id', 'settings'])
+            ->keyBy('production_order_id');
+
+        $rows = $production_orders->map(fn ($production_order) => [
+            'id' => $production_order->id,
+            'technical_sheet_id' => $production_order->technical_sheet_id,
+            'cut' => $production_order->cut,
+            'technical_sheet' => $technical_sheets->get($production_order->technical_sheet_id)?->toArray(),
+            'planned_date' => ($detail = $planned->get($production_order->id)) ? (json_decode((string) $detail->settings)->date ?? null) : null,
+        ]);
+
+        return [
+            'production_orders' => $rows->all(),
+            'meta' => ['pagination' => ['total' => $rows->count(), 'count' => $rows->count(), 'per_page' => $rows->count(), 'current_page' => 1, 'total_pages' => 1]],
+        ];
     }
 
     /**

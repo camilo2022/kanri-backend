@@ -3,9 +3,9 @@
 namespace App\Http\Requests\Productivity\ProductivityDetail;
 
 use App\Services\PermissionService;
-use Carbon\Carbon;
 use App\Services\ProductivityDetailService;
 use App\Services\RollRedistributionService;
+use Carbon\Carbon;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -17,6 +17,8 @@ use Illuminate\Http\Exceptions\HttpResponseException;
  */
 class ProductivityDetailFinishRequest extends FormRequest
 {
+    private ?bool $lot_complete = null;
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
@@ -47,6 +49,8 @@ class ProductivityDetailFinishRequest extends FormRequest
             'quantities.*.quantity' => ['required', 'integer', 'min:0', 'max:100000'],
             // Puestos que digitan el total al finalizar (sin +1)
             'units' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            // Puesto que registra la curva por partes: si con este registro el lote quedó completo
+            'lot_complete' => ['nullable', 'boolean'],
             // Metros realmente utilizados de cada rollo de la orden (solo el puesto que registra la curva)
             'rolls' => ['nullable', 'array'],
             'rolls.*.production_order_detail_id' => ['required', 'integer', 'distinct'],
@@ -156,7 +160,17 @@ class ProductivityDetailFinishRequest extends FormRequest
                 return;
             }
 
-            if (! $this->filled('quantities')) {
+            $production_order = $productivity_detail->production_order;
+            $sent = (int) collect($this->input('quantities'))->sum('quantity');
+            $counts_at_finish = $service->countsAtFinish($process, $workstation);
+            // Lo que le falta registrar al lote en el puesto (sin los ingresos rechazados o cancelados)
+            $pending = $counts_at_finish
+                ? (int) collect($service->pendingCurve($production_order, $workstation))->sum(fn ($destination) => collect($destination['sizes'])->sum('quantity'))
+                : 0;
+            // Cierre: el lote ya tiene unidades registradas y no van a llegar más; se finaliza sin unidades y completo
+            $closes = $counts_at_finish && $sent < 1 && $this->boolean('lot_complete') && $service->lotUnits($production_order) > $pending;
+
+            if (! $this->filled('quantities') && ! $closes) {
                 $validator->errors()->add('quantities', 'Registra al menos un destino y talla.');
 
                 return;
@@ -168,15 +182,40 @@ class ProductivityDetailFinishRequest extends FormRequest
                     $destination['production_order_detail_id'] => collect($destination['sizes'])->pluck('size_id')->all(),
                 ]);
 
-            foreach ($this->input('quantities') as $i => $quantity) {
+            // Cada talla va una sola vez por destino: repetida, el ingreso quedaría con dos cantidades de la misma talla y
+            // Movimientos no lo deja aprobar
+            $sent_sizes = [];
+
+            foreach ($this->input('quantities') ?? [] as $i => $quantity) {
                 if (! in_array((int) $quantity['size_id'], $allowed->get((int) $quantity['production_order_detail_id'], []), true)) {
                     $validator->errors()->add("quantities.$i.size_id", 'El destino o la talla no son de la orden que se está trabajando.');
                 }
+
+                $pair = (int) $quantity['production_order_detail_id'].'-'.(int) $quantity['size_id'];
+
+                if (isset($sent_sizes[$pair])) {
+                    $validator->errors()->add("quantities.$i.size_id", 'La talla está repetida en este destino.');
+                }
+
+                $sent_sizes[$pair] = true;
             }
 
-            if (collect($this->input('quantities'))->sum('quantity') < 1) {
+            if ($sent < 1 && ! $closes) {
                 $validator->errors()->add('quantities', 'Registra al menos una unidad.');
             }
+
+            if (! $counts_at_finish || $validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            // Con todo lo pendiente (o más) el lote queda completo; con menos lo dice quien finaliza
+            if ($sent < $pending && $this->input('lot_complete') === null) {
+                $validator->errors()->add('lot_complete', "Se registran {$sent} de las {$pending} unidades que le faltan al lote: indica si el lote quedó completo.");
+
+                return;
+            }
+
+            $this->lot_complete = $sent >= $pending || $this->boolean('lot_complete');
         });
     }
 
@@ -189,6 +228,7 @@ class ProductivityDetailFinishRequest extends FormRequest
             'quantities.*.size_id' => 'Talla',
             'quantities.*.quantity' => 'Unidades',
             'units' => 'Unidades hechas',
+            'lot_complete' => 'Lote completo',
             'rolls' => 'Tela utilizada',
             'rolls.*.production_order_detail_id' => 'Rollo',
             'rolls.*.redistribute' => 'Tela redistribuida',
@@ -201,5 +241,10 @@ class ProductivityDetailFinishRequest extends FormRequest
     protected function prepareForValidation()
     {
         $this->merge(['token' => $this->route('token')]);
+    }
+
+    protected function passedValidation()
+    {
+        $this->merge(['lot_complete' => $this->lot_complete]);
     }
 }

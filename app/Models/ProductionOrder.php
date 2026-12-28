@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\ProductivityDetailService;
 use App\Support\Like;
 use App\Traits\HasAuditAuthors;
 use App\Traits\SortableByRelation;
-use App\Services\ProductivityDetailService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -225,22 +225,64 @@ class ProductionOrder extends Model implements Auditable
      * Lotes que la programación en cadena (CORTE) puede poner en el turno: los que tienen unidades en el proceso y les falta
      * pasar por algún puesto de la cadena que su ficha lleva, no solo por el primero (EXTENDIDO, CORTADO y ETIQUETADO hechos y
      * le falta REVISIÓN CORTE). El plan se salta los puestos ya hechos.
+     *
+     * Lo que ya pasó por el proceso no se ofrece (scopeNotWorkedIn). Los demás se revisan juntos
+     * (ProductivityDetailService::chainPendingIds), no lote por lote.
      */
     public function scopeChainPending(Builder $query, int $process_id): Builder
     {
         $process = Process::find($process_id);
         $service = app(ProductivityDetailService::class);
-        $workstations = $service->workstations($process)->map(fn ($item) => $item['model_type']::find($item['model_id']))->filter();
 
-        $ids = static::query()
+        $candidates = static::query()
             ->programmableIn($process_id)
-            ->get()
-            ->filter(fn (ProductionOrder $production_order) => $service->lotUnitsIn($production_order, $process) > 0
-                && $workstations->contains(fn (Model $workstation) => ! $service->routeError($production_order, $workstation, $process)
-                    && $service->lotWaiting($production_order, $workstation, $process)))
-            ->pluck('id');
+            ->notWorkedIn($process)
+            ->get();
 
-        return $query->whereIn('production_orders.id', $ids);
+        return $query->whereIn('production_orders.id', $service->chainPendingIds($process, $service->workstationsOf($process), $candidates));
+    }
+
+    /**
+     * Sin los lotes que ya pasaron por el proceso aunque no tengan registros en sus puestos (lo migrado se trabajó en el
+     * proceso, sin EXTENDIDO, CORTADO ni los demás):
+     * - El que tiene un registro terminado en el proceso mismo.
+     * - El que no ha iniciado ningún puesto del proceso y la trazabilidad ya lo tiene más adelante: en el primer proceso,
+     *   con un ingreso aprobado en cualquier proceso (las unidades nacen ahí: si ya va por Bodega, por Corte ya pasó); en
+     *   los demás, el que recibió unidades y ya las envió todas (mientras le quede saldo en el proceso, sigue saliendo).
+     * El estado del lote no cuenta: se programa lo que la ficha admite en el proceso (programmableIn).
+     */
+    public function scopeNotWorkedIn(Builder $query, Process $process): Builder
+    {
+        $service = app(ProductivityDetailService::class);
+        $workstations = $service->workstationsOf($process);
+
+        if ($workstations->contains(fn (Model $workstation) => $workstation instanceof Process)) {
+            return $query;
+        }
+
+        $started = fn () => ProductivityDetail::select('production_order_id')
+            ->whereNotNull('production_order_id')
+            ->whereNotNull('settings->scanned_at')
+            ->where(fn ($registered) => $workstations->each(fn (Model $workstation) => $registered->orWhere(fn ($own) => $own
+                ->where('model_type', $workstation::class)
+                ->where('model_id', $workstation->id))));
+
+        $query->whereNotIn('production_orders.id', ProductivityDetail::select('production_order_id')
+            ->whereNotNull('production_order_id')
+            ->where('model_type', Process::class)
+            ->where('model_id', $process->id)
+            ->whereNotNull('end'));
+
+        if ($process->isFirst()) {
+            return $query->where(fn ($lot) => $lot
+                ->whereIn('production_orders.id', $started())
+                ->orWhereDoesntHave('production_order_details.movements', fn ($movement) => $movement
+                    ->whereHas('movement_details_input', fn ($input) => $input->where('status', MovementDetail::APPROVED))));
+        }
+
+        return $query->where(fn ($lot) => $lot
+            ->whereIn('production_orders.id', $started())
+            ->orWhereNotIn('production_orders.id', $service->emptiedIds($process)));
     }
 
     public function scopeProgrammableIn(Builder $query, int $process_id, ?Model $workstation = null, bool $pending_previous = false): Builder
@@ -248,12 +290,14 @@ class ProductionOrder extends Model implements Auditable
         $process = Process::find($process_id);
         $first = $process?->isFirst();
 
-        // El lugar de producción decide la rama: un lote de satélite no pasa por la rama de la empresa y viceversa
-        $query->whereNotIn('production_place', $process ? app(ProductivityDetailService::class)->excludedPlaces($process) : [])
+        // Un lote cancelado no se trabaja. El lugar de producción decide la rama: un lote de satélite no pasa por la rama de
+        // la empresa y viceversa
+        $query->where('production_orders.status', '!=', self::CANCELLED)
+            ->whereNotIn('production_place', $process ? app(ProductivityDetailService::class)->excludedPlaces($process) : [])
             ->whereHas('technical_sheet.technical_sheet_details', fn ($detail) => $detail
-            ->where('model_type', Process::class)
-            ->where('model_id', $process_id)
-            ->whereIn('status', [TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED]))
+                ->where('model_type', Process::class)
+                ->where('model_id', $process_id)
+                ->whereIn('status', [TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED]))
             // El primer proceso no recibe ingresos
             ->unless($first, fn ($lots) => $lots
                 ->whereHas('production_order_details.movements', fn ($movement) => $movement
@@ -265,22 +309,13 @@ class ProductionOrder extends Model implements Auditable
             return $query;
         }
 
-        $service = app(ProductivityDetailService::class);
-        $ids = static::query()
+        // Lo que ya pasó por el proceso no se ofrece; los demás se revisan juntos, no lote por lote
+        $candidates = static::query()
             ->programmableIn($process_id)
-            ->get()
-            ->filter(fn (ProductionOrder $production_order) => ! $service->routeError($production_order, $workstation, $process)
-                // Con anteriores en la cadena, el lote debe estar programado o trabajado en ellos (Relojera tras Parche); la
-                // programación los pide igual (pending_previous) y los muestra según lo que tenga puesto en el anterior
-                && ($pending_previous || ! $service->previousScheduledError($production_order, $workstation, $process))
-                // Por lote: el lote tiene unidades en el proceso (la curva con tallas activas o lo recibido) y le falta
-                // pasar por el puesto; por unidades: le quedan unidades por hacer en su paso
-                && ($service->schedulesByLot($process, $workstation)
-                    ? $service->lotUnitsIn($production_order, $process) > 0 && $service->lotWaiting($production_order, $workstation, $process)
-                    : $service->unitsToDo($production_order, $workstation, $process) > 0))
-            ->pluck('id');
+            ->notWorkedIn($process)
+            ->get();
 
-        return $query->whereIn('production_orders.id', $ids);
+        return $query->whereIn('production_orders.id', app(ProductivityDetailService::class)->programmableIds($process, $workstation, $candidates, $pending_previous));
     }
 
     /**

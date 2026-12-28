@@ -72,8 +72,7 @@ use Illuminate\Support\Facades\Cache;
  *     @OA\Property(property="shift_end", type="string", example="2026-10-24 17:00:00", description="Fin del turno: si se finaliza después, el fin oficial es este"),
  *     @OA\Property(property="employees", type="array", @OA\Items(
  *         @OA\Property(property="id", type="integer", example=15),
- *         @OA\Property(property="name", type="string", example="ANA PÉREZ"),
- *         @OA\Property(property="document", type="string", example="1090123456")
+ *         @OA\Property(property="name", type="string", example="ANA PÉREZ")
  *     )),
  *     @OA\Property(property="stops", type="array", description="Paradas registradas (productivity_detail_models)", @OA\Items(
  *         @OA\Property(property="id", type="integer", example=40),
@@ -177,7 +176,7 @@ class ProductivityDetailController extends Controller
     public function all(ProductivityDetailAllRequest $request, $productivity_id)
     {
         try {
-            $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'produced_quantities', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
+            $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'produced_quantities', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->where('productivity_id', $productivity_id)
                 ->orderBy('start');
 
@@ -226,7 +225,7 @@ class ProductivityDetailController extends Controller
     public function technical_sheet(ProductivityDetailTechnicalSheetRequest $request, $technical_sheet_id)
     {
         try {
-            $details = ProductivityDetail::with(['productivity' => ['model'], 'model', 'rule', 'stops', 'produced_quantities', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
+            $details = ProductivityDetail::with(['productivity' => ['model'], 'model', 'rule', 'stops', 'produced_quantities', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->whereNotNull('settings->scanned_at')
                 ->whereHas('production_order', fn ($production_order) => $production_order->where('technical_sheet_id', $technical_sheet_id))
                 ->orderBy('start');
@@ -285,7 +284,7 @@ class ProductivityDetailController extends Controller
 
             logger()->debug($workstations);
 
-            $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'produced_quantities', 'productivity', 'employees' => ['person:id,names,last_names,document'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
+            $productivity_details = ProductivityDetail::with(['model', 'rule', 'stops', 'produced_quantities', 'productivity', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet'], 'movement_details' => ['movement_detail_quantities']])
                 ->where('production_order_id', $movement->production_order_detail->production_order_id)
                 ->whereNotNull('settings->scanned_at')
                 ->where(fn ($query) => $workstations->each(fn ($workstation) => $query->orWhere(fn ($same) => $same
@@ -437,7 +436,7 @@ class ProductivityDetailController extends Controller
                     'workstation' => $workstation,
                     'productivity_detail' => $productivity_detail,
                     'productivity_details' => $productivity_details,
-                    'references' => $service->workstationReferences($workstation),
+                    'references' => $request->boolean('references', true) ? $service->workstationReferences($workstation) : collect(),
                 ]),
                 $this->getMessage('Success'),
                 200
@@ -497,8 +496,7 @@ class ProductivityDetailController extends Controller
      *                 ),
      *                 @OA\Property(property="employees", type="array", description="Empleados que se pueden elegir: asignados al puesto, activos y sin otro registro en curso", @OA\Items(
      *                     @OA\Property(property="id", type="integer", example=15),
-     *                     @OA\Property(property="name", type="string", example="ANA PÉREZ"),
-     *                     @OA\Property(property="document", type="string", example="1090123456")
+     *                     @OA\Property(property="name", type="string", example="ANA PÉREZ")
      *                 )),
      *                 @OA\Property(property="creates_ingress", type="boolean", example=true),
      *                 @OA\Property(property="sequence", type="object", description="Cadena en secuencia: el lote debe haber terminado en los puestos anteriores (vacío si el puesto es el primero o su padre va en paralelo)",
@@ -846,7 +844,7 @@ class ProductivityDetailController extends Controller
             }
 
             return $this->successResponse(
-                new ProductivityDetailScheduledResource($productivity_detail->refresh()->load(['model', 'employees' => ['person'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])),
+                new ProductivityDetailScheduledResource($productivity_detail->refresh()->load(['model', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])),
                 $this->getMessage('Success'),
                 201
             );
@@ -959,7 +957,7 @@ class ProductivityDetailController extends Controller
             }
 
             return $this->successResponse(
-                ProductivityDetailScheduledResource::collection($shift->productivity_details()->with(['model', 'employees' => ['person'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])->orderBy('start')->get()),
+                ProductivityDetailScheduledResource::collection($shift->productivity_details()->with(['model', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])->orderBy('start')->get()),
                 $this->getMessage('Success'),
                 200
             );
@@ -1068,7 +1066,7 @@ class ProductivityDetailController extends Controller
             }
 
             return $this->successResponse(
-                new ProductivityDetailScheduledResource($productivity_detail->refresh()->load(['model', 'employees' => ['person'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])),
+                new ProductivityDetailScheduledResource($productivity_detail->refresh()->load(['model', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])),
                 $this->getMessage('Success'),
                 200
             );
@@ -1368,6 +1366,7 @@ class ProductivityDetailController extends Controller
      *
      *     @OA\RequestBody(required=false, @OA\JsonContent(
      *
+     *         @OA\Property(property="lot_complete", type="boolean", nullable=true, description="Solo el puesto que registra la curva por partes (Revisión de Corte): si con este registro el lote quedó completo. Con todo lo que le falta al lote (o más) queda completo sin enviarlo; con menos es obligatorio (422 en `lot_complete`). Con `true` y todas las unidades en 0 cierra un lote que ya tiene unidades registradas: no crea ingresos. Mientras el lote no esté completo, o tenga ingresos pendientes, su curva guardada sigue siendo la planeada."),
      *         @OA\Property(property="quantities", type="array", @OA\Items(
      *             @OA\Property(property="production_order_detail_id", type="integer", example=365, description="Destino de la orden"),
      *             @OA\Property(property="size_id", type="integer", example=374),
@@ -1420,7 +1419,8 @@ class ProductivityDetailController extends Controller
                 $productivity_detail,
                 $context['process'],
                 $request->input('quantities'),
-                $service->totalAtFinish($context['process'], $context['workstation']) ? $request->integer('units') : null
+                $service->totalAtFinish($context['process'], $context['workstation']) ? $request->integer('units') : null,
+                $request->input('lot_complete')
             );
 
             // Metros realmente utilizados de cada rollo: quedan junto a lo asignado en el detalle de la orden. Si el lote

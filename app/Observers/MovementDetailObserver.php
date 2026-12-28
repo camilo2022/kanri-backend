@@ -30,6 +30,9 @@ class MovementDetailObserver
 
         $this->movement_detail_service->refreshOriginStatus($movement_detail);
 
+        // Rechazar o cancelar un ingreso de productividad reabre el lote antes de mirar su curva.
+        $this->movement_detail_service->reopenLot($movement_detail);
+
         // Reconstruir las curvas tras el cambio de estado.
         $this->movement_detail_service->reconstruct($movement_detail);
     }

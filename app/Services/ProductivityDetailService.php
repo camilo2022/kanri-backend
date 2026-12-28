@@ -8,7 +8,9 @@ use App\Models\MovementDetail;
 use App\Models\MovementDetailQuantity;
 use App\Models\Operation;
 use App\Models\Process;
+use App\Models\Product;
 use App\Models\ProductionOrder;
+use App\Models\ProductionOrderDetail;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\ProductivityDetailModel;
@@ -69,6 +71,14 @@ class ProductivityDetailService
     protected array $own_operations = [];
 
     protected array $workstation_models = [];
+
+    protected array $process_of = [];
+
+    /**
+     * Lo que marcan las fichas de los lotes que se están revisando juntos (programmableIds): [ficha => [«Clase:id», …]].
+     * Solo durante esa revisión; fuera de ella está vacío y markedInSheet consulta.
+     */
+    protected array $loaded_marks = [];
 
     /** Trabajos sin estándar ya anotados en el log durante esta petición (una vez por trabajo). */
     protected array $without_standard = [];
@@ -366,7 +376,11 @@ class ProductivityDetailService
 
     protected function previousOfSubprocess(Subprocess $subprocess, ?ProductionOrder $production_order = null): Collection
     {
-        $process = $subprocess->process()->first();
+        if (! array_key_exists($subprocess->id, $this->process_of)) {
+            $this->process_of[$subprocess->id] = $subprocess->process()->first();
+        }
+
+        $process = $this->process_of[$subprocess->id];
 
         if (! $process || ! $this->inSequence($process, 'subprocess_flow')) {
             return collect();
@@ -374,7 +388,7 @@ class ProductivityDetailService
 
         return $this->beforeSubprocesses($subprocess, $production_order)
             ->flatMap(fn (Subprocess $previous) => $this->leaves($previous))
-            ->merge($subprocess->before_operations()->get())
+            ->merge($this->before_operations[$subprocess->id] ??= $subprocess->before_operations()->get())
             ->values();
     }
 
@@ -1702,7 +1716,6 @@ class ProductivityDetailService
         return [
             'id' => $employee->id,
             'name' => trim(($employee->person?->names ?? '').' '.($employee->person?->last_names ?? '')),
-            'document' => $employee->person?->document,
         ];
     }
 
@@ -1938,8 +1951,10 @@ class ProductivityDetailService
      * ingresos, un ingreso pendiente por destino con las unidades.
      *
      * @param  array|null  $quantities  [{production_order_detail_id, size_id, quantity}], solo si crea ingresos
+     * @param  bool|null  $lot_complete  Si el lote quedó completo en el puesto que registra la curva (settings.lot_complete);
+     *                                   null en los demás puestos. Con true y sin unidades es un cierre: no crea ingresos
      */
-    public function finish(ProductivityDetail $detail, Process $process, ?array $quantities, ?int $total = null): array
+    public function finish(ProductivityDetail $detail, Process $process, ?array $quantities, ?int $total = null, ?bool $lot_complete = null): array
     {
         $this->endWaitingStop($detail);
 
@@ -1968,6 +1983,11 @@ class ProductivityDetailService
         // vuelve a marcar el fin como cambio para que el historial lo registre
         $current->forceFill(['end' => null])->syncOriginalAttribute('end');
         $current->end = $end;
+
+        if ($lot_complete !== null) {
+            $current->settings = array_merge((array) $current->settings, ['lot_complete' => $lot_complete]);
+        }
+
         $current->save();
 
         $details = [];
@@ -2008,11 +2028,38 @@ class ProductivityDetailService
             $details[] = $movement_detail->id;
         }
 
+        // Cierre del lote sin unidades: no hay ingreso que aprobar, así que la curva se recalcula ya con lo aprobado
+        if ($lot_complete && ! $details) {
+            app(MovementDetailService::class)->reconstructLot($current->production_order);
+        }
+
         return array_merge($summary, [
             // Corte: lo digitado; por unidades: lo que sumó el registro con el +1
             'units' => $quantities ? (int) collect($quantities)->sum('quantity') : $summary['units'],
             'movement_details' => $details,
-        ]);
+        ], $this->closesLot($current) ? ['efficiency' => null] : []);
+    }
+
+    /**
+     * ¿El lote ya se dio por completo en el puesto que registra la curva? Lo dice el registro que lo finalizó
+     * (settings.lot_complete); un rechazo o cancelación de un ingreso del lote borra la marca (MovementDetailService::reopenLot).
+     */
+    public function lotComplete(ProductionOrder $production_order): bool
+    {
+        return ProductivityDetail::where('production_order_id', $production_order->id)
+            ->where('settings->lot_complete', true)
+            ->exists();
+    }
+
+    /**
+     * ¿El registro solo cerró el lote (finalizó sin unidades en el puesto que registra la curva)? No hizo prendas: no
+     * cuenta en la eficiencia.
+     */
+    public function closesLot(ProductivityDetail $detail): bool
+    {
+        return $detail->end !== null
+            && array_key_exists('lot_complete', (array) $detail->settings)
+            && ! $detail->movement_details()->exists();
     }
 
     /**
@@ -2247,6 +2294,248 @@ class ProductivityDetailService
         }
 
         return ! $this->registeredDetail($production_order, $workstation);
+    }
+
+    /**
+     * Puestos del proceso donde se registra el trabajo, como modelos (los de workstations(), sin sus empleados).
+     *
+     * @return Collection<int, Model>
+     */
+    public function workstationsOf(Process $process): Collection
+    {
+        return $this->workstationModels($process)->values();
+    }
+
+    /**
+     * Lotes que ya no tienen unidades en el proceso: recibieron (ingresos aprobados) y ya enviaron todo (traslados
+     * aprobados o pendientes). Es el saldo de Movement::availableBySize, de todos los lotes del proceso a la vez.
+     *
+     * @return Collection<int, int>
+     */
+    public function emptiedIds(Process $process): Collection
+    {
+        $movements = Movement::with(['production_order_detail'])
+            ->where('model_type', Process::class)
+            ->where('model_id', $process->id)
+            ->get(['id', 'production_order_detail_id']);
+
+        $balance = [];
+        $received = [];
+
+        foreach ($movements->chunk(1000) as $chunk) {
+            $lot_of = $chunk->mapWithKeys(fn (Movement $movement) => [$movement->id => $movement->production_order_detail?->production_order_id]);
+
+            MovementDetail::whereIntegerInRaw('movement_id', $chunk->pluck('id'))
+                ->where('status', MovementDetail::APPROVED)
+                ->withSum('movement_detail_quantities', 'quantity')
+                ->get(['id', 'movement_id'])
+                ->each(function (MovementDetail $input) use (&$balance, &$received, $lot_of) {
+                    $lot = $lot_of[$input->movement_id];
+                    $balance[$lot] = ($balance[$lot] ?? 0) + (int) $input->movement_detail_quantities_sum_quantity;
+                    $received[$lot] = true;
+                });
+
+            MovementDetail::where('model_type', Movement::class)
+                ->whereIntegerInRaw('model_id', $chunk->pluck('id'))
+                ->whereIn('status', [MovementDetail::APPROVED, MovementDetail::PENDING])
+                ->withSum('movement_detail_quantities', 'quantity')
+                ->get(['id', 'model_id'])
+                ->each(function (MovementDetail $output) use (&$balance, $lot_of) {
+                    $lot = $lot_of[$output->model_id];
+                    $balance[$lot] = ($balance[$lot] ?? 0) - (int) $output->movement_detail_quantities_sum_quantity;
+                });
+        }
+
+        return collect($received)->keys()->filter(fn ($lot) => $lot && $balance[$lot] < 1)->values();
+    }
+
+    /**
+     * Lo que marcan las fichas (markedInSheet) y lo que tienen «Pendiente» (pendingInSheet), de varias fichas a la vez:
+     * [[ficha => [«Clase:id», …]], [«ficha|Clase:id» => true]].
+     *
+     * @return array{0: array<int, array<int, string>>, 1: array<string, bool>}
+     */
+    protected function sheetMarks(Collection $technical_sheet_ids): array
+    {
+        $marked = [];
+        $pending = [];
+
+        TechnicalSheetDetail::query()
+            ->whereIntegerInRaw('technical_sheet_id', $technical_sheet_ids)
+            ->whereIn('model_type', [Subprocess::class, Operation::class, Process::class])
+            ->toBase()
+            ->get(['technical_sheet_id', 'model_type', 'model_id', 'status'])
+            ->each(function ($detail) use (&$marked, &$pending) {
+                if ($detail->model_type !== Process::class) {
+                    $marked[$detail->technical_sheet_id][] = $detail->model_type.':'.$detail->model_id;
+                }
+
+                if ($detail->status === TechnicalSheetDetail::PENDING) {
+                    $pending[$detail->technical_sheet_id.'|'.$detail->model_type.':'.$detail->model_id] = true;
+                }
+            });
+
+        return [$marked, $pending];
+    }
+
+    /**
+     * Lo que la ficha debe admitir para trabajar en el puesto (pendingInSheet): él mismo y, si es una operación, su subproceso.
+     *
+     * @return array<int, string>
+     */
+    protected function admittedKeys(Model $workstation): array
+    {
+        return collect($workstation instanceof Operation ? [$workstation->subprocess()->first(), $workstation] : [$workstation])
+            ->filter()
+            ->map(fn (Model $model) => $model::class.':'.$model->id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * De $production_orders, los que se pueden programar en el puesto (ProductionOrder::programmableIn con puesto): la ficha
+     * lo lleva y lo admite, le queda trabajo ahí (por lote: tiene unidades y le falta pasar; por unidades: le quedan
+     * unidades en su paso) y, salvo $pending_previous, está programado o trabajado en los anteriores de la cadena. Lo que
+     * depende de la ficha se resuelve para todos los lotes a la vez y lo más costoso se deja para los que pasan lo demás.
+     *
+     * @param  Collection<int, ProductionOrder>  $production_orders
+     * @return Collection<int, int>
+     */
+    public function programmableIds(Process $process, Model $workstation, Collection $production_orders, bool $pending_previous = false): Collection
+    {
+        if ($production_orders->isEmpty()) {
+            return collect();
+        }
+
+        if ($this->schedulesByLot($process, $workstation)) {
+            $waiting = $this->chainPendingIds($process, collect([$workstation]), $production_orders)->flip();
+            $production_orders = $production_orders->filter(fn (ProductionOrder $production_order) => isset($waiting[$production_order->id]));
+        } else {
+            [$marked, $pending] = $this->sheetMarks($production_orders->pluck('technical_sheet_id')->unique()->values());
+            $admitted = $this->admittedKeys($workstation);
+
+            $production_orders = $production_orders
+                ->filter(fn (ProductionOrder $production_order) => $this->routeStep($production_order, $workstation, $process, collect($marked[$production_order->technical_sheet_id] ?? []))
+                    && ! collect($admitted)->contains(fn ($model) => isset($pending[$production_order->technical_sheet_id.'|'.$model])))
+                ->filter(fn (ProductionOrder $production_order) => $this->unitsToDo($production_order, $workstation, $process) > 0);
+        }
+
+        if ($pending_previous || $production_orders->isEmpty()) {
+            return $production_orders->pluck('id')->values();
+        }
+
+        // Con anteriores en la cadena, el lote debe estar programado o trabajado en ellos (Relojera tras Parche); la
+        // programación los pide igual (pending_previous) y los muestra según lo que tenga puesto en el anterior. La ruta de
+        // cada lote se pregunta varias veces: lo que marca su ficha queda cargado mientras dura esta revisión
+        $technical_sheet_ids = $production_orders->pluck('technical_sheet_id')->unique()->values();
+        [$marked] = $this->sheetMarks($technical_sheet_ids);
+        $this->loaded_marks = $technical_sheet_ids->mapWithKeys(fn ($id) => [$id => $marked[$id] ?? []])->all();
+
+        try {
+            return $production_orders
+                ->filter(fn (ProductionOrder $production_order) => ! $this->previousScheduledError($production_order, $workstation, $process))
+                ->pluck('id')
+                ->values();
+        } finally {
+            $this->loaded_marks = [];
+        }
+    }
+
+    /**
+     * De $production_orders, los que la programación en cadena puede poner en el turno: tienen unidades en el proceso y les
+     * falta pasar por alguno de $workstations que su ficha lleva. Es la misma pregunta de lotUnitsIn + routeError +
+     * lotWaiting por cada lote y puesto, pero con los datos de todos los lotes cargados de una vez (curvas, puestos de la
+     * ficha, pendientes de la ficha, registros y lotes completos): lote por lote eran unas 10 consultas por cada uno.
+     *
+     * @param  Collection<int, Model>  $workstations
+     * @param  Collection<int, ProductionOrder>  $production_orders
+     * @return Collection<int, int>
+     */
+    public function chainPendingIds(Process $process, Collection $workstations, Collection $production_orders): Collection
+    {
+        if ($production_orders->isEmpty() || $workstations->isEmpty()) {
+            return collect();
+        }
+
+        $first = $process->isFirst();
+        $ids = $production_orders->pluck('id');
+        $technical_sheet_ids = $production_orders->pluck('technical_sheet_id')->unique()->values();
+        $key = fn (Model $model) => $model::class.':'.$model->id;
+
+        // Unidades de cada lote según su curva, solo en las tallas que hoy tiene la marca (lotUnits)
+        $units = [];
+        $trademark_sizes = [];
+
+        if ($first) {
+            foreach ($ids->chunk(1000) as $chunk) {
+                ProductionOrderDetail::with(['model' => ['trademark' => ['sizes']], 'production_order_detail_quantities'])
+                    ->whereIntegerInRaw('production_order_id', $chunk)
+                    ->where('model_type', Product::class)
+                    ->get()
+                    ->each(function (ProductionOrderDetail $detail) use (&$units, &$trademark_sizes) {
+                        $trademark = $detail->model?->trademark;
+                        $sizes = $trademark ? ($trademark_sizes[$trademark->id] ??= $trademark->sizes->pluck('id')->flip()->all()) : null;
+
+                        foreach ($detail->production_order_detail_quantities as $quantity) {
+                            if ($sizes === null || isset($sizes[$quantity->size_id])) {
+                                $units[$detail->production_order_id] = ($units[$detail->production_order_id] ?? 0) + (int) $quantity->quantity;
+                            }
+                        }
+                    });
+            }
+        }
+
+        [$marked, $pending] = $this->sheetMarks($technical_sheet_ids);
+        $admitted = $workstations->mapWithKeys(fn (Model $workstation) => [$key($workstation) => $this->admittedKeys($workstation)]);
+
+        // Registros del lote en cada puesto (registeredDetail) y lotes dados por completos (lotComplete)
+        $registered = ProductivityDetail::whereIntegerInRaw('production_order_id', $ids)
+            ->where(fn ($query) => $workstations->each(fn (Model $workstation) => $query->orWhere(fn ($own) => $own
+                ->where('model_type', $workstation::class)
+                ->where('model_id', $workstation->id))))
+            ->get(['production_order_id', 'model_type', 'model_id', 'settings']);
+
+        $scanned = $registered->filter(fn (ProductivityDetail $detail) => ($detail->settings->scanned_at ?? null) !== null)
+            ->mapWithKeys(fn (ProductivityDetail $detail) => [$detail->production_order_id.'|'.$detail->model_type.':'.$detail->model_id => true]);
+        $worked = $registered->mapWithKeys(fn (ProductivityDetail $detail) => [$detail->production_order_id.'|'.$detail->model_type.':'.$detail->model_id => true]);
+
+        $complete = ProductivityDetail::whereIntegerInRaw('production_order_id', $ids)
+            ->where('settings->lot_complete', true)
+            ->pluck('production_order_id')
+            ->flip();
+
+        $counts_at_finish = $workstations->mapWithKeys(fn (Model $workstation) => [$key($workstation) => $this->countsAtFinish($process, $workstation)]);
+
+        return $production_orders
+            ->filter(function (ProductionOrder $production_order) use ($process, $workstations, $first, $units, $marked, $admitted, $pending, $scanned, $worked, $complete, $counts_at_finish, $key) {
+                if (($first ? ($units[$production_order->id] ?? 0) : $this->lotUnitsIn($production_order, $process)) < 1) {
+                    return false;
+                }
+
+                $sheet_marked = collect($marked[$production_order->technical_sheet_id] ?? []);
+
+                return $workstations->contains(function (Model $workstation) use ($production_order, $process, $sheet_marked, $admitted, $pending, $scanned, $worked, $complete, $counts_at_finish, $key) {
+                    $station = $production_order->id.'|'.$key($workstation);
+
+                    if (! $this->routeStep($production_order, $workstation, $process, $sheet_marked)
+                        || collect($admitted[$key($workstation)])->contains(fn ($model) => isset($pending[$production_order->technical_sheet_id.'|'.$model]))) {
+                        return false;
+                    }
+
+                    if (! $counts_at_finish[$key($workstation)]) {
+                        return ! isset($scanned[$station]);
+                    }
+
+                    // Sin registros en el puesto y sin darse por completo, le falta la curva entera (que ya se sabe mayor que 0)
+                    if (! isset($worked[$station]) && ! isset($complete[$production_order->id])) {
+                        return true;
+                    }
+
+                    return $this->lotWaiting($production_order, $workstation, $process);
+                });
+            })
+            ->pluck('id')
+            ->values();
     }
 
     /**
@@ -2619,12 +2908,17 @@ class ProductivityDetailService
 
     /**
      * Curva que le falta registrar al lote en el puesto: la de la orden menos lo que ya registraron sus registros
-     * (por destino y talla, sin bajar de cero). Sirve para precargar el finalizar de ETIQUETADO.
+     * (por destino y talla, sin bajar de cero). Sirve para precargar el finalizar de ETIQUETADO. Los ingresos rechazados
+     * o cancelados no cuentan como registrados (se pueden volver a registrar) y, si el lote ya se dio por completo, no
+     * falta nada.
      */
     public function pendingCurve(ProductionOrder $production_order, Model $workstation): array
     {
+        $complete = $this->lotComplete($production_order);
+
         $registered = MovementDetailQuantity::whereHas('movement_detail', fn ($query) => $query
             ->where('model_type', ProductivityDetail::class)
+            ->whereNotIn('status', [MovementDetail::DECLINED, MovementDetail::CANCELLED])
             ->whereIn('model_id', ProductivityDetail::where('model_type', $workstation::class)
                 ->where('model_id', $workstation->id)
                 ->where('production_order_id', $production_order->id)
@@ -2637,7 +2931,7 @@ class ProductivityDetailService
         return collect($this->destinations($production_order))
             ->map(fn ($destination) => array_merge($destination, [
                 'sizes' => collect($destination['sizes'])->map(fn ($size) => array_merge($size, [
-                    'quantity' => max(0, $size['quantity'] - ($registered[$destination['production_order_detail_id'].'-'.$size['size_id']] ?? 0)),
+                    'quantity' => $complete ? 0 : max(0, $size['quantity'] - ($registered[$destination['production_order_detail_id'].'-'.$size['size_id']] ?? 0)),
                 ]))->all(),
             ]))
             ->all();
@@ -2651,6 +2945,10 @@ class ProductivityDetailService
      */
     public function markedInSheet(ProductionOrder $production_order): Collection
     {
+        if (isset($this->loaded_marks[$production_order->technical_sheet_id])) {
+            return collect($this->loaded_marks[$production_order->technical_sheet_id]);
+        }
+
         return TechnicalSheetDetail::where('technical_sheet_id', $production_order->technical_sheet_id)
             ->whereIn('model_type', [Subprocess::class, Operation::class])
             ->get(['model_type', 'model_id'])

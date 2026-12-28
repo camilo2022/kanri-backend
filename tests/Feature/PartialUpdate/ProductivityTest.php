@@ -119,6 +119,27 @@ class ProductivityTest extends TestCase
         $this->assertSame('2037-06-16', $shift->fresh()->date->format('Y-m-d'));
     }
 
+    public function test_an_end_before_the_start_is_explained_as_an_hour_when_creating_and_editing(): void
+    {
+        $message = 'La hora de fin debe ser posterior a la hora de inicio.';
+        $user = $this->actingAsUpdater('Productivity');
+        $user->givePermissionTo('productivity.store');
+        $user->processes()->sync([Process::orderBy('id')->first()->id]);
+
+        $this->postJson('/api/productivity/store', [
+            'model_type' => Process::class,
+            'model_id' => Process::orderBy('id')->first()->id,
+            'date' => '2037-06-16',
+            'start_time' => '14:00',
+            'end_time' => '08:00',
+            'settings' => ['goal_hour' => 300],
+        ])->assertStatus(422)->assertJsonPath('errors.end_time.0', $message);
+
+        $shift = $this->shift('2037-06-16');
+        $this->edit($shift, ['end_time' => '07:00'])->assertStatus(422)->assertJsonPath('errors.end_time.0', $message);
+        $this->edit($shift, ['start_time' => '18:00', 'end_time' => '17:30'])->assertStatus(422)->assertJsonPath('errors.end_time.0', $message);
+    }
+
     public function test_the_stored_hours_are_used_when_only_one_of_them_arrives(): void
     {
         $shift = $this->shift('2037-06-16', '08:00', '17:00');

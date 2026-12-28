@@ -836,6 +836,18 @@ class ManagementProductionSaveTest extends TestCase
         $this->assertArrayHasKey('fabric', collect($normal->json('data.production_orders'))->firstWhere('id', $this->order->id));
     }
 
+    public function test_a_date_sent_as_a_list_is_rejected_when_listing(): void
+    {
+        $this->actingAs($this->makeUser(['technical_sheets.production_orders.all']), 'sanctum');
+
+        $all = fn (array $params) => $this->getJson('/api/technical_sheets/production_orders/all?'.http_build_query($params));
+
+        $all(['start_date' => ['1'], 'end_date' => '2037-06-30'])->assertStatus(422)->assertJsonValidationErrors(['start_date'])->assertJsonMissingValidationErrors(['end_date']);
+        $all(['start_date' => '2037-06-01', 'end_date' => ['1']])->assertStatus(422)->assertJsonValidationErrors(['end_date']);
+        $all(['start_date' => '2037-06-30', 'end_date' => '2037-06-01'])->assertStatus(422)->assertJsonValidationErrors(['end_date']);
+        $all(['start_date' => '2037-06-01', 'end_date' => '2037-06-30'])->assertOk();
+    }
+
     public function test_creating_still_requires_everything(): void
     {
         $response = $this->save([]);
