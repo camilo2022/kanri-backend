@@ -144,7 +144,8 @@ class ProductivityReportService
         $goal = $detail->settings->scheduled->units ?? null;
         // El registro que solo cerró el lote (sin unidades) no hizo prendas: su tiempo no entra en la eficiencia
         $closes = $this->service->closesLot($detail);
-        $units = $by_units ? (int) $summary['units'] : ($goal ?? $this->service->lotUnitsIn($detail->production_order, $detail->productivity->model));
+        // Por lote: la meta programada; sin ella, la parte del lote de su vuelta (settings.standard.part) o el lote
+        $units = $by_units ? (int) $summary['units'] : ($goal ?? $detail->settings->standard->part->units ?? $this->service->lotUnitsIn($detail->production_order, $detail->productivity->model));
 
         return [
             'date' => $detail->productivity->date?->format('Y-m-d'),

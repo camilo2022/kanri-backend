@@ -24,6 +24,7 @@ use App\Models\ProductivityDetail;
 use App\Models\Trademark;
 use App\Services\MovementDetailService;
 use App\Services\ProcessAccessService;
+use App\Services\ProductivityDetailService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -666,6 +667,11 @@ class MovementController extends Controller
                 'movement_detail_redistributions',
                 'created_by' => ['employee' => ['person']],
             ]);
+
+            // Las pantallas de los puestos del proceso que recibe consultan de nuevo: cambiaron las unidades del lote
+            if ($movement_detail->movement?->model_type === Process::class) {
+                app(ProductivityDetailService::class)->announceProcess((int) $movement_detail->movement->model_id, $movement_detail->movement->production_order_detail?->production_order_id);
+            }
 
             return $this->successResponse(
                 new MovementDetailResource($movement_detail),

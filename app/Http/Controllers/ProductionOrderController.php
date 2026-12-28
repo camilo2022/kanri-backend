@@ -611,7 +611,7 @@ class ProductionOrderController extends Controller
     public function find(ProductionOrderFindRequest $request, $id)
     {
         try {
-            $production_order = ProductionOrder::with(['technical_sheet' => ['product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']], 'products', 'garment_type', 'subgroup', 'collection', 'photo_d', 'photo_t'], 'production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'pieces', 'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status']]], 'reassignments' => ['model' => ['technical_sheet' => ['product']]], 'derivatives' => ['model' => ['technical_sheet' => ['product']]]])
+            $production_order = ProductionOrder::with(['technical_sheet' => ['product' => ['trademark' => ['group', 'sizes'], 'subcategory' => ['category']], 'products', 'garment_type', 'subgroup', 'collection', 'photo_d', 'photo_t'], 'production_order_details' => ['production_order_detail_quantities', 'model'], 'fabric' => ['model'], 'pieces', 'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status' => ['lot_marks:id,production_order_id,settings']]]], 'reassignments' => ['model' => ['technical_sheet' => ['product']]], 'derivatives' => ['model' => ['technical_sheet' => ['product']]]])
                 ->findOrFail($id);
 
             return $this->successResponse(
@@ -1270,7 +1270,7 @@ class ProductionOrderController extends Controller
                 'production_order_details' => ['production_order_detail_quantities', 'model'],
                 'fabric' => ['model'],
                 'pieces',
-                'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status']]],
+                'rolls' => ['model' => ['supply_type', 'production_order_details' => ['production_order:id,status' => ['lot_marks:id,production_order_id,settings']]]],
                 'derivatives' => ['production_order' => ['technical_sheet' => ['product']]],
                 'reassignments' => ['model' => ['technical_sheet' => ['product']]],
                 'supplier',

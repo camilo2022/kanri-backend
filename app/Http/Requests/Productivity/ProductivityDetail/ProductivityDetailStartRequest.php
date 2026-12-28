@@ -120,6 +120,12 @@ class ProductivityDetailStartRequest extends FormRequest
                 return;
             }
 
+            if ($error = $service->workedError($production_order, $process)) {
+                $validator->errors()->add('production_order', $error);
+
+                return;
+            }
+
             if ($error = $service->rollsError($production_order, $process)) {
                 $validator->errors()->add('production_order', $error);
 

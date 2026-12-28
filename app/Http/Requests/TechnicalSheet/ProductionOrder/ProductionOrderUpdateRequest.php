@@ -495,7 +495,7 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                         if ($quantity === null || $quantity === '') {
                             $validator->errors()->add(
-                                "production_order_details.$index.settings.quantity",
+                                "rolls.{$detail['model_id']}",
                                 'La cantidad del rollo es obligatoria.'
                             );
 
@@ -504,7 +504,7 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                         if (! is_numeric($quantity) || $quantity <= 0) {
                             $validator->errors()->add(
-                                "production_order_details.$index.settings.quantity",
+                                "rolls.{$detail['model_id']}",
                                 'La cantidad del rollo debe ser un valor numérico mayor que cero.'
                             );
 
@@ -519,7 +519,7 @@ class ProductionOrderUpdateRequest extends FormRequest
 
                         if ($quantity > $available_quantity) {
                             $validator->errors()->add(
-                                "production_order_details.$index.settings.quantity",
+                                "rolls.{$detail['model_id']}",
                                 "La cantidad solicitada ({$quantity}) supera la cantidad disponible del rollo ({$available_quantity})."
                             );
                         }
@@ -528,7 +528,7 @@ class ProductionOrderUpdateRequest extends FormRequest
                 }
 
                 if ($model === Piece::class && $piece_error = app(ProductionOrderSheetService::class)->pieceQuantityError($quantity)) {
-                    $validator->errors()->add("production_order_details.$index.settings.quantity", $piece_error);
+                    $validator->errors()->add("pieces.{$detail['model_id']}", $piece_error);
                 }
 
                 if ($model === Color::class) {

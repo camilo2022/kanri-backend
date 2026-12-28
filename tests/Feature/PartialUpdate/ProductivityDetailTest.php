@@ -159,6 +159,21 @@ class ProductivityDetailTest extends TestCase
         $roll = Supply::create(['name' => 'ZTEST ROLLO '.$consecutive, 'description' => 'ZTEST ROLLO', 'settings' => ['values' => ['meters' => 100]]]);
         $this->make('ProductionOrderDetail', ['production_order_id' => $order->id, 'model_type' => Supply::class, 'model_id' => $roll->id, 'settings' => ['quantity' => 100]]);
 
+        // El lote ya se trabajó otro día en un puesto del proceso: con el ingreso aprobado y sin registros en los puestos
+        // contaría como que ya pasó por el proceso y no se dejaría programar (ProductivityDetailService::workedError)
+        $earlier = new Productivity;
+        $earlier->model_type = Process::class;
+        $earlier->model_id = $this->process->id;
+        $earlier->date = '2037-06-10';
+        $earlier->start_time = '08:00';
+        $earlier->end_time = '17:00';
+        $earlier->settings = ['goal_hour' => 300];
+        $earlier->save();
+        $this->make('ProductivityDetail', [
+            'productivity_id' => $earlier->id, 'model_type' => Subprocess::class, 'model_id' => $this->units_station->id, 'production_order_id' => $order->id,
+            'rule_id' => $this->make('Rule', ['name' => 'ZTEST REGLA PREVIA '.$consecutive, 'description' => null, 'settings' => ['capacities' => [['people' => 1, 'time' => 30, 'time_unit' => 'seg']]]])->id, 'start' => '2037-06-10 08:00:00', 'end' => '2037-06-10 08:10:00', 'settings' => ['scanned_at' => '2037-06-10 08:00:00'],
+        ]);
+
         return $order;
     }
 

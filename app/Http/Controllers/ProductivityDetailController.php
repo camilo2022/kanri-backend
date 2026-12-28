@@ -606,6 +606,8 @@ class ProductivityDetailController extends Controller
 
             $service->refreshWaitingStops($shift, $production_order, $process);
 
+            app(ProductivityDetailService::class)->announce($productivity_detail);
+
             return $this->successResponse(
                 new ProductivityDetailResource($productivity_detail->load(['productivity', 'stops', 'employees' => ['person']])),
                 $this->getMessage('Success'),
@@ -843,6 +845,8 @@ class ProductivityDetailController extends Controller
                 $service->scheduleLot($productivity_detail, $request->input('end'));
             }
 
+            app(ProductivityDetailService::class)->announce($productivity_detail);
+
             return $this->successResponse(
                 new ProductivityDetailScheduledResource($productivity_detail->refresh()->load(['model', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])),
                 $this->getMessage('Success'),
@@ -956,6 +960,8 @@ class ProductivityDetailController extends Controller
                 $lock->release();
             }
 
+            $service->announceProcess((int) $shift->model_id);
+
             return $this->successResponse(
                 ProductivityDetailScheduledResource::collection($shift->productivity_details()->with(['model', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])->orderBy('start')->get()),
                 $this->getMessage('Success'),
@@ -1065,6 +1071,8 @@ class ProductivityDetailController extends Controller
                 $service->reshare($shift, $previous_order, $previous_workstation);
             }
 
+            app(ProductivityDetailService::class)->announce($productivity_detail);
+
             return $this->successResponse(
                 new ProductivityDetailScheduledResource($productivity_detail->refresh()->load(['model', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product']], 'rule'])),
                 $this->getMessage('Success'),
@@ -1111,6 +1119,8 @@ class ProductivityDetailController extends Controller
             $productivity_detail->delete();
 
             app(ProductivityDetailService::class)->reshare($productivity_detail->productivity, $productivity_detail->production_order, $productivity_detail->model);
+
+            app(ProductivityDetailService::class)->announce($productivity_detail);
 
             return $this->successResponse(
                 new ProductivityDetailScheduledResource($productivity_detail),
@@ -1175,6 +1185,8 @@ class ProductivityDetailController extends Controller
                     $service->startStop($row, $stop);
                 });
 
+            app(ProductivityDetailService::class)->announce($productivity_detail);
+
             return $this->successResponse(
                 new ProductivityDetailResource($productivity_detail->refresh()),
                 $this->getMessage('Success'),
@@ -1228,6 +1240,8 @@ class ProductivityDetailController extends Controller
                 ->each(fn (ProductivityDetail $row) => $service->endStop($row));
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
 
+            app(ProductivityDetailService::class)->announce($productivity_detail);
+
             return $this->successResponse(
                 new ProductivityDetailResource($productivity_detail->refresh()),
                 $this->getMessage('Success'),
@@ -1280,6 +1294,8 @@ class ProductivityDetailController extends Controller
                 ->reject(fn (ProductivityDetail $row) => $service->plusError($row, $context['process']))
                 ->each(fn (ProductivityDetail $row) => $service->plus($row, $context['process']));
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
+
+            app(ProductivityDetailService::class)->announce($productivity_detail);
 
             return $this->successResponse(
                 new ProductivityDetailResource($productivity_detail->refresh()),
@@ -1335,6 +1351,8 @@ class ProductivityDetailController extends Controller
             $rows->filter(fn (ProductivityDetail $row) => $most > 0 && $service->producedBy($row) === $most)
                 ->each(fn (ProductivityDetail $row) => $service->minus($row, $context['process']));
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
+
+            app(ProductivityDetailService::class)->announce($productivity_detail);
 
             return $this->successResponse(
                 new ProductivityDetailResource($productivity_detail->refresh()),
@@ -1423,11 +1441,11 @@ class ProductivityDetailController extends Controller
                 $request->input('lot_complete')
             );
 
-            // Metros realmente utilizados de cada rollo: quedan junto a lo asignado en el detalle de la orden. Si el lote
-            // se finaliza en varias tandas, cada cierre deja el valor corregido (no se suma)
+            // Metros realmente utilizados de cada rollo: quedan junto a lo asignado en el detalle de la orden. Si el lote se
+            // finaliza en varias vueltas, cada cierre digita solo los suyos y se suman a los anteriores
             foreach ($request->input('rolls') ?? [] as $roll) {
                 $production_order_detail = $productivity_detail->production_order->rolls()->find($roll['production_order_detail_id']);
-                $production_order_detail->settings = array_merge((array) $production_order_detail->settings, ['used' => (float) $roll['used']]);
+                $production_order_detail->settings = array_merge((array) $production_order_detail->settings, ['used' => round((float) ($production_order_detail->settings->used ?? 0) + (float) $roll['used'], 2)]);
                 $production_order_detail->save();
 
                 app(RollRedistributionService::class)->apply($production_order_detail, $roll['redistribute'] ?? null);
@@ -1442,6 +1460,8 @@ class ProductivityDetailController extends Controller
             }
 
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
+
+            app(ProductivityDetailService::class)->announce($productivity_detail);
 
             return $this->successResponse(
                 new ProductivityDetailFinishResource($finished),

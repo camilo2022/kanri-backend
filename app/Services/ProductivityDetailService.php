@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\WorkstationUpdated;
 use App\Models\Employee;
 use App\Models\Movement;
 use App\Models\MovementDetail;
@@ -92,6 +93,35 @@ class ProductivityDetailService
     protected array $excluded_places = [];
 
     protected array $measurements = [];
+
+    protected array $round_stations = [];
+
+    /**
+     * Avisa en tiempo real a las pantallas de los puestos del proceso (WorkstationUpdated) que el registro cambió: llevan el
+     * puesto, la orden y el registro, y cada pantalla decide si le toca consultar. Se llama después de guardar. Un fallo al
+     * avisar (cola o Reverb) queda en el log y nunca rompe la acción de la persona.
+     */
+    public function announce(ProductivityDetail $detail): void
+    {
+        $shift = $detail->productivity;
+
+        if ($shift && $shift->model_type === Process::class) {
+            $this->announceProcess((int) $shift->model_id, $detail->production_order_id, $detail->model_type, $detail->model_id, $detail->id);
+        }
+    }
+
+    /**
+     * El mismo aviso para todo un proceso (programación en cadena, turnos, aprobación de un movimiento): sin puesto, lo
+     * atienden todas sus pantallas.
+     */
+    public function announceProcess(int $process_id, ?int $production_order_id = null, ?string $model_type = null, ?int $model_id = null, ?int $productivity_detail_id = null): void
+    {
+        try {
+            WorkstationUpdated::dispatch($process_id, $model_type, $model_id, $production_order_id, $productivity_detail_id);
+        } catch (\Throwable $e) {
+            Log::warning("No se pudo avisar en tiempo real al proceso {$process_id}: {$e->getMessage()}");
+        }
+    }
 
     /**
      * Proceso al que pertenece el puesto.
@@ -980,6 +1010,7 @@ class ProductivityDetailService
                 $detail = ProductivityDetail::where('model_type', $workstation::class)
                     ->where('model_id', $workstation->id)
                     ->where('production_order_id', $production_order->id)
+                    ->where('id', '>', $this->roundStartIn($production_order, $workstation))
                     ->whereNotNull('settings->scanned_at')
                     ->latest('id')
                     ->first();
@@ -1059,6 +1090,7 @@ class ProductivityDetailService
             ->reject(fn (Collection $group) => $group->contains(fn (Model $previous) => ProductivityDetail::where('model_type', $previous::class)
                 ->where('model_id', $previous->id)
                 ->where('production_order_id', $production_order->id)
+                ->where('id', '>', $this->roundStartIn($production_order, $previous))
                 ->when($productivity_id, fn ($query) => $query->where(fn ($rows) => $rows
                     ->where('productivity_id', '!=', $productivity_id)
                     ->orWhereNotNull('settings->scanned_at')))
@@ -2063,6 +2095,70 @@ class ProductivityDetailService
     }
 
     /**
+     * Vuelta del lote en el primer proceso: el id del último registro con que el puesto que registra la curva cerró dejando
+     * el lote incompleto (settings.lot_complete = false), o 0 si no hay. Lo que falta no existe todavía (no se extendió ni
+     * se cortó): se trabaja en una vuelta nueva desde el primer puesto, y para ella solo cuentan los registros posteriores
+     * a ese cierre.
+     */
+    public function roundStart(ProductionOrder $production_order): int
+    {
+        return (int) ProductivityDetail::where('production_order_id', $production_order->id)
+            ->whereNotNull('end')
+            ->where('settings->lot_complete', false)
+            ->max('id');
+    }
+
+    /**
+     * Desde qué registro cuentan los del lote en el puesto: desde la vuelta (roundStart) en los puestos del primer proceso
+     * que el lote trabaja una vez por vuelta; 0 (todos) en el que registra la curva y en los demás procesos.
+     */
+    protected function roundStartIn(ProductionOrder $production_order, Model $workstation): int
+    {
+        $key = $workstation::class.':'.$workstation->getKey();
+
+        $this->round_stations[$key] ??= ($process = $this->processOfWorkstation($workstation))
+            && $process->isFirst()
+            && ! $this->countsAtFinish($process, $workstation);
+
+        return $this->round_stations[$key] ? $this->roundStart($production_order) : 0;
+    }
+
+    /**
+     * Parte del lote que se trabaja en la vuelta abierta del primer proceso: las unidades que le faltan a la curva (units)
+     * sobre la curva planeada (of); null en la primera vuelta, con el lote completo y en los demás procesos.
+     *
+     * @return array{units: int, of: int}|null
+     */
+    public function roundPart(ProductionOrder $production_order, Process $process): ?array
+    {
+        if (! $process->isFirst() || ! $this->roundStart($production_order) || $this->lotComplete($production_order)) {
+            return null;
+        }
+
+        $counting = $this->workstationModels($process)->first(fn (Model $workstation) => $this->countsAtFinish($process, $workstation));
+        $planned = $this->lotUnits($production_order);
+
+        if (! $counting || $planned < 1) {
+            return null;
+        }
+
+        return [
+            'units' => (int) collect($this->pendingCurve($production_order, $counting))->sum(fn ($destination) => collect($destination['sizes'])->sum('quantity')),
+            'of' => $planned,
+        ];
+    }
+
+    /**
+     * Proporción del tiempo por lote que le toca a la vuelta abierta (pendientes ÷ curva planeada); 1 sin vuelta abierta.
+     */
+    public function roundRatio(ProductionOrder $production_order, Process $process): float
+    {
+        $part = $this->roundPart($production_order, $process);
+
+        return $part ? $part['units'] / $part['of'] : 1.0;
+    }
+
+    /**
      * Cómo se mide el puesto (lots | units): la suya si la tiene; si no, la de su subproceso y luego la de su proceso.
      * Así un subproceso como ETIQUETADO se mide por unidades dentro de un CORTE por lotes.
      */
@@ -2139,20 +2235,26 @@ class ProductivityDetailService
      * Los datos de la regla que entran en el cálculo del estándar, congelados en el trabajo (`settings.standard`): cómo se
      * mide el puesto, la lista de capacidades de la regla y el factor (modo y valor de ese día). No guarda el nombre ni
      * los criterios de la regla: el `rule_id` es la referencia. Así editar la regla o los botones de la ficha no cambia
-     * lo que ya se programó o se hizo.
+     * lo que ya se programó o se hizo. Por lote, en una vuelta que no es la primera (roundPart), también la parte del lote que
+     * se trabaja (`part`: units de of): el tiempo de la regla es del lote entero y se prorratea; la curva planeada se pierde
+     * cuando el lote se completa, por eso queda aquí.
      *
-     * @return array{measurement: string, capacities: array<int, array{people: int, time: float, time_unit: string}>, factor: array{mode: string, value: float}}
+     * @return array{measurement: string, capacities: array<int, array{people: int, time: float, time_unit: string}>, factor: array{mode: string, value: float}, part?: array{units: int, of: int}}
      */
     public function standardFor(Rule $rule, ProductionOrder $production_order, Model $workstation, mixed $manual = null): array
     {
+        $by_units = $this->measuredByUnits($workstation);
+        $process = $by_units ? null : $this->processOfWorkstation($workstation);
+        $part = $process ? $this->roundPart($production_order, $process) : null;
+
         return [
-            'measurement' => $this->measuredByUnits($workstation) ? 'units' : 'lot',
+            'measurement' => $by_units ? 'units' : 'lot',
             'capacities' => $rule->capacities(),
             'factor' => [
                 'mode' => $this->multiplierOf($workstation)['mode'] ?? 'none',
                 'value' => $this->factor($production_order, $workstation, $manual),
             ],
-        ];
+        ] + ($part ? ['part' => $part] : []);
     }
 
     /**
@@ -2260,13 +2362,14 @@ class ProductivityDetailService
     }
 
     /**
-     * Unidades del lote en el proceso: en el que no tiene procesos anteriores (por donde entran las unidades), su curva;
-     * en los demás, lo recibido en ingresos aprobados.
+     * Unidades del lote en el proceso: en el que no tiene procesos anteriores (por donde entran las unidades), su curva o,
+     * en una vuelta que no es la primera, lo que le falta a la curva (roundPart); en los demás, lo recibido en ingresos
+     * aprobados.
      */
     public function lotUnitsIn(ProductionOrder $production_order, Process $process): int
     {
         if ($process->isFirst()) {
-            return $this->lotUnits($production_order);
+            return $this->roundPart($production_order, $process)['units'] ?? $this->lotUnits($production_order);
         }
 
         return (int) $this->receivedDetails($production_order, $process)
@@ -2312,41 +2415,55 @@ class ProductivityDetailService
      *
      * @return Collection<int, int>
      */
-    public function emptiedIds(Process $process): Collection
+    public function emptiedIds(Process $process, ?int $production_order_id = null): Collection
     {
-        $movements = Movement::with(['production_order_detail'])
-            ->where('model_type', Process::class)
-            ->where('model_id', $process->id)
-            ->get(['id', 'production_order_detail_id']);
+        [$received, $sent] = $this->lotBalances($process, $production_order_id);
 
-        $balance = [];
-        $received = [];
+        return $received->filter(fn ($units, $lot) => (int) $units - (int) ($sent[$lot] ?? 0) < 1)->keys()->values();
+    }
 
-        foreach ($movements->chunk(1000) as $chunk) {
-            $lot_of = $chunk->mapWithKeys(fn (Movement $movement) => [$movement->id => $movement->production_order_detail?->production_order_id]);
+    /**
+     * Unidades de cada lote en el proceso, sumadas en la base: lo recibido (ingresos aprobados) y lo enviado (traslados
+     * aprobados o pendientes que salieron de él). Un lote con ingresos aprobados sale en lo recibido aunque sume 0. Son tres
+     * consultas (los movimientos del proceso con su lote y las dos sumas por movimiento), sin cargar modelos.
+     *
+     * @return array{0: Collection<int, int>, 1: Collection<int, int>} [[lote => recibido], [lote => enviado]]
+     */
+    public function lotBalances(Process $process, ?int $production_order_id = null): array
+    {
+        $lot_of = Movement::query()
+            ->join('production_order_details', 'production_order_details.id', '=', 'movements.production_order_detail_id')
+            ->where('movements.model_type', Process::class)
+            ->where('movements.model_id', $process->id)
+            ->when($production_order_id, fn ($lots) => $lots->where('production_order_details.production_order_id', $production_order_id))
+            ->selectRaw('movements.id as id, production_order_details.production_order_id as lot')
+            ->toBase()
+            ->pluck('lot', 'id');
 
-            MovementDetail::whereIntegerInRaw('movement_id', $chunk->pluck('id'))
-                ->where('status', MovementDetail::APPROVED)
-                ->withSum('movement_detail_quantities', 'quantity')
-                ->get(['id', 'movement_id'])
-                ->each(function (MovementDetail $input) use (&$balance, &$received, $lot_of) {
-                    $lot = $lot_of[$input->movement_id];
-                    $balance[$lot] = ($balance[$lot] ?? 0) + (int) $input->movement_detail_quantities_sum_quantity;
-                    $received[$lot] = true;
+        $totals = function ($query, string $column) use ($lot_of) {
+            $by_lot = [];
+
+            $query->leftJoin('movement_detail_quantities', fn ($join) => $join
+                ->on('movement_detail_quantities.movement_detail_id', '=', 'movement_details.id')
+                ->whereNotNull('movement_detail_quantities.size_id'))
+                ->whereIntegerInRaw("movement_details.{$column}", $lot_of->keys())
+                ->groupBy("movement_details.{$column}")
+                ->selectRaw("movement_details.{$column} as movement, coalesce(sum(movement_detail_quantities.quantity), 0) as units")
+                ->toBase()
+                ->get()
+                ->each(function ($row) use (&$by_lot, $lot_of) {
+                    $by_lot[$lot_of[$row->movement]] = ($by_lot[$lot_of[$row->movement]] ?? 0) + (int) $row->units;
                 });
 
-            MovementDetail::where('model_type', Movement::class)
-                ->whereIntegerInRaw('model_id', $chunk->pluck('id'))
-                ->whereIn('status', [MovementDetail::APPROVED, MovementDetail::PENDING])
-                ->withSum('movement_detail_quantities', 'quantity')
-                ->get(['id', 'model_id'])
-                ->each(function (MovementDetail $output) use (&$balance, $lot_of) {
-                    $lot = $lot_of[$output->model_id];
-                    $balance[$lot] = ($balance[$lot] ?? 0) - (int) $output->movement_detail_quantities_sum_quantity;
-                });
-        }
+            return collect($by_lot);
+        };
 
-        return collect($received)->keys()->filter(fn ($lot) => $lot && $balance[$lot] < 1)->values();
+        return [
+            $totals(MovementDetail::query()->where('movement_details.status', MovementDetail::APPROVED), 'movement_id'),
+            $totals(MovementDetail::query()
+                ->where('movement_details.model_type', Movement::class)
+                ->whereIn('movement_details.status', [MovementDetail::APPROVED, MovementDetail::PENDING]), 'model_id'),
+        ];
     }
 
     /**
@@ -2493,9 +2610,22 @@ class ProductivityDetailService
             ->where(fn ($query) => $workstations->each(fn (Model $workstation) => $query->orWhere(fn ($own) => $own
                 ->where('model_type', $workstation::class)
                 ->where('model_id', $workstation->id))))
-            ->get(['production_order_id', 'model_type', 'model_id', 'settings']);
+            ->get(['id', 'production_order_id', 'model_type', 'model_id', 'settings']);
 
-        $scanned = $registered->filter(fn (ProductivityDetail $detail) => ($detail->settings->scanned_at ?? null) !== null)
+        $counts_at_finish = $workstations->mapWithKeys(fn (Model $workstation) => [$key($workstation) => $this->countsAtFinish($process, $workstation)]);
+
+        // Vuelta de cada lote (roundStart): en los puestos que se trabajan una vez por vuelta solo cuentan sus registros
+        $rounds = $first
+            ? ProductivityDetail::whereIntegerInRaw('production_order_id', $ids)
+                ->whereNotNull('end')
+                ->where('settings->lot_complete', false)
+                ->get(['id', 'production_order_id'])
+                ->groupBy('production_order_id')
+                ->map(fn (Collection $rows) => (int) $rows->max('id'))
+            : collect();
+
+        $scanned = $registered->filter(fn (ProductivityDetail $detail) => ($detail->settings->scanned_at ?? null) !== null
+            && ($counts_at_finish[$detail->model_type.':'.$detail->model_id] || $detail->id > ($rounds[$detail->production_order_id] ?? 0)))
             ->mapWithKeys(fn (ProductivityDetail $detail) => [$detail->production_order_id.'|'.$detail->model_type.':'.$detail->model_id => true]);
         $worked = $registered->mapWithKeys(fn (ProductivityDetail $detail) => [$detail->production_order_id.'|'.$detail->model_type.':'.$detail->model_id => true]);
 
@@ -2503,8 +2633,6 @@ class ProductivityDetailService
             ->where('settings->lot_complete', true)
             ->pluck('production_order_id')
             ->flip();
-
-        $counts_at_finish = $workstations->mapWithKeys(fn (Model $workstation) => [$key($workstation) => $this->countsAtFinish($process, $workstation)]);
 
         return $production_orders
             ->filter(function (ProductionOrder $production_order) use ($process, $workstations, $first, $units, $marked, $admitted, $pending, $scanned, $worked, $complete, $counts_at_finish, $key) {
@@ -2536,6 +2664,17 @@ class ProductivityDetailService
             })
             ->pluck('id')
             ->values();
+    }
+
+    /**
+     * Mensaje si el lote ya pasó por el proceso (ProductionOrder::scopeNotWorkedIn, la misma regla de las listas), o null.
+     * Las listas no lo ofrecen; esto lo impide también al programar, escanear e iniciar por cualquier otro camino.
+     */
+    public function workedError(ProductionOrder $production_order, Process $process): ?string
+    {
+        return ProductionOrder::whereKey($production_order->id)->notWorkedIn($process, $production_order->id)->exists()
+            ? null
+            : "Esta referencia ya pasó por {$process->name}: no se puede programar ni trabajar ahí.";
     }
 
     /**
@@ -2639,7 +2778,8 @@ class ProductivityDetailService
         }
 
         $time = $capacity['time'] * $this->factor($production_order, $workstation);
-        $minutes = ($capacity['time_unit'] === 'seg' ? $time / 60 : $time) * ($this->measuredByUnits($workstation) ? $this->lotUnitsIn($production_order, $process) : 1);
+        // Por lote, una vuelta que no es la primera trabaja solo una parte del lote: el tiempo de la regla se prorratea
+        $minutes = ($capacity['time_unit'] === 'seg' ? $time / 60 : $time) * ($this->measuredByUnits($workstation) ? $this->lotUnitsIn($production_order, $process) : $this->roundRatio($production_order, $process));
 
         return ['rule' => $rule, 'minutes' => $minutes];
     }
@@ -2684,20 +2824,22 @@ class ProductivityDetailService
 
         foreach (array_values($lots) as $index => $lot) {
             $production_order = $orders[$index];
+            // Lo iniciado en una vuelta anterior del lote ya no ocupa su fila: en la vuelta nueva se programa otra vez
+            $round = $process->isFirst() ? $this->roundStart($production_order) : 0;
             $ready = $floor->copy();
             $blocked = false;
             $staff = (array) ($lot['employees'] ?? []);
 
             foreach ($workstations->values() as $position => $item) {
                 $workstation = $item['model'];
-                $own = $started->first(fn ($row) => $row->production_order_id === $production_order->id && $row->model_type === $item['model_type'] && $row->model_id === $item['model_id']);
+                $own = $started->first(fn ($row) => $row->id > $round && $row->production_order_id === $production_order->id && $row->model_type === $item['model_type'] && $row->model_id === $item['model_id']);
 
                 // El líder lo quitó de este puesto: tampoco pasa a los siguientes. Los que le tocaban y no se han
                 // trabajado quedan aparte, para que el líder los pueda volver a programar
                 if (! $own && in_array($item['key'], (array) ($lot['removed'] ?? []), true)) {
                     foreach ($workstations->values()->slice($position) as $next) {
                         if (! $this->routeError($production_order, $next['model'], $process) && $this->lotWaiting($production_order, $next['model'], $process)
-                            && ! $started->contains(fn ($row) => $row->production_order_id === $production_order->id && $row->model_type === $next['model_type'] && $row->model_id === $next['model_id'])) {
+                            && ! $started->contains(fn ($row) => $row->id > $round && $row->production_order_id === $production_order->id && $row->model_type === $next['model_type'] && $row->model_id === $next['model_id'])) {
                             $removed[] = ['index' => $index, 'production_order' => $production_order, 'workstation' => $next['model']];
                         }
                     }
@@ -3383,6 +3525,11 @@ class ProductivityDetailService
 
         $time = (float) ($capacity['time'] ?? 0) * (float) ($standard['factor']['value'] ?? 1);
 
+        // Por lote, una vuelta que no es la primera trabaja solo una parte del lote
+        if ((float) ($standard['part']['of'] ?? 0) > 0) {
+            $time *= (float) $standard['part']['units'] / (float) $standard['part']['of'];
+        }
+
         return ($capacity['time_unit'] ?? 'min') === 'seg' ? $time / 60 : $time;
     }
 
@@ -3577,6 +3724,9 @@ class ProductivityDetailService
         // Capacidad según las personas del puesto (con un trabajo en curso, la que se copió al iniciar)
         $people = $this->eligibleEmployees($workstation)->count();
         $capacity ??= $best ? $this->capacity($best['rule'], $workstation, $people) : null;
+        // Por lote, en una vuelta que no es la primera el tiempo de la regla se muestra prorrateado a lo pendiente
+        $ratio = $this->measuredByUnits($workstation) ? 1.0 : $this->roundRatio($production_order, $process);
+        $scaled = fn (array $item) => array_merge($item, ['time' => round((float) $item['time'] * $ratio, 4)]);
 
         return [
             'production_order' => [
@@ -3601,11 +3751,11 @@ class ProductivityDetailService
             'rule' => $best ? [
                 'id' => $best['rule']->id,
                 'name' => $best['rule']->name,
-                'time' => $capacity['time'] ?? null,
+                'time' => isset($capacity['time']) ? $scaled($capacity)['time'] : null,
                 'time_unit' => $capacity['time_unit'] ?? null,
                 'people' => $capacity['people'] ?? null,
                 'base_time' => $capacity['base_time'] ?? null,
-                'capacities' => $best['rule']->capacities(),
+                'capacities' => $ratio === 1.0 ? $best['rule']->capacities() : array_map($scaled, $best['rule']->capacities()),
                 'capacity_error' => $capacity ? null : $this->capacityError($best['rule'], $workstation, $people),
                 'points' => $best['points'],
                 'criteria' => $best['criteria'],
@@ -3656,13 +3806,15 @@ class ProductivityDetailService
 
     /**
      * Registro del lote en este puesto (en curso o terminado, de cualquier turno), o null. En los procesos por lote se
-     * trabaja una sola vez (en los por unidades puede trabajarse en varios registros, hasta completar lo recibido).
+     * trabaja una sola vez (en los por unidades puede trabajarse en varios registros, hasta completar lo recibido). En el
+     * primer proceso es una vez por vuelta: los registros de una vuelta anterior no cuentan (roundStart).
      */
     public function registeredDetail(ProductionOrder $production_order, Model $workstation): ?ProductivityDetail
     {
         return ProductivityDetail::where('model_type', $workstation::class)
             ->where('model_id', $workstation->id)
             ->where('production_order_id', $production_order->id)
+            ->where('id', '>', $this->roundStartIn($production_order, $workstation))
             ->whereNotNull('settings->scanned_at')
             ->latest('id')
             ->first();

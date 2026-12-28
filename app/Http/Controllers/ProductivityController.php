@@ -10,7 +10,9 @@ use App\Http\Requests\Productivity\ProductivityStoreRequest;
 use App\Http\Requests\Productivity\ProductivityUpdateRequest;
 use App\Http\Resources\Productivity\ProductivityCollection;
 use App\Http\Resources\Productivity\ProductivityResource;
+use App\Models\Process;
 use App\Models\Productivity;
+use App\Services\ProductivityDetailService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Carbon\Carbon;
@@ -241,6 +243,10 @@ class ProductivityController extends Controller
 
             $productivity->save();
 
+            if ($productivity->model_type === Process::class) {
+                app(ProductivityDetailService::class)->announceProcess((int) $productivity->model_id);
+            }
+
             return $this->successResponse(
                 new ProductivityResource($productivity),
                 $this->getMessage('Success'),
@@ -385,6 +391,10 @@ class ProductivityController extends Controller
                 }
             }
 
+            if ($productivity->model_type === Process::class) {
+                app(ProductivityDetailService::class)->announceProcess((int) $productivity->model_id);
+            }
+
             return $this->successResponse(
                 new ProductivityResource($productivity->load('model')),
                 $this->getMessage('Success'),
@@ -429,6 +439,10 @@ class ProductivityController extends Controller
         try {
             $productivity = Productivity::findOrFail($id);
             $productivity->delete();
+
+            if ($productivity->model_type === Process::class) {
+                app(ProductivityDetailService::class)->announceProcess((int) $productivity->model_id);
+            }
 
             return $this->successResponse(
                 new ProductivityResource($productivity),

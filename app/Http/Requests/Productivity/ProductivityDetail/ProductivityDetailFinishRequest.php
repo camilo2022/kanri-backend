@@ -99,9 +99,10 @@ class ProductivityDetailFinishRequest extends FormRequest
                 return;
             }
 
-            // Tela realmente utilizada: el puesto que registra la curva dice cuántos metros gastó de cada rollo de la orden.
-            // Puede ser menos de lo asignado (el resto queda libre para otra orden de la misma tela) o más, hasta lo que
-            // el rollo tenga libre; lo asignado siempre se acepta (rollos migrados con más metros asignados que su largo)
+            // Tela realmente utilizada: el puesto que registra la curva dice cuántos metros gastó de cada rollo de la orden en
+            // este cierre; se suman a los de los cierres anteriores del lote (settings.used) y el máximo y el sobrante se miran
+            // con el acumulado. Puede ser menos de lo asignado o más, hasta lo que el rollo tenga libre; lo asignado siempre se
+            // acepta (rollos migrados con más metros asignados que su largo)
             if (! $service->createsIngress($process, $workstation)) {
                 if ($this->filled('rolls')) {
                     $validator->errors()->add('rolls', 'Este puesto no registra la tela utilizada.');
@@ -124,12 +125,15 @@ class ProductivityDetailFinishRequest extends FormRequest
                         ? max($assigned, round((float) ($supply->settings->values->meters ?? 0) - $supply->committedMeters($production_order_detail->production_order_id), 2))
                         : $assigned;
 
-                    if ((float) $roll['used'] > $available) {
-                        $validator->errors()->add("rolls.$i.used", sprintf('Del rollo %s solo hay %s m disponibles para esta orden.', $supply->name ?? '', $available));
+                    $before = (float) ($production_order_detail->settings->used ?? 0);
+                    $used = round($before + (float) $roll['used'], 2);
+
+                    if ($used > $available) {
+                        $validator->errors()->add("rolls.$i.used", sprintf('Del rollo %s solo hay %s m disponibles para esta orden%s.', $supply->name ?? '', $available, $before > 0 ? " y ya se registraron {$before} m" : ''));
                     }
 
                     // Lo que sobró del rollo se puede pasar a otras órdenes de la misma tela
-                    foreach (app(RollRedistributionService::class)->errors($production_order_detail, (float) $roll['used'], $roll['redistribute'] ?? null) as $key => $message) {
+                    foreach (app(RollRedistributionService::class)->errors($production_order_detail, $used, $roll['redistribute'] ?? null) as $key => $message) {
                         $validator->errors()->add("rolls.$i.$key", $message);
                     }
                 }
@@ -202,6 +206,15 @@ class ProductivityDetailFinishRequest extends FormRequest
 
             if ($sent < 1 && ! $closes) {
                 $validator->errors()->add('quantities', 'Registra al menos una unidad.');
+            }
+
+            // Con el lote incompleto la tela que sobra sigue reservada para lo que falta: no se redistribuye
+            if ($counts_at_finish && $sent < $pending && $this->input('lot_complete') !== null && ! $this->boolean('lot_complete')) {
+                foreach ($this->input('rolls') ?? [] as $i => $roll) {
+                    if (! empty($roll['redistribute'])) {
+                        $validator->errors()->add("rolls.$i.redistribute", 'Al lote le faltan unidades: la tela que sobra queda reservada para él y no se puede redistribuir.');
+                    }
+                }
             }
 
             if (! $counts_at_finish || $validator->errors()->isNotEmpty()) {

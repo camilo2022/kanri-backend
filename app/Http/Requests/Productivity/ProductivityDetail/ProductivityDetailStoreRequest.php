@@ -148,6 +148,12 @@ class ProductivityDetailStoreRequest extends FormRequest
             // Por lote (se mide por lote o crea el ingreso) o por unidades, según la configuración del puesto
             $by_lot = $service->schedulesByLot($process, $workstation);
 
+            if ($error = $service->workedError($production_order, $process)) {
+                $validator->errors()->add('production_order_id', $error);
+
+                return;
+            }
+
             if ($error = $service->rollsError($production_order, $process)) {
                 $validator->errors()->add('production_order_id', $error);
 

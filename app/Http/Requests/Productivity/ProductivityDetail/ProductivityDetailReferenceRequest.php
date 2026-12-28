@@ -77,6 +77,12 @@ class ProductivityDetailReferenceRequest extends FormRequest
                 return;
             }
 
+            if ($error = $service->workedError($production_order, $process)) {
+                $validator->errors()->add('production_order', $error);
+
+                return;
+            }
+
             $ready = TechnicalSheetDetail::where('technical_sheet_id', $production_order->technical_sheet_id)
                 ->where('model_type', Process::class)
                 ->where('model_id', $process->id)

@@ -16,6 +16,9 @@ class ProductivityDetail extends Model implements Auditable
 {
     use Auditing;
 
+    /** Cola de los avisos en tiempo real de los puestos de trabajo (App\Events\WorkstationUpdated); la atiende su propio worker. */
+    public const QUEUE = 'workstations';
+
     protected $table = 'productivity_details';
 
     protected $fillable = [

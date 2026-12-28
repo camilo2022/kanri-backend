@@ -111,6 +111,12 @@ class ProductivityDetailScheduleRequest extends FormRequest
                     continue;
                 }
 
+                if ($error = $service->workedError($production_order, $process)) {
+                    $validator->errors()->add("production_orders.$index", $error);
+
+                    continue;
+                }
+
                 if ($error = $service->rollsError($production_order, $process)) {
                     $validator->errors()->add("production_orders.$index", $error);
 

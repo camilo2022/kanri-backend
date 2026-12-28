@@ -185,6 +185,27 @@ class ProductionOrder extends Model implements Auditable
             ->whereDoesntHave('production_order_detail_quantities');
     }
 
+    /**
+     * Cierres del lote en el puesto que registra la curva (settings.lot_complete: true quedó completo, false le faltan
+     * unidades). Con alguno en false y ninguno en true el lote sigue incompleto (lotIncomplete).
+     */
+    public function lot_marks(): HasMany
+    {
+        return $this->hasMany(ProductivityDetail::class)
+            ->whereNotNull('end')
+            ->whereNotNull('settings->lot_complete');
+    }
+
+    /**
+     * ¿El lote se cerró dejando unidades por hacer y todavía no se ha completado? Mientras tanto la tela que tiene asignada
+     * sigue reservada para él.
+     */
+    public function lotIncomplete(): bool
+    {
+        return $this->lot_marks->contains(fn (ProductivityDetail $mark) => $mark->settings->lot_complete === false)
+            && ! $this->lot_marks->contains(fn (ProductivityDetail $mark) => $mark->settings->lot_complete === true);
+    }
+
     public function pieces(): HasMany
     {
         return $this->hasMany(ProductionOrderDetail::class)
@@ -250,9 +271,11 @@ class ProductionOrder extends Model implements Auditable
      * - El que no ha iniciado ningún puesto del proceso y la trazabilidad ya lo tiene más adelante: en el primer proceso,
      *   con un ingreso aprobado en cualquier proceso (las unidades nacen ahí: si ya va por Bodega, por Corte ya pasó); en
      *   los demás, el que recibió unidades y ya las envió todas (mientras le quede saldo en el proceso, sigue saliendo).
-     * El estado del lote no cuenta: se programa lo que la ficha admite en el proceso (programmableIn).
+     * El estado del lote no cuenta: se programa lo que la ficha admite en el proceso (programmableIn). Con
+     * $production_order_id se pregunta por un solo lote (ProductivityDetailService::workedError) y el saldo se consulta solo
+     * para él.
      */
-    public function scopeNotWorkedIn(Builder $query, Process $process): Builder
+    public function scopeNotWorkedIn(Builder $query, Process $process, ?int $production_order_id = null): Builder
     {
         $service = app(ProductivityDetailService::class);
         $workstations = $service->workstationsOf($process);
@@ -281,9 +304,12 @@ class ProductionOrder extends Model implements Auditable
                     ->whereHas('movement_details_input', fn ($input) => $input->where('status', MovementDetail::APPROVED))));
         }
 
-        return $query->where(fn ($lot) => $lot
-            ->whereIn('production_orders.id', $started())
-            ->orWhereNotIn('production_orders.id', $service->emptiedIds($process)));
+        // «Iniciado o con saldo» es lo mismo que «no está entre los que quedaron sin saldo y nunca se iniciaron»: una sola lista
+        $emptied = $service->emptiedIds($process, $production_order_id);
+
+        return $emptied->isEmpty()
+            ? $query
+            : $query->whereIntegerNotInRaw('production_orders.id', $emptied->diff($started()->whereIntegerInRaw('production_order_id', $emptied)->pluck('production_order_id'))->values());
     }
 
     public function scopeProgrammableIn(Builder $query, int $process_id, ?Model $workstation = null, bool $pending_previous = false): Builder
@@ -291,33 +317,29 @@ class ProductionOrder extends Model implements Auditable
         $process = Process::find($process_id);
         $first = $process?->isFirst();
 
+        if ($workstation) {
+            // Lo que ya pasó por el proceso no se ofrece; los demás se revisan juntos, no lote por lote
+            $candidates = static::query()
+                ->programmableIn($process_id)
+                ->notWorkedIn($process)
+                ->withRollsFor($process)
+                ->get();
+
+            return $query->whereIn('production_orders.id', app(ProductivityDetailService::class)->programmableIds($process, $workstation, $candidates, $pending_previous));
+        }
+
         // Un lote cancelado no se trabaja. El lugar de producción decide la rama: un lote de satélite no pasa por la rama de
         // la empresa y viceversa
-        $query->where('production_orders.status', '!=', self::CANCELLED)
+        return $query->where('production_orders.status', '!=', self::CANCELLED)
             ->whereNotIn('production_place', $process ? app(ProductivityDetailService::class)->excludedPlaces($process) : [])
+            // El primer proceso no recibe ingresos; en los demás, solo los lotes con algún ingreso aprobado en el proceso (la
+            // lista sale de las sumas del proceso: es el descarte barato y va antes de mirar la ficha)
+            ->unless($first || ! $process, fn ($lots) => $lots
+                ->whereIntegerInRaw('production_orders.id', app(ProductivityDetailService::class)->lotBalances($process)[0]->keys()))
             ->whereHas('technical_sheet.technical_sheet_details', fn ($detail) => $detail
                 ->where('model_type', Process::class)
                 ->where('model_id', $process_id)
-                ->whereIn('status', [TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED]))
-            // El primer proceso no recibe ingresos
-            ->unless($first, fn ($lots) => $lots
-                ->whereHas('production_order_details.movements', fn ($movement) => $movement
-                    ->where('model_type', Process::class)
-                    ->where('model_id', $process_id)
-                    ->whereHas('movement_details_input', fn ($input) => $input->where('status', MovementDetail::APPROVED))));
-
-        if (! $workstation) {
-            return $query;
-        }
-
-        // Lo que ya pasó por el proceso no se ofrece; los demás se revisan juntos, no lote por lote
-        $candidates = static::query()
-            ->programmableIn($process_id)
-            ->notWorkedIn($process)
-            ->withRollsFor($process)
-            ->get();
-
-        return $query->whereIn('production_orders.id', app(ProductivityDetailService::class)->programmableIds($process, $workstation, $candidates, $pending_previous));
+                ->whereIn('status', [TechnicalSheetDetail::REVIEW, TechnicalSheetDetail::APPROVED]));
     }
 
     /**

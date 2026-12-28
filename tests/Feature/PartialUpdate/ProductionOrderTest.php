@@ -602,9 +602,15 @@ class ProductionOrderTest extends TestCase
         $piece = $this->piece('ZTEST PIEZA CERO');
         $roll = $this->roll('ZTEST ROLLO CERO', 10);
 
-        $this->edit(['production_order_details' => [['model_type' => Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])->assertStatus(422);
-        $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])->assertStatus(422);
-        $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 11]]]])->assertStatus(422);
+        $this->edit(['production_order_details' => [['model_type' => Piece::class, 'model_id' => $piece->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(["pieces.{$piece->id}" => 'La cantidad de la pieza debe ser un valor numérico mayor que cero.']);
+        $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 0]]]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(["rolls.{$roll->id}" => 'La cantidad del rollo debe ser un valor numérico mayor que cero.']);
+        $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 11]]]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(["rolls.{$roll->id}"]);
         $this->edit(['production_order_details' => [['model_type' => Supply::class, 'model_id' => $roll->id, 'destination' => null, 'settings' => ['quantity' => 8]]]])->assertOk();
 
         $this->assertFalse($this->order->production_order_details()->where('model_id', $piece->id)->exists());

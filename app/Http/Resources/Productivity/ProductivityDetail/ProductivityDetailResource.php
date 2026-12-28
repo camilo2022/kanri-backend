@@ -26,7 +26,7 @@ class ProductivityDetailResource extends JsonResource
         // Rollos de la orden (con lo comprometido de cada rollo en todas las órdenes), para digitar al finalizar cuántos
         // metros se utilizaron realmente
         $rolls = $creates_ingress
-            ? $this->production_order->rolls()->with(['model' => ['production_order_details' => ['production_order:id,status']]])->get()
+            ? $this->production_order->rolls()->with(['model' => ['production_order_details' => ['production_order:id,status' => ['lot_marks:id,production_order_id,settings']]]])->get()
             : collect();
         $counts_at_finish = $service->countsAtFinish($process, $workstation);
         $with_plus = $service->countsWithPlus($process, $workstation);

@@ -160,6 +160,39 @@ class ProductionOrderChainPendingTest extends TestCase
         $this->assertFalse($this->offered());
     }
 
+    public function test_a_lot_that_already_went_through_the_process_is_rejected_when_scheduling_scanning_and_starting(): void
+    {
+        $message = 'Esta referencia ya pasó por ZTEST PROCESO LOTE: no se puede programar ni trabajar ahí.';
+        $token = (string) Str::uuid();
+        $this->station->settings = array_merge((array) $this->station->settings, ['uuid' => $token]);
+        $this->station->save();
+        $this->shift->update(['date' => today()->format('Y-m-d'), 'start_time' => '00:00:00', 'end_time' => '23:59:59']);
+        $this->process->settings = array_merge((array) $this->process->settings, ['productivity_measurement' => 'lots']);
+        $this->process->save();
+        $this->order->technical_sheet->collection->update(['settings' => ['code' => 'ZT']]);
+        $worker = $this->employee(['workstation_id' => $this->station->id]);
+        $user = $this->makeUser(['productivity.workstation', 'productivity.store']);
+        $user->processes()->sync([$this->process->id]);
+        $this->actingAs($user, 'sanctum');
+
+        $this->assertSame($message, app(ProductivityDetailService::class)->workedError($this->order, $this->process));
+
+        $this->postJson("/api/productivity/details/schedule/{$this->shift->id}", ['preview' => true, 'production_orders' => [['id' => $this->order->id, 'removed' => [], 'employees' => []]]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['production_orders.0' => $message]);
+        $this->getJson("/api/productivity/details/workstation/{$token}/reference/{$this->order->uuid}")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['production_order' => $message]);
+        $this->postJson("/api/productivity/details/workstation/{$token}/start", ['production_order' => $this->order->uuid, 'employees' => [$worker->id]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['production_order' => $message]);
+
+        $this->removeIntake();
+        $this->assertNull(app(ProductivityDetailService::class)->workedError($this->order, $this->process));
+        $this->postJson("/api/productivity/details/workstation/{$token}/start", ['production_order' => $this->order->uuid, 'employees' => [$worker->id]])->assertCreated();
+        $this->assertNull(app(ProductivityDetailService::class)->workedError($this->order, $this->process), 'con un registro en el puesto se revisa como siempre');
+    }
+
     public function test_the_workstation_screen_can_skip_the_list_of_references(): void
     {
         $this->removeIntake();
