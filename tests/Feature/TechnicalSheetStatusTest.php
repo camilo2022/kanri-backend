@@ -102,7 +102,7 @@ class TechnicalSheetStatusTest extends TestCase
         $detail = ['model_type' => $this->detail->model_type, 'model_id' => $this->detail->model_id, 'status' => TechnicalSheetDetail::REVIEW];
 
         $this->putJson('/api/technical_sheets/update/'.$this->sheet->id, ['technical_sheet_details' => [$detail]])
-            ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet_details.0']);
+            ->assertStatus(422)->assertJsonValidationErrors(['technical_sheet_details.'.$this->detail->model_id]);
     }
 
     public function test_saving_without_changes_is_reported_and_a_real_change_is_saved(): void

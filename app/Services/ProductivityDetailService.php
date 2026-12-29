@@ -96,6 +96,16 @@ class ProductivityDetailService
 
     protected array $round_stations = [];
 
+    protected array $catalog = [];
+
+    /**
+     * Lotes que se revisan juntos (withLots), cargados de una vez: el proceso, sus ingresos aprobados por lote y los
+     * registros de trabajo de cada lote con lo producido. Fuera de esa revisión es null y cada función consulta.
+     */
+    protected ?array $lots = null;
+
+    protected ?StandardRuleService $standard_rules = null;
+
     /**
      * Avisa en tiempo real a las pantallas de los puestos del proceso (WorkstationUpdated) que el registro cambió: llevan el
      * puesto, la orden y el registro, y cada pantalla decide si le toca consultar. Se llama después de guardar. Un fallo al
@@ -130,8 +140,8 @@ class ProductivityDetailService
     {
         return match (true) {
             $workstation instanceof Process => $workstation,
-            $workstation instanceof Subprocess => $workstation->process()->first(),
-            $workstation instanceof Operation => $workstation->subprocess()->first()?->process()->first(),
+            $workstation instanceof Subprocess => $this->processOf($workstation),
+            $workstation instanceof Operation => (($own_subprocess = $this->subprocessOf($workstation)) ? $this->processOf($own_subprocess) : null),
             default => null,
         };
     }
@@ -166,8 +176,8 @@ class ProductivityDetailService
         }
 
         $process = match (true) {
-            $workstation instanceof Operation => $workstation->subprocess()->first()?->process()->first(),
-            $workstation instanceof Subprocess => $workstation->process()->first(),
+            $workstation instanceof Operation => (($own_subprocess = $this->subprocessOf($workstation)) ? $this->processOf($own_subprocess) : null),
+            $workstation instanceof Subprocess => $this->processOf($workstation),
             default => $workstation,
         };
 
@@ -261,7 +271,7 @@ class ProductivityDetailService
 
     protected function workstationPayload(Model $workstation, ?string $start = null): array
     {
-        $subprocess = $workstation instanceof Operation ? $workstation->subprocess()->first() : null;
+        $subprocess = $workstation instanceof Operation ? $this->subprocessOf($workstation) : null;
 
         return [
             // El mismo código del QR del puesto
@@ -353,7 +363,7 @@ class ProductivityDetailService
         // Adelantado (se escanea antes de su hora) empieza ahora, no a la hora programada
         $start = $scheduled ? $shift->startsAt()->max($this->scheduledStart($scheduled)->min(now())) : $shift->startsAt();
 
-        if ($scheduled && $production_order && ($limit = $this->unitsLimit($shift, $production_order, $workstation, $shift->model, $this->scheduledStart($scheduled)))) {
+        if ($scheduled && $production_order && ($limit = $this->scheduledLimit($shift, $production_order, $workstation, $shift->model, $this->scheduledStart($scheduled)))) {
             $start = $start->max(Carbon::parse($limit['start']));
         }
 
@@ -384,14 +394,14 @@ class ProductivityDetailService
     public function previousWorkstations(Model $workstation, ?ProductionOrder $production_order = null): Collection
     {
         if ($workstation instanceof Operation) {
-            $subprocess = $workstation->subprocess()->first();
+            $subprocess = $this->subprocessOf($workstation);
 
             if (! $subprocess) {
                 return collect();
             }
 
             // En secuencia, su anterior en la cadena; en paralelo, de las que depende («Depende de»)
-            $before = $workstation->before_operations()->get();
+            $before = $this->catalog($workstation, 'before_operations', fn () => $workstation->before_operations()->get());
 
             if ($before->isNotEmpty()) {
                 return $before;
@@ -406,11 +416,7 @@ class ProductivityDetailService
 
     protected function previousOfSubprocess(Subprocess $subprocess, ?ProductionOrder $production_order = null): Collection
     {
-        if (! array_key_exists($subprocess->id, $this->process_of)) {
-            $this->process_of[$subprocess->id] = $subprocess->process()->first();
-        }
-
-        $process = $this->process_of[$subprocess->id];
+        $process = $this->processOf($subprocess);
 
         if (! $process || ! $this->inSequence($process, 'subprocess_flow')) {
             return collect();
@@ -418,7 +424,7 @@ class ProductivityDetailService
 
         return $this->beforeSubprocesses($subprocess, $production_order)
             ->flatMap(fn (Subprocess $previous) => $this->leaves($previous))
-            ->merge($this->before_operations[$subprocess->id] ??= $subprocess->before_operations()->get())
+            ->merge($this->catalog($subprocess, 'before_operations', fn () => $subprocess->before_operations()->get()))
             ->values();
     }
 
@@ -442,6 +448,24 @@ class ProductivityDetailService
     /**
      * Subproceso de la operación, consultado una vez por petición.
      */
+    public function processOf(Subprocess $subprocess): ?Process
+    {
+        if (! array_key_exists($subprocess->id, $this->process_of)) {
+            $this->process_of[$subprocess->id] = $subprocess->process()->first();
+        }
+
+        return $this->process_of[$subprocess->id];
+    }
+
+    /**
+     * Consulta del catálogo de la cadena (anteriores, siguientes, hijos de un subproceso u operación) hecha una sola vez
+     * por petición: no cambia mientras se arma una lista o se registra un trabajo.
+     */
+    protected function catalog(Model $model, string $key, callable $query): mixed
+    {
+        return ($this->catalog[$model::class.':'.$model->getKey().':'.$key] ??= [$query()])[0];
+    }
+
     public function subprocessOf(Operation $operation): ?Subprocess
     {
         if (! array_key_exists($operation->id, $this->subprocess_of)) {
@@ -480,7 +504,7 @@ class ProductivityDetailService
      */
     public function passes(ProductionOrder $production_order, Model $step, Process $process, ?Collection $marked = null): int
     {
-        $subprocess = $step instanceof Operation ? $step->subprocess()->first() : $step;
+        $subprocess = $step instanceof Operation ? $this->subprocessOf($step) : $step;
 
         if (! $subprocess instanceof Subprocess) {
             return 1;
@@ -506,7 +530,7 @@ class ProductivityDetailService
             return $produced;
         }
 
-        $subprocess = $previous instanceof Operation ? $previous->subprocess()->first() : $previous;
+        $subprocess = $previous instanceof Operation ? $this->subprocessOf($previous) : $previous;
         $entering = $this->previousInRoute($production_order, $previous, $process)
             ->map(fn (Model $step) => $this->unitsFrom($production_order, $step, $previous, $process))
             ->min() ?? $produced;
@@ -524,7 +548,7 @@ class ProductivityDetailService
     protected function insideLoop(ProductionOrder $production_order, Model $workstation, Subprocess $target): bool
     {
         $sources = $this->beforeSubprocesses($target, $production_order, true)->pluck('id')->all();
-        $start = $workstation instanceof Operation ? $workstation->subprocess()->first() : $workstation;
+        $start = $workstation instanceof Operation ? $this->subprocessOf($workstation) : $workstation;
         $pending = $start instanceof Subprocess ? [$start] : [];
         $seen = [];
 
@@ -537,7 +561,7 @@ class ProductivityDetailService
                 continue;
             }
             $seen[$current->id] = true;
-            array_push($pending, ...$current->after_subprocesses()->get()
+            array_push($pending, ...$this->catalog($current, 'after_subprocesses', fn () => $current->after_subprocesses()->get())
                 ->filter(fn (Subprocess $next) => ! $this->chainReturns($current, $next))
                 ->all());
         }
@@ -551,7 +575,7 @@ class ProductivityDetailService
      */
     protected function returnedUnits(ProductionOrder $production_order, Model $workstation, Process $process): int
     {
-        $subprocess = $workstation instanceof Operation ? $workstation->subprocess()->first() : $workstation;
+        $subprocess = $workstation instanceof Operation ? $this->subprocessOf($workstation) : $workstation;
 
         if (! $subprocess instanceof Subprocess) {
             return 0;
@@ -610,7 +634,7 @@ class ProductivityDetailService
         return $this->beforeSubprocesses($subprocess, $production_order)
             ->contains(fn (Subprocess $previous) => $this->subprocessApplies($production_order, $previous, $marked))
             // Una operación (la que abre la línea, p. ej. RESINA) cuenta solo si la ficha la trae: las operaciones se eligen siempre en la ficha
-            || ($this->before_operations[$subprocess->id] ??= $subprocess->before_operations()->get())->contains(fn (Operation $operation) => $marked->contains(Operation::class.':'.$operation->id));
+            || $this->catalog($subprocess, 'before_operations', fn () => $subprocess->before_operations()->get())->contains(fn (Operation $operation) => $marked->contains(Operation::class.':'.$operation->id));
     }
 
     /**
@@ -673,7 +697,7 @@ class ProductivityDetailService
         return ($subprocess->settings->in_technical_sheet ?? false)
             && $this->inSequence($process, 'subprocess_flow')
             && $this->beforeSubprocesses($subprocess)->isEmpty()
-            && $subprocess->after_subprocesses()->exists();
+            && $this->catalog($subprocess, 'after_subprocesses', fn () => $subprocess->after_subprocesses()->get())->isNotEmpty();
     }
 
     /**
@@ -688,8 +712,8 @@ class ProductivityDetailService
             return collect();
         }
 
-        return $subprocess->after_subprocesses()->get()
-            ->flatMap(fn (Subprocess $after) => $after->before_operations()->get())
+        return $this->catalog($subprocess, 'after_subprocesses', fn () => $subprocess->after_subprocesses()->get())
+            ->flatMap(fn (Subprocess $after) => $this->catalog($after, 'before_operations', fn () => $after->before_operations()->get()))
             ->filter(fn (Operation $operation) => $keys->contains(Operation::class.':'.$operation->id))
             ->unique('id')
             ->values();
@@ -707,7 +731,7 @@ class ProductivityDetailService
         }
 
         return $this->inSequence($subprocess, 'operation_flow')
-            ? $operations->reject(fn (Operation $operation) => $operation->after_operations()->exists())->values()
+            ? $operations->reject(fn (Operation $operation) => $this->catalog($operation, 'after_operations.exists', fn () => $operation->after_operations()->exists()))->values()
             : $operations;
     }
 
@@ -855,10 +879,10 @@ class ProductivityDetailService
             [$type, $id] = explode(':', $key);
             $model = in_array($type, [Operation::class, Subprocess::class], true) ? $type::find($id) : null;
 
-            $subprocess = $model instanceof Operation ? $model->subprocess()->first() : null;
+            $subprocess = $model instanceof Operation ? $this->subprocessOf($model) : null;
             // En secuencia, su anterior en la cadena; en paralelo, de las que depende
             $previous = match (true) {
-                $model instanceof Operation && $subprocess => $model->before_operations()->get(),
+                $model instanceof Operation && $subprocess => $this->catalog($model, 'before_operations', fn () => $model->before_operations()->get()),
                 // Pendiente de decidir con el usuario (2026-11-06): si también aplica a subprocesos en secuencia (Lavandería)
                 default => collect(),
             };
@@ -897,7 +921,7 @@ class ProductivityDetailService
             ->unique('id');
 
         foreach ($subprocesses as $subprocess) {
-            $openers = $this->lineOpenersOver($subprocess, $keys)->reject(fn (Operation $operation) => $operation->subprocess()->first()?->id === $subprocess->id);
+            $openers = $this->lineOpenersOver($subprocess, $keys)->reject(fn (Operation $operation) => $this->subprocessOf($operation)?->id === $subprocess->id);
 
             if ($openers->isNotEmpty()) {
                 $names = $openers->pluck('name')->implode(' o ');
@@ -1062,10 +1086,10 @@ class ProductivityDetailService
             return false;
         }
 
-        $subprocess = $previous->subprocess()->first();
+        $subprocess = $this->subprocessOf($previous);
 
         // En secuencia es su anterior en la cadena; en paralelo, una de la que depende
-        return $subprocess && $workstation->subprocess()->first()?->id === $subprocess->id;
+        return $subprocess && $this->subprocessOf($workstation)?->id === $subprocess->id;
     }
 
     /**
@@ -1086,15 +1110,22 @@ class ProductivityDetailService
      */
     public function previousMissingGroups(ProductionOrder $production_order, Model $workstation, Process $process, ?int $productivity_id = null): Collection
     {
+        $loaded = $this->loadedDetails($production_order);
+
         return $this->previousGroups($production_order, $workstation, $process)
-            ->reject(fn (Collection $group) => $group->contains(fn (Model $previous) => ProductivityDetail::where('model_type', $previous::class)
-                ->where('model_id', $previous->id)
-                ->where('production_order_id', $production_order->id)
-                ->where('id', '>', $this->roundStartIn($production_order, $previous))
-                ->when($productivity_id, fn ($query) => $query->where(fn ($rows) => $rows
-                    ->where('productivity_id', '!=', $productivity_id)
-                    ->orWhereNotNull('settings->scanned_at')))
-                ->exists()))
+            ->reject(fn (Collection $group) => $group->contains(fn (Model $previous) => $loaded
+                ? $loaded->contains(fn (ProductivityDetail $row) => $row->model_type === $previous::class
+                    && $row->model_id === $previous->id
+                    && $row->id > $this->roundStartIn($production_order, $previous)
+                    && (! $productivity_id || $row->productivity_id !== $productivity_id || ($row->settings->scanned_at ?? null) !== null))
+                : ProductivityDetail::where('model_type', $previous::class)
+                    ->where('model_id', $previous->id)
+                    ->where('production_order_id', $production_order->id)
+                    ->where('id', '>', $this->roundStartIn($production_order, $previous))
+                    ->when($productivity_id, fn ($query) => $query->where(fn ($rows) => $rows
+                        ->where('productivity_id', '!=', $productivity_id)
+                        ->orWhereNotNull('settings->scanned_at')))
+                    ->exists()))
             ->map(fn (Collection $group) => [
                 'step' => $group->count() > 1 ? ($this->routeStep($production_order, $group->first(), $process) ?? $group->first()) : $group->first(),
                 'workstations' => $group->values(),
@@ -1149,7 +1180,7 @@ class ProductivityDetailService
                 // Operación en paralelo que la ficha no trae, de un subproceso que sí lleva: la cubren sus hermanas
                 // marcadas (LAVADO 1 espera solo BISTURÍ, no lo que está antes de manualidades)
                 if ($previous instanceof Operation && ! $this->opensLine($previous)
-                    && ($subprocess = $previous->subprocess()->first())
+                    && ($subprocess = $this->subprocessOf($previous))
                     && ! $this->inSequence($subprocess, 'operation_flow')
                     && $this->ownOperations($subprocess)->contains(fn (Operation $sibling) => $this->routeStep($production_order, $sibling, $process))) {
                     return [];
@@ -1169,21 +1200,21 @@ class ProductivityDetailService
     {
         return match (true) {
             $workstation instanceof Operation => ! $this->opensLine($workstation)
-                && $this->isLastChild($workstation, $workstation->subprocess()->first(), 'operation_flow', 'operations', 'after_operations')
-                && ($subprocess = $workstation->subprocess()->first()) && $this->isLast($subprocess),
-            $workstation instanceof Subprocess => $this->isLastChild($workstation, $workstation->process()->first(), 'subprocess_flow', 'subprocesses', 'after_subprocesses'),
+                && $this->isLastChild($workstation, $this->subprocessOf($workstation), 'operation_flow', 'operations', 'after_operations')
+                && ($subprocess = $this->subprocessOf($workstation)) && $this->isLast($subprocess),
+            $workstation instanceof Subprocess => $this->isLastChild($workstation, $this->processOf($workstation), 'subprocess_flow', 'subprocesses', 'after_subprocesses'),
             default => true,
         };
     }
 
     protected function isLastChild(Model $child, ?Model $parent, string $flow_key, string $children, string $after): bool
     {
-        if (! $parent || $child->{$after}()->exists()) {
+        if (! $parent || $this->catalog($child, $after.'.exists', fn () => $child->{$after}()->exists())) {
             return false;
         }
 
         return ($parent->settings->{$flow_key} ?? Process::PARALLEL) === Process::SEQUENCE
-            || $parent->{$children}()->count() === 1;
+            || $this->catalog($parent, $children.'.count', fn () => $parent->{$children}()->count()) === 1;
     }
 
     /**
@@ -1194,10 +1225,10 @@ class ProductivityDetailService
     {
         $levels = match (true) {
             $workstation instanceof Operation => [
-                [$workstation->subprocess()->first(), 'operation_flow', 'operations'],
-                [$workstation->subprocess()->first()?->process()->first(), 'subprocess_flow', 'subprocesses'],
+                [$this->subprocessOf($workstation), 'operation_flow', 'operations'],
+                [(($own_subprocess = $this->subprocessOf($workstation)) ? $this->processOf($own_subprocess) : null), 'subprocess_flow', 'subprocesses'],
             ],
-            $workstation instanceof Subprocess => [[$workstation->process()->first(), 'subprocess_flow', 'subprocesses']],
+            $workstation instanceof Subprocess => [[$this->processOf($workstation), 'subprocess_flow', 'subprocesses']],
             default => [],
         };
 
@@ -1216,7 +1247,7 @@ class ProductivityDetailService
      */
     public function createsIngress(Process $process, Model $workstation): bool
     {
-        return $process->isFirst() && $this->isLast($workstation);
+        return $this->catalog($process, 'first', fn () => $process->isFirst()) && $this->isLast($workstation);
     }
 
     /**
@@ -1308,10 +1339,10 @@ class ProductivityDetailService
             return true;
         }
 
-        $subprocess = $one instanceof Operation ? $one->subprocess()->first() : null;
+        $subprocess = $one instanceof Operation ? $this->subprocessOf($one) : null;
 
         return $subprocess && $other instanceof Operation
-            && $other->subprocess()->first()?->id === $subprocess->id
+            && $this->subprocessOf($other)?->id === $subprocess->id
             && ! $this->inSequence($subprocess, 'operation_flow');
     }
 
@@ -1586,6 +1617,74 @@ class ProductivityDetailService
     }
 
     /**
+     * Unidades que el puesto puede trabajar, o null si no tiene límite: el más estricto entre el de la programación
+     * (scheduledLimit) y el de su cadena (chainLimit).
+     *
+     * @return array{from: string, limit: int, available: int, start: ?string, chain: bool}|null
+     */
+    public function unitsLimit(Productivity $shift, ProductionOrder $production_order, Model $workstation, Process $process, Carbon $programmed, ?Carbon $scanned_at = null): ?array
+    {
+        $scheduled = $this->scheduledLimit($shift, $production_order, $workstation, $process, $programmed, $scanned_at);
+        $chain = $this->chainLimit($production_order, $workstation, $process);
+
+        return $chain && (! $scheduled || $chain['available'] <= $scheduled['available'])
+            ? [...$chain, 'start' => $scheduled['start'] ?? null]
+            : $scheduled;
+    }
+
+    /**
+     * Límite de la cadena: un puesto nunca cuenta más que su anterior en la cadena del lote (RELOJERA no pasa de lo que
+     * lleva PARCHE), con el anterior en curso o ya finalizado y de cualquier turno: finalizar no es haber hecho todo el
+     * lote. En un paso con alternativas cuenta la que más lleva; entre pasos, el que menos. No limita el anterior donde
+     * el lote no tiene registros (lo migrado), el que solo tiene registros finalizados sin unidades, ni el que no cuenta
+     * unidades por paso (por lote o el que crea el ingreso). Las tandas y los pasos con regresos siguen su propia regla.
+     *
+     * @return array{from: string, limit: int, available: int, chain: bool}|null
+     */
+    protected function chainLimit(ProductionOrder $production_order, Model $workstation, Process $process): ?array
+    {
+        if (! $this->programmable($process, $workstation) || $this->typedUnits($process, $workstation)) {
+            return null;
+        }
+
+        $step = $this->routeStep($production_order, $workstation, $process) ?? $workstation;
+
+        if ($this->passes($production_order, $step, $process) > 1) {
+            return null;
+        }
+
+        $groups = $this->previousGroups($production_order, $workstation, $process);
+
+        if ($groups->isEmpty()) {
+            return null;
+        }
+
+        $rows = ProductivityDetail::where('production_order_id', $production_order->id)->get(['id', 'model_type', 'model_id', 'end']);
+
+        $from = $groups
+            ->map(function (Collection $group) use ($production_order, $workstation, $process, $rows) {
+                if ($group->contains(fn (Model $previous) => ! $this->programmable($process, $previous))) {
+                    return null;
+                }
+
+                $workstations = $group->flatMap(fn (Model $previous) => $this->stepWorkstations($this->routeStep($production_order, $previous, $process) ?? $previous, $process));
+                $records = $rows->filter(fn (ProductivityDetail $row) => $workstations->contains(fn (Model $item) => $item::class === $row->model_type && $item->id === $row->model_id));
+                $units = (int) $group->map(fn (Model $previous) => $this->unitsFrom($production_order, $previous, $workstation, $process))->max();
+
+                return $records->isEmpty() || ($units < 1 && $records->every(fn (ProductivityDetail $row) => $row->end))
+                    ? null
+                    : ['from' => $group->pluck('name')->implode(' o '), 'limit' => $units];
+            })
+            ->filter()
+            ->sortBy('limit')
+            ->first();
+
+        return $from
+            ? [...$from, 'chain' => true, 'available' => max(0, $from['limit'] - $this->counters($production_order, $process, $workstation)['produced'])]
+            : null;
+    }
+
+    /**
      * Unidades que el puesto puede trabajar según la programación, o null si no tiene límite. No es una secuencia: no
      * necesita que el otro termine, sino prendas libres. El límite es lo que lleva el puesto programado antes (el más
      * cercano en la hora) que sigue en curso; las demás prendas siguen físicamente allá. Si ese puesto no inició o ya
@@ -1593,9 +1692,9 @@ class ProductivityDetailService
      * Si al iniciar el anterior no había hecho nada, el que inicia toma el lote (settings.took_lot): trabaja sin límite y
      * el otro queda limitado por él. Las tandas siguen su propia regla.
      *
-     * @return array{from: string, limit: int, available: int, start: string}|null
+     * @return array{from: string, limit: int, available: int, start: string, chain: bool}|null
      */
-    public function unitsLimit(Productivity $shift, ProductionOrder $production_order, Model $workstation, Process $process, Carbon $programmed, ?Carbon $scanned_at = null): ?array
+    protected function scheduledLimit(Productivity $shift, ProductionOrder $production_order, Model $workstation, Process $process, Carbon $programmed, ?Carbon $scanned_at = null): ?array
     {
         if (! $this->programmable($process, $workstation) || $this->typedUnits($process, $workstation)) {
             return null;
@@ -1640,8 +1739,9 @@ class ProductivityDetailService
      */
     public function unitsLimitOf(ProductivityDetail $row, Process $process): ?array
     {
+        // El que tomó el lote no tiene límite de la programación, pero el de su cadena sigue
         if (isset($row->settings->took_lot)) {
-            return null;
+            return $this->chainLimit($row->production_order, $row->model, $process);
         }
 
         return $this->unitsLimit($row->productivity, $row->production_order, $row->model, $process, $this->scheduledStart($row), Carbon::parse($row->settings->scanned_at ?? now()));
@@ -2146,7 +2246,7 @@ class ProductivityDetailService
         $key = $workstation::class.':'.$workstation->getKey();
 
         $this->round_stations[$key] ??= ($process = $this->processOfWorkstation($workstation))
-            && $process->isFirst()
+            && $this->catalog($process, 'first', fn () => $process->isFirst())
             && ! $this->countsAtFinish($process, $workstation);
 
         return $this->round_stations[$key] ? $this->roundStart($production_order) : 0;
@@ -2160,7 +2260,7 @@ class ProductivityDetailService
      */
     public function roundPart(ProductionOrder $production_order, Process $process): ?array
     {
-        if (! $process->isFirst() || ! $this->roundStart($production_order) || $this->lotComplete($production_order)) {
+        if (! $this->catalog($process, 'first', fn () => $process->isFirst()) || ! $this->roundStart($production_order) || $this->lotComplete($production_order)) {
             return null;
         }
 
@@ -2212,7 +2312,7 @@ class ProductivityDetailService
 
         $parent = match (true) {
             $workstation instanceof Operation => $this->subprocessOf($workstation),
-            $workstation instanceof Subprocess => $workstation->process()->first(),
+            $workstation instanceof Subprocess => $this->processOf($workstation),
             default => null,
         };
 
@@ -2242,7 +2342,7 @@ class ProductivityDetailService
             return null;
         }
 
-        $subprocess = $workstation->subprocess()->first();
+        $subprocess = $this->subprocessOf($workstation);
 
         return $subprocess ? $this->multiplierOf($subprocess) : null;
     }
@@ -2324,7 +2424,7 @@ class ProductivityDetailService
             return $own;
         }
 
-        $subprocess = $workstation instanceof Operation ? $workstation->subprocess()->first() : null;
+        $subprocess = $workstation instanceof Operation ? $this->subprocessOf($workstation) : null;
 
         return $subprocess ? $this->unitsEntryOf($subprocess) : 'plus';
     }
@@ -2341,7 +2441,7 @@ class ProductivityDetailService
             return $own;
         }
 
-        $subprocess = $workstation instanceof Operation ? $workstation->subprocess()->first() : null;
+        $subprocess = $workstation instanceof Operation ? $this->subprocessOf($workstation) : null;
 
         return $subprocess ? $this->scheduleUnitsOf($subprocess) : 'auto';
     }
@@ -2397,7 +2497,7 @@ class ProductivityDetailService
      */
     public function lotUnitsIn(ProductionOrder $production_order, Process $process): int
     {
-        if ($process->isFirst()) {
+        if ($this->catalog($process, 'first', fn () => $process->isFirst())) {
             return $this->roundPart($production_order, $process)['units'] ?? $this->lotUnits($production_order);
         }
 
@@ -2496,6 +2596,62 @@ class ProductivityDetailService
     }
 
     /**
+     * Revisa varios lotes de un proceso con sus datos cargados de una vez (lo que marca su ficha, sus ingresos aprobados al
+     * proceso y sus registros de trabajo con lo producido): mientras corre $callback, markedInSheet, receivedDetails,
+     * stepProduced, reprocessedUnits, lastMultiplier y previousMissingGroups leen de memoria en vez de consultar lote por
+     * lote. Solo para lecturas: no se usa mientras se escribe (+1, finalizar), porque lo cargado no se refresca.
+     *
+     * @param  Collection<int, ProductionOrder>  $production_orders
+     */
+    public function withLots(Collection $production_orders, Process $process, callable $callback): mixed
+    {
+        $before = [$this->lots, $this->loaded_marks];
+        $ids = $production_orders->pluck('id')->unique()->values();
+        $technical_sheet_ids = $production_orders->pluck('technical_sheet_id')->unique()->values();
+        $received = $ids->mapWithKeys(fn ($id) => [$id => collect()])->all();
+        $details = $ids->mapWithKeys(fn ($id) => [$id => collect()])->all();
+
+        foreach ($ids->chunk(1000) as $chunk) {
+            MovementDetail::with(['movement' => ['production_order_detail'], 'movement_detail_quantities'])
+                ->where('status', MovementDetail::APPROVED)
+                ->whereHas('movement', fn ($query) => $query
+                    ->where('model_type', Process::class)
+                    ->where('model_id', $process->id)
+                    ->whereHas('production_order_detail', fn ($detail) => $detail
+                        ->where('model_type', Product::class)
+                        ->whereIntegerInRaw('production_order_id', $chunk)))
+                ->get()
+                ->each(fn (MovementDetail $detail) => $received[$detail->movement->production_order_detail->production_order_id]->push($detail));
+
+            ProductivityDetail::with(['produced_quantities'])
+                ->whereIntegerInRaw('production_order_id', $chunk)
+                ->get()
+                ->each(fn (ProductivityDetail $detail) => $details[$detail->production_order_id]->push($detail));
+        }
+
+        [$marked] = $this->sheetMarks($technical_sheet_ids);
+
+        $this->lots = ['process_id' => $process->id, 'received' => $received, 'details' => $details];
+        $this->loaded_marks = $technical_sheet_ids->mapWithKeys(fn ($id) => [$id => $marked[$id] ?? []])->all() + $this->loaded_marks;
+
+        try {
+            return $callback();
+        } finally {
+            [$this->lots, $this->loaded_marks] = $before;
+        }
+    }
+
+    /**
+     * Registros de trabajo del lote cargados por withLots, o null si el lote no se está revisando con los demás.
+     *
+     * @return Collection<int, ProductivityDetail>|null
+     */
+    protected function loadedDetails(ProductionOrder $production_order): ?Collection
+    {
+        return $this->lots['details'][$production_order->id] ?? null;
+    }
+
+    /**
      * Lo que marcan las fichas (markedInSheet) y lo que tienen «Pendiente» (pendingInSheet), de varias fichas a la vez:
      * [[ficha => [«Clase:id», …]], [«ficha|Clase:id» => true]].
      *
@@ -2531,7 +2687,7 @@ class ProductivityDetailService
      */
     protected function admittedKeys(Model $workstation): array
     {
-        return collect($workstation instanceof Operation ? [$workstation->subprocess()->first(), $workstation] : [$workstation])
+        return collect($workstation instanceof Operation ? [$this->subprocessOf($workstation), $workstation] : [$workstation])
             ->filter()
             ->map(fn (Model $model) => $model::class.':'.$model->id)
             ->values()
@@ -2553,6 +2709,14 @@ class ProductivityDetailService
             return collect();
         }
 
+        return $this->withLots($production_orders, $process, fn () => $this->programmableIdsLoaded($process, $workstation, $production_orders, $pending_previous));
+    }
+
+    /**
+     * programmableIds con los datos de los lotes ya cargados (withLots).
+     */
+    protected function programmableIdsLoaded(Process $process, Model $workstation, Collection $production_orders, bool $pending_previous): Collection
+    {
         if ($this->schedulesByLot($process, $workstation)) {
             $waiting = $this->chainPendingIds($process, collect([$workstation]), $production_orders)->flip();
             $production_orders = $production_orders->filter(fn (ProductionOrder $production_order) => isset($waiting[$production_order->id]));
@@ -2573,18 +2737,10 @@ class ProductivityDetailService
         // Con anteriores en la cadena, el lote debe estar programado o trabajado en ellos (Relojera tras Parche); la
         // programación los pide igual (pending_previous) y los muestra según lo que tenga puesto en el anterior. La ruta de
         // cada lote se pregunta varias veces: lo que marca su ficha queda cargado mientras dura esta revisión
-        $technical_sheet_ids = $production_orders->pluck('technical_sheet_id')->unique()->values();
-        [$marked] = $this->sheetMarks($technical_sheet_ids);
-        $this->loaded_marks = $technical_sheet_ids->mapWithKeys(fn ($id) => [$id => $marked[$id] ?? []])->all();
-
-        try {
-            return $production_orders
-                ->filter(fn (ProductionOrder $production_order) => ! $this->previousScheduledError($production_order, $workstation, $process))
-                ->pluck('id')
-                ->values();
-        } finally {
-            $this->loaded_marks = [];
-        }
+        return $production_orders
+            ->filter(fn (ProductionOrder $production_order) => ! $this->previousScheduledError($production_order, $workstation, $process))
+            ->pluck('id')
+            ->values();
     }
 
     /**
@@ -2603,7 +2759,7 @@ class ProductivityDetailService
             return collect();
         }
 
-        $first = $process->isFirst();
+        $first = $this->catalog($process, 'first', fn () => $process->isFirst());
         $ids = $production_orders->pluck('id');
         $technical_sheet_ids = $production_orders->pluck('technical_sheet_id')->unique()->values();
         $key = fn (Model $model) => $model::class.':'.$model->id;
@@ -2713,7 +2869,7 @@ class ProductivityDetailService
      */
     public function rollsError(ProductionOrder $production_order, Process $process): ?string
     {
-        return $process->isFirst() && ! $production_order->rolls()->exists()
+        return $this->catalog($process, 'first', fn () => $process->isFirst()) && ! $production_order->rolls()->exists()
             ? 'El lote no tiene rollos asignados: asígnalos en la orden de producción antes de trabajarlo.'
             : null;
     }
@@ -2735,7 +2891,7 @@ class ProductivityDetailService
         }
 
         if ($this->lotUnitsIn($production_order, $process) < 1) {
-            return $process->isFirst()
+            return $this->catalog($process, 'first', fn () => $process->isFirst())
                 ? 'La orden de producción no tiene unidades en las tallas que hoy tiene la marca: no se puede trabajar.'
                 : "La referencia no tiene ingresos aprobados en {$process->name}.";
         }
@@ -2854,7 +3010,7 @@ class ProductivityDetailService
         foreach (array_values($lots) as $index => $lot) {
             $production_order = $orders[$index];
             // Lo iniciado en una vuelta anterior del lote ya no ocupa su fila: en la vuelta nueva se programa otra vez
-            $round = $process->isFirst() ? $this->roundStart($production_order) : 0;
+            $round = $this->catalog($process, 'first', fn () => $process->isFirst()) ? $this->roundStart($production_order) : 0;
             $ready = $floor->copy();
             $blocked = false;
             $staff = (array) ($lot['employees'] ?? []);
@@ -3172,7 +3328,7 @@ class ProductivityDetailService
             // desactivaron en el catálogo (fichas antiguas con LIJA RECARGADA o FIJADO RESINA). No se reemplazan por las
             // operaciones activas de hoy
             $subprocess = $this->subprocessOf($workstation);
-            $marks_operations = $subprocess && $subprocess->operations()->withTrashed()->get()
+            $marks_operations = $subprocess && $this->catalog($subprocess, 'operations.trashed', fn () => $subprocess->operations()->withTrashed()->get())
                 ->contains(fn (Operation $operation) => $marked->contains(Operation::class.':'.$operation->id));
 
             return $subprocess && ! $marks_operations ? $this->routeStep($production_order, $subprocess, $process, $marked) : null;
@@ -3244,7 +3400,7 @@ class ProductivityDetailService
         return $ordered
             ->filter(fn (Subprocess $subprocess) => $this->routeStep($production_order, $subprocess, $process, $marked))
             ->flatMap(function (Subprocess $subprocess) use ($marked) {
-                $chosen = $subprocess->operations()->withTrashed()->get()
+                $chosen = $this->catalog($subprocess, 'operations.trashed', fn () => $subprocess->operations()->withTrashed()->get())
                     ->filter(fn (Operation $operation) => $marked->contains(Operation::class.':'.$operation->id));
 
                 return $chosen->isEmpty()
@@ -3276,7 +3432,7 @@ class ProductivityDetailService
      */
     protected function pendingInSheet(ProductionOrder $production_order, Model $workstation): ?Model
     {
-        $models = $workstation instanceof Operation ? [$workstation->subprocess()->first(), $workstation] : [$workstation];
+        $models = $workstation instanceof Operation ? [$this->subprocessOf($workstation), $workstation] : [$workstation];
 
         return collect($models)->filter()->first(fn (Model $model) => TechnicalSheetDetail::where('technical_sheet_id', $production_order->technical_sheet_id)
             ->where('model_type', $model::class)
@@ -3318,17 +3474,26 @@ class ProductivityDetailService
     {
         $workstations = $this->stepWorkstations($step, $process);
 
-        $details = ProductivityDetail::select('id')
-            ->where('production_order_id', $production_order->id)
-            ->where(fn ($query) => $workstations->each(fn (Model $workstation) => $query->orWhere(fn ($sub) => $sub
-                ->where('model_type', $workstation::class)
-                ->where('model_id', $workstation->id))));
+        if ($loaded = $this->loadedDetails($production_order)) {
+            $rows = $loaded
+                ->filter(fn (ProductivityDetail $row) => $workstations->contains(fn (Model $workstation) => $workstation::class === $row->model_type && $workstation->id === $row->model_id))
+                ->flatMap(fn (ProductivityDetail $row) => $row->produced_quantities)
+                ->unique('id');
+        } else {
+            $details = ProductivityDetail::select('id')
+                ->where('production_order_id', $production_order->id)
+                ->where(fn ($query) => $workstations->each(fn (Model $workstation) => $query->orWhere(fn ($sub) => $sub
+                    ->where('model_type', $workstation::class)
+                    ->where('model_id', $workstation->id))));
 
-        $produced = MovementDetailQuantity::produced()
-            ->whereIn('id', ProductivityDetailModel::select('model_id')
-                ->where('model_type', MovementDetailQuantity::class)
-                ->whereIn('productivity_detail_id', $details))
-            ->get(['movement_detail_id', 'quantity'])
+            $rows = MovementDetailQuantity::produced()
+                ->whereIn('id', ProductivityDetailModel::select('model_id')
+                    ->where('model_type', MovementDetailQuantity::class)
+                    ->whereIn('productivity_detail_id', $details))
+                ->get(['movement_detail_id', 'quantity']);
+        }
+
+        $produced = $rows
             ->groupBy('movement_detail_id')
             ->map(fn ($group) => (int) $group->sum('quantity'))
             ->all();
@@ -3356,10 +3521,11 @@ class ProductivityDetailService
     public function reprocessedUnits(ProductionOrder $production_order): array
     {
         $units = [];
+        $loaded = $this->loadedDetails($production_order);
 
-        ProductivityDetail::where('production_order_id', $production_order->id)
-            ->whereNotNull('settings->reprocesses')
-            ->get()
+        ($loaded
+            ? $loaded->filter(fn (ProductivityDetail $detail) => ($detail->settings->reprocesses ?? null) !== null)
+            : ProductivityDetail::where('production_order_id', $production_order->id)->whereNotNull('settings->reprocesses')->get())
             ->each(function (ProductivityDetail $detail) use (&$units) {
                 foreach ((array) ($detail->settings->reprocesses ?? []) as $reprocess) {
                     foreach ((array) ($reprocess->steps ?? []) as $key) {
@@ -3438,14 +3604,15 @@ class ProductivityDetailService
     public function receivedDetails(ProductionOrder $production_order, Process $process): Collection
     {
         $order = array_flip(ProductionOrder::destinations());
+        $loaded = ($this->lots['process_id'] ?? null) === $process->id ? ($this->lots['received'][$production_order->id] ?? null) : null;
 
-        return MovementDetail::with(['movement' => ['production_order_detail'], 'movement_detail_quantities'])
+        return ($loaded ?? MovementDetail::with(['movement' => ['production_order_detail'], 'movement_detail_quantities'])
             ->where('status', MovementDetail::APPROVED)
             ->whereHas('movement', fn ($query) => $query
                 ->where('model_type', Process::class)
                 ->where('model_id', $process->id)
                 ->whereIn('production_order_detail_id', $production_order->production_order_details_product()->select('id')))
-            ->get()
+            ->get())
             ->sortBy(fn ($detail) => sprintf('%02d-%012d', $order[$detail->movement?->production_order_detail?->destination] ?? 99, $detail->id))
             ->values();
     }
@@ -3904,7 +4071,7 @@ class ProductivityDetailService
      */
     public function unitTime(ProductionOrder $production_order, Model $workstation, Process $process, mixed $manual = null): array
     {
-        $rule = app(StandardRuleService::class)->resolve($production_order, $workstation, $process)['rule'] ?? null;
+        $rule = ($this->standard_rules ??= app(StandardRuleService::class))->resolve($production_order, $workstation, $process)['rule'] ?? null;
 
         if (! $rule) {
             return ['rule' => null, 'unit_time' => null, 'time_unit' => null, 'error' => "No hay una regla estándar que aplique a esta referencia en {$workstation->name}."];
@@ -3962,12 +4129,16 @@ class ProductivityDetailService
      */
     public function lastMultiplier(ProductionOrder $production_order, Model $workstation): ?float
     {
-        $value = ProductivityDetail::where('production_order_id', $production_order->id)
-            ->where('model_type', $workstation::class)
-            ->where('model_id', $workstation->id)
-            ->whereNotNull('settings->multiplier')
-            ->latest('id')
-            ->first()
+        $loaded = $this->loadedDetails($production_order);
+
+        $value = ($loaded
+            ? $loaded->filter(fn (ProductivityDetail $row) => $row->model_type === $workstation::class && $row->model_id === $workstation->id && ($row->settings->multiplier ?? null) !== null)->sortByDesc('id')->first()
+            : ProductivityDetail::where('production_order_id', $production_order->id)
+                ->where('model_type', $workstation::class)
+                ->where('model_id', $workstation->id)
+                ->whereNotNull('settings->multiplier')
+                ->latest('id')
+                ->first())
             ?->settings->multiplier ?? null;
 
         return $value !== null ? (float) $value : null;

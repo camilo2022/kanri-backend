@@ -28,6 +28,19 @@ class StandardRuleService
 {
     use ModelTypes;
 
+    /** Reglas de cada proceso con sus relaciones y los pesos, ya consultados: no cambian mientras se resuelve una lista de lotes. */
+    protected array $process_rules = [];
+
+    /** Grupo de cada marca y categoría de cada subcategoría ya consultados. */
+    protected array $groups = [];
+
+    protected array $categories = [];
+
+    /** Criterios de cada regla ya armados (los nombres de sus maestros se consultan una vez). */
+    protected array $criteria_of = [];
+
+    protected array $names = [];
+
     /**
      * Firma de cada regla activa (id => "clave:id|clave:id", claves ordenadas), para no repetir una combinación de
      * relaciones. $except_id deja fuera la regla que se está editando.
@@ -83,9 +96,9 @@ class StandardRuleService
 
         return array_filter([
             'trademark' => $product?->trademark_id,
-            'group' => $product?->trademark?->group()->first()?->id,
+            'group' => $product?->trademark ? ($this->groups[$product->trademark->id] ??= [$product->trademark->group()->first()?->id])[0] : null,
             'subcategory' => $product?->subcategory_id,
-            'category' => $product?->subcategory?->category()->first()?->id,
+            'category' => $product?->subcategory ? ($this->categories[$product->subcategory->id] ??= [$product->subcategory->category()->first()?->id])[0] : null,
             'subgroup' => $sheet?->subgroup_id,
             'garment_type' => $sheet?->garment_type_id,
             'boot_type' => $sheet?->boot_type_id,
@@ -118,20 +131,24 @@ class StandardRuleService
         $models = $this->getModelTypesFromRules();
         $key_by_class = collect($models)->mapWithKeys(fn ($config, $key) => [$config['model'] => $key])->all();
 
-        $weights = json_decode(DB::table('items')->where('id', Rule::ITEM_ID)->value('settings') ?? '{}', true)['weights'] ?? [];
+        [$weights, $rules, $relations] = $this->process_rules[$process->id] ??= (function () use ($process) {
+            $weights = json_decode(DB::table('items')->where('id', Rule::ITEM_ID)->value('settings') ?? '{}', true)['weights'] ?? [];
 
-        // Reglas del proceso del puesto, con todas sus relaciones en una sola consulta
-        $rule_ids = DB::table('model_has_subitems')
-            ->where('model_type', Process::class)
-            ->where('model_id', $process->id)
-            ->pluck('subitem_id');
+            // Reglas del proceso del puesto, con todas sus relaciones en una sola consulta
+            $rule_ids = DB::table('model_has_subitems')
+                ->where('model_type', Process::class)
+                ->where('model_id', $process->id)
+                ->pluck('subitem_id');
 
-        $rules = Rule::whereIn('id', $rule_ids)->get();
+            $rules = Rule::whereIn('id', $rule_ids)->get();
 
-        $relations = DB::table('model_has_subitems')
-            ->whereIn('subitem_id', $rules->pluck('id'))
-            ->get()
-            ->groupBy('subitem_id');
+            $relations = DB::table('model_has_subitems')
+                ->whereIn('subitem_id', $rules->pluck('id'))
+                ->get()
+                ->groupBy('subitem_id');
+
+            return [$weights, $rules, $relations];
+        })();
 
         $best = null;
 
@@ -179,7 +196,7 @@ class StandardRuleService
         }
 
         if ($best) {
-            $best['criteria'] = $this->criteria($best['values'], $weights);
+            $best['criteria'] = $this->criteria_of[$best['rule']->id] ??= $this->criteria($best['values'], $weights);
         }
 
         return $best;
@@ -201,7 +218,7 @@ class StandardRuleService
             ->map(fn ($ids, $key) => [
                 'key' => $key,
                 'label' => $models[$key]['label'] ?? $key,
-                'value' => $models[$key]['model']::withoutGlobalScopes()->whereIn('id', $ids)->pluck('name')->implode(', '),
+                'value' => $this->names[$key.':'.implode(',', $ids)] ??= $models[$key]['model']::withoutGlobalScopes()->whereIn('id', $ids)->pluck('name')->implode(', '),
                 'points' => in_array($key, $scope, true) ? null : (int) ($weights[$key] ?? 0),
             ])
             ->values()

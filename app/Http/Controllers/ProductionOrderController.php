@@ -23,6 +23,7 @@ use App\Services\ChromePdfService;
 use App\Services\ConsecutiveService;
 use App\Services\FileService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductivityDetailService;
 use App\Services\QrCodeService;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -551,6 +552,12 @@ class ProductionOrderController extends Controller
                 return $this->successResponse($this->chainReferences($production_orders, $request->integer('process_id')), $this->getMessage('Success'), 200);
             }
 
+            // Programación del turno: su selector solo usa la referencia, el lote, la fecha planeada, el estimado y los
+            // anteriores de la cadena
+            if ($request->filled('process_id') && $request->filled('model_type')) {
+                return $this->successResponse($this->workstationReferences($production_orders, $request), $this->getMessage('Success'), 200);
+            }
+
             // Cronograma de producción: solo lo que pinta, para que un rango de años responda
             if ($request->boolean('with_typologies')) {
                 return $this->successResponse($this->schedule($production_orders), $this->getMessage('Success'), 200);
@@ -635,6 +642,55 @@ class ProductionOrderController extends Controller
      * proceso. Sin tiempo estimado ni puestos anteriores (esa pantalla no los usa) y sin armar el lote completo: con el
      * listado normal, cada lote costaba varias consultas y la lista no respondía.
      */
+    private function workstationReferences($query, ProductionOrderAllRequest $request): array
+    {
+        $service = app(ProductivityDetailService::class);
+        $process = Process::find($request->integer('process_id'));
+        $workstation = $request->input('model_type')::find($request->integer('model_id'));
+        $productivity_id = $request->integer('productivity_id') ?: null;
+
+        // Sin lo que la lista general carga de cada lote (trazos, tela, piezas, detalles con cantidades): aquí no se pinta
+        $production_orders = $query->setEagerLoads([])->with(['technical_sheet' => ['product' => ['trademark', 'subcategory']]])->get();
+
+        // Fecha que Gestión de Producción le puso al lote en este proceso: la programación la muestra, no obliga
+        $planned = ProductionOrderDetail::query()
+            ->whereIntegerInRaw('production_order_id', $production_orders->pluck('id'))
+            ->where('model_type', Process::class)
+            ->where('model_id', $process->id)
+            ->toBase()
+            ->get(['production_order_id', 'settings'])
+            ->keyBy('production_order_id');
+
+        // Un solo servicio y los datos de todos los lotes cargados de una vez: lote por lote eran unas 47 consultas por cada uno
+        $rows = $service->withLots($production_orders, $process, fn () => $production_orders->map(fn (ProductionOrder $production_order) => [
+            'id' => $production_order->id,
+            'technical_sheet_id' => $production_order->technical_sheet_id,
+            'cut' => $production_order->cut,
+            'technical_sheet' => $production_order->technical_sheet ? [
+                'id' => $production_order->technical_sheet->id,
+                'product_id' => $production_order->technical_sheet->product_id,
+                'product' => $production_order->technical_sheet->product ? ['id' => $production_order->technical_sheet->product->id, 'code' => $production_order->technical_sheet->product->code] : null,
+            ] : null,
+            'estimate' => $service->estimate($production_order, $workstation, $process),
+            // Anteriores de la cadena donde al lote aún le falta estar programado (la programación lo resuelve en vivo);
+            // workstations: puestos donde se cumple el paso (con uno basta)
+            'previous_missing' => $service->previousMissingGroups($production_order, $workstation, $process, $productivity_id)
+                ->map(fn ($previous) => ['model_type' => $previous['step']::class, 'model_id' => $previous['step']->id, 'name' => $previous['step']->name, 'workstations' => $previous['workstations']->map(fn ($item) => ['model_type' => $item::class, 'model_id' => $item->id])->values()])
+                ->values(),
+            // Puestos que van antes en la cadena del lote: la programación arranca el puesto después de ellos (o a la vez,
+            // con el mismo grupo)
+            'previous' => $service->chainAncestors($production_order, $workstation, $process)
+                ->map(fn ($previous) => ['model_type' => $previous::class, 'model_id' => $previous->id])
+                ->values(),
+            'planned_date' => ($detail = $planned->get($production_order->id)) ? (json_decode((string) $detail->settings)->date ?? null) : null,
+        ])->values());
+
+        return [
+            'production_orders' => $rows->all(),
+            'meta' => ['pagination' => ['total' => $rows->count(), 'count' => $rows->count(), 'per_page' => $rows->count(), 'current_page' => 1, 'total_pages' => 1]],
+        ];
+    }
+
     private function chainReferences($query, int $process_id): array
     {
         $production_orders = $query->toBase()->get(['production_orders.id', 'production_orders.technical_sheet_id', 'production_orders.cut']);

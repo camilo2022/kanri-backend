@@ -266,6 +266,11 @@ class ProductivityDetailController extends Controller
      *         @OA\Property(property="data", type="object",
      *             @OA\Property(property="measurement", type="string", example="units", nullable=true),
      *             @OA\Property(property="received", type="integer", example=400),
+     *             @OA\Property(property="steps", type="array", description="Pasos que la ficha le exige al lote en el proceso. Las unidades se suman dentro de un paso y no entre pasos. Cada registro trae su paso en `step`.", @OA\Items(type="object",
+     *                 @OA\Property(property="model_type", type="string", example="App\\Models\\Operation"),
+     *                 @OA\Property(property="model_id", type="integer", example=31),
+     *                 @OA\Property(property="name", type="string", example="PARCHE")
+     *             )),
      *             @OA\Property(property="productivity_details", type="array", @OA\Items(type="object"))
      *         ),
      *         @OA\Property(property="message", type="string", example="Operación completada con éxito."),
@@ -281,7 +286,7 @@ class ProductivityDetailController extends Controller
     public function movement(ProductivityDetailMovementRequest $request, $movement_id)
     {
         try {
-            $movement = Movement::with(['model', 'production_order_detail', 'movement_details_input' => ['movement_detail_quantities']])->find($movement_id);
+            $movement = Movement::with(['model', 'production_order_detail' => ['production_order'], 'movement_details_input' => ['movement_detail_quantities']])->find($movement_id);
             $workstations = app(ProductivityDetailService::class)->workstations($movement->model);
 
             logger()->debug($workstations);

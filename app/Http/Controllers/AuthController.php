@@ -68,7 +68,7 @@ use OpenApi\Annotations as OA;
  *         type="object",
  *         @OA\Property(
  *             property="user",
- *             description="Además de lo de `AuthUser`, el empleado trae `person.gender`, `person.blood_type`, `position.area`, `risk_manager`, `health_entity`, `pension_fund` y `compensation_fund`. Cada permiso de `roles.permissions` trae `video`: el archivo de su video de guía (su `path` es el enlace de Drive) o null si no tiene.",
+ *             description="Además de lo de `AuthUser`, el empleado trae `person.gender`, `person.blood_type`, `position.area`, `risk_manager`, `health_entity`, `pension_fund` y `compensation_fund`. Cada permiso de `roles.permissions` trae `videos`: los archivos de sus videos de guía (lista vacía si no tiene).",
  *             allOf={@OA\Schema(ref="#/components/schemas/AuthUser")}
  *         ),
  *         @OA\Property(
@@ -233,20 +233,21 @@ class AuthController extends Controller
 
             $permission_ids = $user->permissions->modelKeys();
 
-            // Video de guía de cada permiso. Los permisos de los roles son del modelo de spatie, que no tiene la relación
-            // `video` de App\Models\Permission: se buscan los archivos aparte y se le ponen a cada permiso
+            // Videos de guía de cada permiso. Los permisos de los roles son del modelo de spatie, que no tiene la relación
+            // `videos` de App\Models\Permission: se buscan los archivos aparte y se le ponen a cada permiso
             $videos = File::where('model_type', Permission::class)
                 ->whereIn('model_id', $permission_ids)
                 ->where('file_type_id', 2)
                 ->where('file_subtype_id', 13)
+                ->orderBy('name')
                 ->get()
-                ->keyBy('model_id');
+                ->groupBy('model_id');
 
             foreach ($user->roles as $role) {
                 $role->setRelation('permissions', $role->permissions->whereIn('id', $permission_ids)->values());
 
                 foreach ($role->permissions as $permission) {
-                    $permission->setRelation('video', $videos->get($permission->id));
+                    $permission->setRelation('videos', $videos->get($permission->id, collect())->values());
                 }
             }
 

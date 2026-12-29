@@ -265,8 +265,8 @@ class TechnicalSheetUpdateRequest extends FormRequest
                 if ($this->has('status') && ! $validator->errors()->has('status') && $status_error = $status_service->transitionError($sheet, $status)) {
                     $validator->errors()->add('status', $status_error);
                 } elseif ($status === TechnicalSheet::PENDING && $this->has('technical_sheet_details')) {
-                    foreach ($status_service->pendingErrors($stored, $this->input('technical_sheet_details')) as $index => $message) {
-                        $validator->errors()->add("technical_sheet_details.$index", $message);
+                    foreach ($status_service->pendingErrors($stored, $this->input('technical_sheet_details')) as $model_id => $message) {
+                        $validator->errors()->add("technical_sheet_details.$model_id", $message);
                     }
                 } elseif ($status === TechnicalSheet::APPROVED && $this->hasAny(['status', 'technical_sheet_details'])
                     && $status_error = $status_service->approvedError($statuses->except($removed->all()))) {

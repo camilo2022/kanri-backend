@@ -117,14 +117,14 @@ class ProductionPlanService
             }
         }
 
-        ProductivityDetail::with(['productivity'])
+        ProductivityDetail::with(['productivity', 'produced_quantities'])
             ->whereIntegerInRaw('production_order_id', $production_order_ids)
             ->whereNotNull('settings->scanned_at')
             ->whereHas('productivity', fn ($shift) => $shift->where('model_type', Process::class)->whereIn('model_id', $process_ids))
             ->get()
             ->each(fn (ProductivityDetail $row) => $this->work["{$row->production_order_id}:{$row->productivity->model_id}"]->push($row));
 
-        Movement::with(['production_order_detail', 'movement_details_input'])
+        Movement::with(['production_order_detail', 'movement_details_input' => ['movement_detail_quantities']])
             ->where('model_type', Process::class)
             ->whereIn('model_id', $process_ids)
             ->whereHas('production_order_detail', fn ($detail) => $detail->whereIntegerInRaw('production_order_id', $production_order_ids))
@@ -157,7 +157,7 @@ class ProductionPlanService
      */
     protected function workOf(int $production_order_id, int $process_id): Collection
     {
-        return $this->work["$production_order_id:$process_id"] ?? ProductivityDetail::with(['productivity'])
+        return $this->work["$production_order_id:$process_id"] ?? ProductivityDetail::with(['productivity', 'produced_quantities'])
             ->where('production_order_id', $production_order_id)
             ->whereNotNull('settings->scanned_at')
             ->whereHas('productivity', fn ($shift) => $shift->where('model_type', Process::class)->where('model_id', $process_id))
@@ -171,7 +171,7 @@ class ProductionPlanService
      */
     protected function inputsOf(int $production_order_id, int $process_id): Collection
     {
-        return $this->inputs["$production_order_id:$process_id"] ?? Movement::with(['movement_details_input'])
+        return $this->inputs["$production_order_id:$process_id"] ?? Movement::with(['movement_details_input' => ['movement_detail_quantities']])
             ->where('model_type', Process::class)
             ->where('model_id', $process_id)
             ->whereHas('production_order_detail', fn ($detail) => $detail->where('production_order_id', $production_order_id))
@@ -211,6 +211,8 @@ class ProductionPlanService
     /**
      * Avance del lote en el proceso hasta esa fecha: completo si terminó en todos los puestos de su ruta, parcial si
      * trabajó en alguno, sin trabajar si no se escaneó nada. Un puesto cuenta como hecho con un registro finalizado.
+     * Donde cualquier puesto trabaja la referencia (settings.any_workstation) los puestos se reparten el lote: completo
+     * si entre todos ya hicieron lo recibido, sin exigir un registro en cada uno; lo que falta son unidades.
      *
      * @return array{status: string, done: array<int, string>, missing: array<int, string>}
      */
@@ -232,6 +234,21 @@ class ProductionPlanService
         // Quien solo busca lo pendiente descarta lo completo: no necesita calcular la ruta de puestos
         if ($only_pending && $whole) {
             return ['status' => self::COMPLETE, 'done' => [], 'missing' => []];
+        }
+
+        if (! $whole && ($process->settings->any_workstation ?? false)) {
+            $received = (int) $this->inputsOf($production_order->id, $process->id)
+                ->filter(fn (MovementDetail $input) => $input->status === MovementDetail::APPROVED)
+                ->sum(fn (MovementDetail $input) => $input->movement_detail_quantities->sum('quantity'));
+            $left = max($received - (int) $rows->sum(fn (ProductivityDetail $row) => array_sum($row->producedMap() ?? [])), 0);
+
+            return [
+                'status' => $rows->isEmpty() ? self::UNWORKED : ($received > 0 && $left === 0 ? self::COMPLETE : self::PARTIAL),
+                'done' => ($workstations ?? $service->workstations($process))
+                    ->filter(fn ($item) => $rows->contains(fn ($row) => $row->model_type === $item['model_type'] && $row->model_id === $item['model_id']))
+                    ->pluck('name')->values()->all(),
+                'missing' => $left > 0 ? [$left === 1 ? '1 unidad' : "{$left} unidades"] : [],
+            ];
         }
 
         $marked = $this->marked[$production_order->technical_sheet_id] ??= $service->markedInSheet($production_order);

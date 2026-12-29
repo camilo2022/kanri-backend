@@ -6,7 +6,7 @@ use App\Support\Like;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use OwenIt\Auditing\Auditable as Auditing;
 use OwenIt\Auditing\Contracts\Auditable;
 use Spatie\Permission\Models\Permission as SpatiePermission;
@@ -57,10 +57,10 @@ class Permission extends SpatiePermission implements Auditable
         return $this->hasOne(Module::class);
     }
 
-    // Video de guía del permiso: su path es el enlace de Drive
-    public function video(): MorphOne
+    // Videos de guía del permiso: archivos en public/storage/guides
+    public function videos(): MorphMany
     {
-        return $this->morphOne(File::class, 'model')
+        return $this->morphMany(File::class, 'model')
             ->where('file_type_id', 2)
             ->where('file_subtype_id', 13);
     }

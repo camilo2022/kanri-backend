@@ -48,14 +48,9 @@ class File extends Model implements Auditable
         'settings' => 'object',
     ];
 
-    // Un archivo alojado por fuera (un video de Drive) guarda su enlace completo: se devuelve tal cual, sin la carpeta storage
     public function getPathAttribute($value): ?string
     {
-        if (! $value) {
-            return null;
-        }
-
-        return str_starts_with($value, 'https://') || str_starts_with($value, 'http://') ? $value : url('storage/'.$value);
+        return $value ? url('storage/'.$value) : null;
     }
 
     public function getPdfPathAttribute()

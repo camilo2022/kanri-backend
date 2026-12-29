@@ -136,8 +136,9 @@ class TechnicalSheetStatusService
     }
 
     /**
-     * Procesos que cambian de estado con la ficha Pendiente (una muestra): [índice => mensaje]. Uno nuevo entra Pendiente
-     * y uno guardado conserva su estado. $stored es [tipo:id => estado] de lo guardado.
+     * Procesos que cambian de estado con la ficha Pendiente (una muestra): [id del proceso, subproceso u operación =>
+     * mensaje], la misma clave de los demás errores por proceso, que es la que la pantalla marca. Uno nuevo entra
+     * Pendiente y uno guardado conserva su estado. $stored es [tipo:id => estado] de lo guardado.
      */
     public function pendingErrors(Collection $stored, mixed $details): array
     {
@@ -147,7 +148,7 @@ class TechnicalSheetStatusService
             $expected = $stored->get(($detail['model_type'] ?? '').':'.($detail['model_id'] ?? ''), TechnicalSheetDetail::PENDING);
 
             if (($detail['status'] ?? null) !== $expected) {
-                $errors[$index] = 'El proceso no puede cambiar de estado mientras la ficha esté Pendiente.';
+                $errors[$detail['model_id'] ?? $index] = 'El proceso no puede cambiar de estado mientras la ficha esté Pendiente.';
             }
         }
 

@@ -5,6 +5,7 @@ return [
     'allowed_methods' => ['*'],
     'allowed_origins' => [
         'https://kanri.orgbless.com',
+        'https://kanri.zarethpremium.com',
         'http://localhost:3000',
         'http://localhost:8081',
     ],

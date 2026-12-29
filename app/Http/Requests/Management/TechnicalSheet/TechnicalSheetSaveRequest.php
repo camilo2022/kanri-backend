@@ -310,8 +310,8 @@ class TechnicalSheetSaveRequest extends FormRequest
 
             if ($this->input('status') === TechnicalSheet::PENDING) {
                 // Una ficha Pendiente es una muestra: sus procesos no cambian de estado hasta que gerencia la pase a En revisión
-                foreach ($status_service->pendingErrors($stored_statuses, $this->input('technical_sheet_details', [])) as $index => $message) {
-                    $validator->errors()->add("technical_sheet_details.$index", $message);
+                foreach ($status_service->pendingErrors($stored_statuses, $this->input('technical_sheet_details', [])) as $model_id => $message) {
+                    $validator->errors()->add("technical_sheet_details.$model_id", $message);
                 }
 
                 $trademark_code = data_get($trademark, 'settings.code');
