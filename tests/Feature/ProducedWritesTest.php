@@ -82,6 +82,26 @@ class ProducedWritesTest extends TestCase
         $this->assertSame(5, (int) $this->rows($work)[0]->quantity);
     }
 
+    public function test_plus_never_goes_over_the_lot_even_without_the_request(): void
+    {
+        $work = $this->makeWork();
+        $other = $this->makeWork();
+        $this->addRows($work, $this->received->id, 99);
+
+        $this->service->plus($work, $this->process);
+
+        foreach ([$work, $other] as $late) {
+            try {
+                $this->service->plus($late, $this->process);
+                $this->fail('La unidad 101 no se puede sumar');
+            } catch (DomainException $e) {
+                $this->assertSame('El lote ya está completo: no quedan unidades por hacer.', $e->getMessage());
+            }
+        }
+
+        $this->assertSame(100, (int) $this->rows($work)->sum('quantity') + (int) $this->rows($other)->sum('quantity'));
+    }
+
     public function test_minus_takes_one_from_this_works_row_and_keeps_the_row_at_zero(): void
     {
         $work = $this->makeWork();

@@ -2,8 +2,11 @@
 
 namespace App\Http\Resources\Typification\SupplyType\Supply;
 
-use Carbon\Carbon;
+use App\Models\Supply;
 use App\Support\AuditResolver;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 use Illuminate\Support\Str;
 
@@ -11,7 +14,16 @@ class SupplyCollection extends ResourceCollection
 {
     public function toArray($request)
     {
-        $audited = AuditResolver::auditedIds(\App\Models\Supply::class, $this->collection->pluck('id')->all());
+        $audited = AuditResolver::auditedIds(Supply::class, $this->collection->pluck('id')->all());
+
+        // Lo relacionado de cada campo (proveedor, colores…) se trae una vez para toda la página, no dos veces por insumo
+        $supplies = $this->collection->map(fn ($supply) => $supply instanceof JsonResource ? $supply->resource : $supply)->all();
+
+        foreach (collect($supplies)->flatMap(fn ($supply) => collect($supply->supply_type->first()?->settings?->form ?? [])->where('type', 'selectdinamic')->pluck('model'))->unique() as $model) {
+            $relation = Relation::noConstraints(fn () => $supplies[0]->related($model));
+            $relation->addEagerConstraints($supplies);
+            $relation->match($relation->initRelation($supplies, 'related:'.$model), $relation->getEager(), 'related:'.$model);
+        }
 
         return [
             'supplies' => $this->collection->map(function ($supply) use ($audited) {
@@ -22,20 +34,11 @@ class SupplyCollection extends ResourceCollection
                             class_basename($field->model)
                         ));
 
-                        $query = $supply->related($field->model);
+                        $related = $supply->getRelation('related:'.$field->model);
 
                         return [
-                            /*
-                            $key => $field->cardinality === 'single'
-                                ? $query->first()
-                                : $query->get(),
-
-                            $field->field => $field->cardinality === 'single'
-                                ? $query->first()
-                                : $query->get()->modelKeys(),
-                            */
-                            $key => $field->cardinality === 'single' ? $query->first() : $query->get(),
-                            $field->field => $field->cardinality === 'single' ? $query->first() : $query->get(),
+                            $key => $field->cardinality === 'single' ? $related->first() : $related,
+                            $field->field => $field->cardinality === 'single' ? $related->first() : $related,
                         ];
                     })
                     ->all();
@@ -50,7 +53,8 @@ class SupplyCollection extends ResourceCollection
                     'updated_at' => $this->formatDate($supply->updated_at),
                     'deleted_at' => $this->formatDate($supply->deleted_at),
                     'settings' => $supply->settings,
-                    'production_order_details' => $supply->production_order_details,
+                    // Solo con los rollos (ver SupplyController::all)
+                    ...($supply->relationLoaded('production_order_details') ? ['production_order_details' => $supply->production_order_details] : []),
                     ...$relationships,
                 ];
             }),

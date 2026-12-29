@@ -4,11 +4,13 @@ namespace App\Services;
 
 use App\Models\Movement;
 use App\Models\MovementDetail;
+use App\Models\Operation;
 use App\Models\Process;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
+use App\Models\Subprocess;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use Carbon\Carbon;
@@ -31,6 +33,12 @@ class ProductionPlanService
     /** Puestos ya consultados en esta petición, por tipo e identificador. */
     private array $found = [];
 
+    /** Registros de trabajo escaneados ya cargados, por «lote:proceso» (ver preload). */
+    private array $work = [];
+
+    /** Ingresos al proceso ya cargados, por «lote:proceso» (ver preload). */
+    private array $inputs = [];
+
     /**
      * Fechas de la colección que ya pasaron sin que el lote terminara el proceso hasta ese día: la fecha se queda y
      * Gestión la muestra en rojo si no se trabajó nada (hay que reprogramarla) o en naranja si se trabajó una parte (solo
@@ -51,6 +59,9 @@ class ProductionPlanService
             ->get();
         $processes = Process::whereIn('id', $details->pluck('model_id')->unique())->get()->keyBy('id');
         $service = app(ProductivityDetailService::class);
+        // Una colección trae cientos de fechas vencidas: el trabajo, los ingresos y lo que marca cada ficha se leen una vez
+        $this->preload($details->pluck('production_order_id')->unique()->values()->all(), $processes->keys()->all());
+        $this->preloadMarked($details->pluck('production_order.technical_sheet_id')->filter()->unique()->values()->all());
         // Los puestos de un proceso son los mismos para todos sus lotes: se calculan una sola vez
         $workstations = [];
 
@@ -86,15 +97,87 @@ class ProductionPlanService
      */
     public function workedInProcess(int $production_order_id, int $process_id): bool
     {
-        return ProductivityDetail::where('production_order_id', $production_order_id)
+        return $this->workOf($production_order_id, $process_id)->isNotEmpty()
+            || $this->inputsOf($production_order_id, $process_id)->contains(fn (MovementDetail $input) => $input->status === MovementDetail::APPROVED);
+    }
+
+    /**
+     * Carga de una vez el trabajo y los ingresos de esos lotes en esos procesos: quien recorre muchos lotes (las fechas
+     * vencidas de una colección) no consulta por cada uno. Lo que no se cargó aquí se consulta al pedirlo.
+     *
+     * @param  array<int, int>  $production_order_ids
+     * @param  array<int, int>  $process_ids
+     */
+    protected function preload(array $production_order_ids, array $process_ids): void
+    {
+        foreach ($production_order_ids as $production_order_id) {
+            foreach ($process_ids as $process_id) {
+                $this->work["$production_order_id:$process_id"] = collect();
+                $this->inputs["$production_order_id:$process_id"] = collect();
+            }
+        }
+
+        ProductivityDetail::with(['productivity'])
+            ->whereIntegerInRaw('production_order_id', $production_order_ids)
+            ->whereNotNull('settings->scanned_at')
+            ->whereHas('productivity', fn ($shift) => $shift->where('model_type', Process::class)->whereIn('model_id', $process_ids))
+            ->get()
+            ->each(fn (ProductivityDetail $row) => $this->work["{$row->production_order_id}:{$row->productivity->model_id}"]->push($row));
+
+        Movement::with(['production_order_detail', 'movement_details_input'])
+            ->where('model_type', Process::class)
+            ->whereIn('model_id', $process_ids)
+            ->whereHas('production_order_detail', fn ($detail) => $detail->whereIntegerInRaw('production_order_id', $production_order_ids))
+            ->get()
+            ->each(fn (Movement $movement) => $movement->movement_details_input
+                ->each(fn (MovementDetail $input) => $this->inputs["{$movement->production_order_detail->production_order_id}:{$movement->model_id}"]->push($input)));
+    }
+
+    /**
+     * Carga de una vez lo que marca cada ficha (subprocesos y operaciones), como lo arma markedInSheet.
+     *
+     * @param  array<int, int>  $technical_sheet_ids
+     */
+    protected function preloadMarked(array $technical_sheet_ids): void
+    {
+        $marked = TechnicalSheetDetail::whereIntegerInRaw('technical_sheet_id', $technical_sheet_ids)
+            ->whereIn('model_type', [Subprocess::class, Operation::class])
+            ->get(['technical_sheet_id', 'model_type', 'model_id'])
+            ->groupBy('technical_sheet_id');
+
+        foreach ($technical_sheet_ids as $technical_sheet_id) {
+            $this->marked[$technical_sheet_id] ??= ($marked[$technical_sheet_id] ?? collect())->map(fn ($detail) => $detail->model_type.':'.$detail->model_id)->values();
+        }
+    }
+
+    /**
+     * Registros de trabajo escaneados del lote en los turnos del proceso, con su turno.
+     *
+     * @return Collection<int, ProductivityDetail>
+     */
+    protected function workOf(int $production_order_id, int $process_id): Collection
+    {
+        return $this->work["$production_order_id:$process_id"] ?? ProductivityDetail::with(['productivity'])
+            ->where('production_order_id', $production_order_id)
             ->whereNotNull('settings->scanned_at')
             ->whereHas('productivity', fn ($shift) => $shift->where('model_type', Process::class)->where('model_id', $process_id))
-            ->exists()
-            || Movement::where('model_type', Process::class)
-                ->where('model_id', $process_id)
-                ->whereHas('production_order_detail', fn ($detail) => $detail->where('production_order_id', $production_order_id))
-                ->whereHas('movement_details_input', fn ($input) => $input->where('status', MovementDetail::APPROVED))
-                ->exists();
+            ->get();
+    }
+
+    /**
+     * Ingresos del lote al proceso (detalles de sus movimientos hacia el proceso, en cualquier estado).
+     *
+     * @return Collection<int, MovementDetail>
+     */
+    protected function inputsOf(int $production_order_id, int $process_id): Collection
+    {
+        return $this->inputs["$production_order_id:$process_id"] ?? Movement::with(['movement_details_input'])
+            ->where('model_type', Process::class)
+            ->where('model_id', $process_id)
+            ->whereHas('production_order_detail', fn ($detail) => $detail->where('production_order_id', $production_order_id))
+            ->get()
+            ->flatMap(fn (Movement $movement) => $movement->movement_details_input)
+            ->values();
     }
 
     /**
@@ -134,23 +217,16 @@ class ProductionPlanService
     public function progress(ProductionOrder $production_order, Process $process, string $date, ?Collection $workstations = null, bool $only_pending = false): array
     {
         $service = app(ProductivityDetailService::class);
-        $rows = ProductivityDetail::where('production_order_id', $production_order->id)
-            ->whereNotNull('settings->scanned_at')
-            ->whereHas('productivity', fn ($shift) => $shift
-                ->where('model_type', Process::class)
-                ->where('model_id', $process->id)
-                ->whereDate('date', '<=', $date))
-            ->get();
+        $rows = $this->workOf($production_order->id, $process->id)
+            ->filter(fn (ProductivityDetail $row) => $row->productivity->date->format('Y-m-d') <= $date)
+            ->values();
 
         // Trabajo registrado en el proceso mismo y no en sus puestos (lo migrado del Siver, que no tenía subprocesos): se trabajó completo
         $whole = $rows->contains(fn ($row) => $row->end && $row->model_type === Process::class && $row->model_id === $process->id);
 
         // Sin registros de trabajo pero con ingreso al proceso hasta esa fecha (lo migrado sin turno): ya se trabajó
-        $entered = $rows->isEmpty() && Movement::where('model_type', Process::class)
-            ->where('model_id', $process->id)
-            ->whereHas('production_order_detail', fn ($detail) => $detail->where('production_order_id', $production_order->id))
-            ->whereHas('movement_details_input', fn ($input) => $input->whereDate('created_at', '<=', $date))
-            ->exists();
+        $entered = $rows->isEmpty() && $this->inputsOf($production_order->id, $process->id)
+            ->contains(fn (MovementDetail $input) => $input->created_at && $input->created_at->format('Y-m-d') <= $date);
         $whole = $whole || $entered;
 
         // Quien solo busca lo pendiente descarta lo completo: no necesita calcular la ruta de puestos

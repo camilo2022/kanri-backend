@@ -211,6 +211,9 @@ class ProductivityLotRoundsTest extends TestCase
         $this->finish(3, false, ['used' => 50, 'redistribute' => [['production_order_id' => $this->order->id, 'quantity' => 5]]])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['rolls.0.redistribute' => 'Al lote le faltan unidades: la tela que sobra queda reservada para él y no se puede redistribuir.']);
+        $this->finish(3, false, ['used' => 0])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['rolls.0.used' => 'Se registran unidades: indica los metros de tela utilizados.']);
         $this->finish(3, false, ['used' => 50])->assertOk();
 
         $this->assertSame(50.0, (float) $this->roll->fresh()->settings->used);

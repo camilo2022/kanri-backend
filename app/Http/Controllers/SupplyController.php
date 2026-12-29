@@ -170,7 +170,11 @@ class SupplyController extends Controller
     public function all(SupplyAllRequest $request, $supply_type_id)
     {
         try {
-            $supplies = Supply::with(['supply_type', 'production_order_details' => ['production_order:id,status' => ['lot_marks:id,production_order_id,settings']]])
+            // Las órdenes donde se usa cada insumo solo se envían con los rollos (de ahí salen sus metros comprometidos): en
+            // los demás tipos nadie las lee y son miles de filas (7.276 para 101 telas)
+            $supplies = Supply::with(['supply_type', 'item'])
+                ->when((SupplyType::find($supply_type_id)?->settings->paragraph ?? null) === 'roll', fn ($query) => $query
+                    ->with(['production_order_details' => ['production_order:id,status' => ['lot_marks:id,production_order_id,settings']]]))
                 ->whereHas('supply_type', fn ($r) => $r->where('id', $supply_type_id))
                 // Relacionados con otro insumo (los rollos de una tela): la fila de model_has_subitems va del insumo listado al otro
                 ->when($request->filled('supply_id'), fn ($query) => $query->whereIn('subitems.id', DB::table('model_has_subitems')

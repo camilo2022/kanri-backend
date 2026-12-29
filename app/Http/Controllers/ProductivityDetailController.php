@@ -178,7 +178,9 @@ class ProductivityDetailController extends Controller
         try {
             $details = ProductivityDetail::with(['productivity', 'model', 'rule', 'stops', 'produced_quantities', 'employees:id,person_id' => ['person:id,names,last_names'], 'production_order' => ['technical_sheet' => ['product', 'garment_type'], 'production_order_details_product' => ['model']], 'movement_details' => ['movement' => ['production_order_detail' => ['model']], 'movement_detail_quantities' => ['size']]])
                 ->where('productivity_id', $productivity_id)
-                ->orderBy('start');
+                // El id desempata los que inician a la misma hora o no han iniciado: al paginar ninguno se repite ni se pierde
+                ->orderBy('start')
+                ->orderBy('id');
 
             $details = $details->paginate($request->integer('per_page', max($details->count(), 1)));
             $details->getCollection()->loadMorph('model', [Operation::class => ['subprocess']]);
@@ -1288,11 +1290,24 @@ class ProductivityDetailController extends Controller
             $context = $service->workstationContext($token);
             $productivity_detail = $service->inProgress($context['workstation'], $request->integer('productivity_detail_id'));
 
-            // Un +1 suma en el registro y en sus acompañantes que aún pueden sumar (el mismo grupo en PARCHE + RELOJERA)
-            $service->companions($productivity_detail)
-                ->prepend($productivity_detail)
-                ->reject(fn (ProductivityDetail $row) => $service->plusError($row, $context['process']))
-                ->each(fn (ProductivityDetail $row) => $service->plus($row, $context['process']));
+            // Un +1 suma en el registro y en sus acompañantes que aún pueden sumar (el mismo grupo en PARCHE + RELOJERA). El
+            // límite del lote lo revisa plus() dentro del candado del paso: si otra pantalla ganó la última unidad, no suma
+            $added = 0;
+            $failed = null;
+
+            foreach ($service->companions($productivity_detail)->prepend($productivity_detail)->reject(fn (ProductivityDetail $row) => $service->plusStateError($row)) as $row) {
+                try {
+                    $service->plus($row, $context['process']);
+                    $added++;
+                } catch (DomainException $e) {
+                    $failed ??= $e;
+                }
+            }
+
+            if (! $added) {
+                throw $failed ?? new DomainException('No se pudo sumar la unidad.');
+            }
+
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
 
             app(ProductivityDetailService::class)->announce($productivity_detail);

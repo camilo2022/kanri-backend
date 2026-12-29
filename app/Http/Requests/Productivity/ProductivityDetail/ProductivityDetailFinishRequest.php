@@ -103,6 +103,8 @@ class ProductivityDetailFinishRequest extends FormRequest
             // este cierre; se suman a los de los cierres anteriores del lote (settings.used) y el máximo y el sobrante se miran
             // con el acumulado. Puede ser menos de lo asignado o más, hasta lo que el rollo tenga libre; lo asignado siempre se
             // acepta (rollos migrados con más metros asignados que su largo)
+            $roll_room = [];
+
             if (! $service->createsIngress($process, $workstation)) {
                 if ($this->filled('rolls')) {
                     $validator->errors()->add('rolls', 'Este puesto no registra la tela utilizada.');
@@ -127,6 +129,7 @@ class ProductivityDetailFinishRequest extends FormRequest
 
                     $before = (float) ($production_order_detail->settings->used ?? 0);
                     $used = round($before + (float) $roll['used'], 2);
+                    $roll_room[$i] = round($available - $before, 2);
 
                     if ($used > $available) {
                         $validator->errors()->add("rolls.$i.used", sprintf('Del rollo %s solo hay %s m disponibles para esta orden%s.', $supply->name ?? '', $available, $before > 0 ? " y ya se registraron {$before} m" : ''));
@@ -206,6 +209,15 @@ class ProductivityDetailFinishRequest extends FormRequest
 
             if ($sent < 1 && ! $closes) {
                 $validator->errors()->add('quantities', 'Registra al menos una unidad.');
+            }
+
+            // Unidades sin tela: si se registran unidades y al lote le queda tela por registrar, algún rollo trae metros
+            if ($sent > 0 && (float) collect($this->input('rolls'))->sum('used') <= 0) {
+                foreach ($roll_room as $i => $room) {
+                    if ($room > 0) {
+                        $validator->errors()->add("rolls.$i.used", 'Se registran unidades: indica los metros de tela utilizados.');
+                    }
+                }
             }
 
             // Con el lote incompleto la tela que sobra sigue reservada para lo que falta: no se redistribuye

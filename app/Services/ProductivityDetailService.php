@@ -1506,26 +1506,55 @@ class ProductivityDetailService
      */
     public function plusError(ProductivityDetail $detail, Process $process): ?string
     {
+        if ($error = $this->plusStateError($detail)) {
+            return $error;
+        }
+
+        try {
+            $this->plusTarget($detail, $process);
+        } catch (DomainException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * Mensaje si el registro no puede contar ahora por su estado (turno terminado o parada en curso), o null. No mira las
+     * unidades del lote.
+     */
+    public function plusStateError(ProductivityDetail $detail): ?string
+    {
         if ($detail->productivity->endsAt()->lte(now())) {
             return 'El turno ya terminó; finaliza el trabajo.';
         }
 
-        if ($this->openStop($detail)) {
-            return 'Hay una parada en curso; termínala antes de seguir contando.';
-        }
+        return $this->openStop($detail) ? 'Hay una parada en curso; termínala antes de seguir contando.' : null;
+    }
 
+    /**
+     * Ingreso recibido donde cae el siguiente +1 del registro. Lanza DomainException si al lote no le quedan unidades en el
+     * paso o si el puesto programado antes no ha soltado más. Se lee siempre de la base: es la revisión que va dentro del
+     * candado del paso.
+     */
+    protected function plusTarget(ProductivityDetail $detail, Process $process): int
+    {
         // El único límite es el lote completo en el paso: la parte de la programación es una meta, no un tope (el módulo
         // que termina su parte sigue sumando y ayuda al otro)
-        if (! $this->counters($detail->production_order, $process, $detail->model)['current']) {
-            return 'El lote ya está completo: no quedan unidades por hacer.';
+        $current = $this->counters($detail->production_order, $process, $detail->model)['current'];
+
+        if (! $current) {
+            throw new DomainException('El lote ya está completo: no quedan unidades por hacer.');
         }
 
         // Solo se cuenta lo que ya soltó el puesto programado antes: lo demás sigue físicamente allá
         $limit = $this->unitsLimitOf($detail, $process);
 
-        return $limit && $limit['available'] < 1
-            ? "Ya hicieron todas las unidades disponibles ({$limit['limit']}). {$limit['from']} todavía no ha soltado más."
-            : null;
+        if ($limit && $limit['available'] < 1) {
+            throw new DomainException("Ya hicieron todas las unidades disponibles ({$limit['limit']}). {$limit['from']} todavía no ha soltado más.");
+        }
+
+        return $current;
     }
 
     /**
@@ -3031,7 +3060,7 @@ class ProductivityDetailService
      */
     protected function addProducedTotal(ProductivityDetail $detail, Process $process, int $units): void
     {
-        $this->clickLock($detail, function () use ($detail, $process, $units) {
+        $this->stepLock($detail, $process, fn () => $this->clickLock($detail, function () use ($detail, $process, $units) {
             $old = (array) $detail->refresh()->settings;
             $before = $this->producedMapOf($detail);
 
@@ -3048,7 +3077,7 @@ class ProductivityDetailService
             }
 
             $this->recordSettingsAudit($detail, $old, $before, $this->producedMapOf($detail));
-        });
+        }));
     }
 
     /**
@@ -3451,17 +3480,13 @@ class ProductivityDetailService
     }
 
     /**
-     * +1: suma una unidad al registro en el primer ingreso recibido que el paso del puesto no haya completado.
+     * +1: suma una unidad al registro en el primer ingreso recibido que el paso del puesto no haya completado. La revisión
+     * del límite y la suma van dentro del candado del paso: dos toques a la vez (dos pantallas del mismo QR o dos puestos
+     * del mismo paso) no pasan del lote; el que llega tarde recibe la DomainException.
      */
     public function plus(ProductivityDetail $detail, Process $process): void
     {
-        $counters = $this->counters($detail->production_order, $process, $detail->model);
-
-        if (! $counters['current']) {
-            throw new DomainException('El lote ya está completo: no quedan unidades por hacer.');
-        }
-
-        $this->addProduced($detail, $counters['current'], 1);
+        $this->stepLock($detail, $process, fn () => $this->addProduced($detail, $this->plusTarget($detail, $process), 1));
     }
 
     /**
@@ -3469,15 +3494,17 @@ class ProductivityDetailService
      */
     public function minus(ProductivityDetail $detail, Process $process): void
     {
-        $received = $this->receivedDetails($detail->production_order, $process);
-        $produced = $detail->unsetRelation('produced_quantities')->producedMap() ?? [];
-        $target = $received->reverse()->first(fn ($item) => ($produced[$item->id] ?? 0) > 0);
+        $this->stepLock($detail, $process, function () use ($detail, $process) {
+            $received = $this->receivedDetails($detail->production_order, $process);
+            $produced = $detail->unsetRelation('produced_quantities')->producedMap() ?? [];
+            $target = $received->reverse()->first(fn ($item) => ($produced[$item->id] ?? 0) > 0);
 
-        if (! $target) {
-            throw new DomainException('Este trabajo no tiene unidades para quitar.');
-        }
+            if (! $target) {
+                throw new DomainException('Este trabajo no tiene unidades para quitar.');
+            }
 
-        $this->addProduced($detail, $target->id, -1);
+            $this->addProduced($detail, $target->id, -1);
+        });
     }
 
     /**
@@ -3573,6 +3600,17 @@ class ProductivityDetailService
 
             $this->recordSettingsAudit($detail, $old, $before, $this->producedMapOf($detail));
         });
+    }
+
+    /**
+     * Una escritura a la vez por lote y paso de la ficha: el contador del lote es del paso y lo comparten sus puestos, así
+     * que revisar el límite y sumar tienen que ir juntos (+1, −1 y el total digitado al finalizar). Sin DB::transaction.
+     */
+    protected function stepLock(ProductivityDetail $detail, Process $process, callable $callback): mixed
+    {
+        $step = $this->routeStep($detail->production_order, $detail->model, $process) ?? $detail->model;
+
+        return Cache::lock("produced-step-{$detail->production_order_id}-".class_basename($step)."-{$step->id}", 15)->block(10, $callback);
     }
 
     /**
