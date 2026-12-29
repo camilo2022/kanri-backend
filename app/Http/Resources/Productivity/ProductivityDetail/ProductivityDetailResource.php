@@ -40,6 +40,7 @@ class ProductivityDetailResource extends JsonResource
             'type' => $row->settings->type ?? null,
             'start' => $row->settings->start ?? null,
             'end' => $row->settings->end ?? null,
+            'people' => $row->settings->people ?? null,
             'automatic' => $row->settings->automatic ?? false,
         ];
 
