@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\FilterableByRelation;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ use Spatie\Permission\Traits\HasRoles;
 class Supply extends Model implements Auditable
 {
     use Auditing, HasRoles, SoftDeletes;
+    use FilterableByRelation;
     use SortableByRelation;
 
     public const ITEM_ID = 29;
@@ -115,7 +117,7 @@ class Supply extends Model implements Auditable
         if ($search === '') {
             return $query;
         }
-         
+
         $terms = [preg_replace('/\s+/', ' ', $search)];
 
         // Además del nombre y la descripción, busca en los campos del formulario de los tipos de insumo: los datos escritos
@@ -161,6 +163,15 @@ class Supply extends Model implements Auditable
             ->flatMap(fn ($settings) => $settings->form ?? [])
             ->filter(fn ($field) => isset($field->type, $field->field))
             ->values();
+    }
+
+    // Un filtro por cada campo de lista (selectdinamic) de los formularios de los tipos de insumo: tela, proveedor, color, marca…
+    public static function filterable_columns(): array
+    {
+        return static::form_fields()
+            ->where('type', 'selectdinamic')
+            ->mapWithKeys(fn ($field) => [$field->field => 'related:'.$field->model.'.id'])
+            ->all();
     }
 
     public static function sortable_columns(): array

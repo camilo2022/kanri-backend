@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\FilterableByRelation;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 class Product extends Model implements Auditable
 {
     use Auditing, SoftDeletes;
+    use FilterableByRelation;
     use SortableByRelation;
 
     // Un conjunto (producto de una categoría con settings.product_set) se arma con productos que ya existen
@@ -90,6 +92,21 @@ class Product extends Model implements Auditable
             'technical_sheet_garment_type' => 'technical_sheet.garment_type.name',
             'technical_sheet_wash_tone' => 'technical_sheet.wash_tone.name',
             'technical_sheet_boot_type' => 'technical_sheet.boot_type.name',
+            'technical_sheet_status' => 'technical_sheet.status',
+        ];
+    }
+
+    // Columnas de la lista que se pueden filtrar por valores: las mismas claves de sortable_columns() hacia el dato que se compara
+    public static function filterable_columns(): array
+    {
+        return [
+            'trademark' => 'trademark_id',
+            'group' => 'trademark.group.id',
+            'category' => 'subcategory.category.id',
+            'technical_sheet_collection' => 'technical_sheet.collection_id',
+            'technical_sheet_garment_type' => 'technical_sheet.garment_type_id',
+            'technical_sheet_wash_tone' => 'technical_sheet.wash_tone_id',
+            'technical_sheet_boot_type' => 'technical_sheet.boot_type_id',
             'technical_sheet_status' => 'technical_sheet.status',
         ];
     }

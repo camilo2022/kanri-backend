@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Ai\Agents\KanriAssistant;
+use App\Assistant\Agents\KanriAssistant;
 use App\Events\AssistantReplyReady;
 use App\Exceptions\AssistantAttachmentException;
 use App\Exceptions\AssistantTurnCancelledException;

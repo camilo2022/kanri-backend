@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Ai\Tools\Concerns;
+namespace App\Assistant\Tools\Concerns;
 
 use App\Mcp\McpFailure;
 use App\Models\User;

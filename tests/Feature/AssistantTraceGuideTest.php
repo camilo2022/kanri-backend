@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Agents\KanriAssistant;
+use App\Assistant\Agents\KanriAssistant;
 use App\Mcp\Support\SchemaCatalog;
 use App\Mcp\Support\SqlGate;
 use App\Models\Movement;

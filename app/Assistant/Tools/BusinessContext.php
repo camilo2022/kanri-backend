@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Ai\Tools;
+namespace App\Assistant\Tools;
 
-use App\Ai\Tools\Concerns\RunsAssistantTool;
+use App\Assistant\Tools\Concerns\RunsAssistantTool;
 use App\Models\User;
 use App\Services\AssistantGuideService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -10,7 +10,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Stringable;
 
-class ContextoNegocio implements Tool
+class BusinessContext implements Tool
 {
     use RunsAssistantTool;
 
@@ -18,7 +18,7 @@ class ContextoNegocio implements Tool
 
     public function name(): string
     {
-        return 'contexto_negocio';
+        return 'business_context';
     }
 
     public function description(): Stringable|string
@@ -29,20 +29,20 @@ class ContextoNegocio implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'tema' => $schema->string()->enum(app(AssistantGuideService::class)->topics())->description('Tema de la guía.')->required(),
+            'topic' => $schema->string()->enum(app(AssistantGuideService::class)->topics())->description('Tema de la guía.')->required(),
         ];
     }
 
     public function handle(Request $request): Stringable|string
     {
-        $topic = (string) ($request['tema'] ?? null);
+        $topic = (string) ($request['topic'] ?? null);
 
-        return $this->execute($this->user, 'contexto_negocio', ['tema' => $topic], function () use ($topic) {
+        return $this->execute($this->user, 'business_context', ['topic' => $topic], function () use ($topic) {
             $guide = app(AssistantGuideService::class)->guide($topic);
 
             return $guide === null
                 ? ['ok' => false, 'type' => 'not_found', 'message' => 'Ese tema no tiene guía. Temas disponibles: '.implode(', ', app(AssistantGuideService::class)->topics()).'.']
-                : ['ok' => true, 'tema' => $topic, 'guia' => $guide];
+                : ['ok' => true, 'topic' => $topic, 'guide' => $guide];
         });
     }
 }

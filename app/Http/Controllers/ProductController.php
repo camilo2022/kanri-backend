@@ -192,6 +192,7 @@ class ProductController extends Controller
                 ->when($request->boolean('with_trashed'), function ($query) {
                     return $query->withTrashed();
                 })
+                ->when($request->filled('filters'), fn ($query) => $query->filter($request->input('filters')))
                 // Candidatos de la reasignación de curva: originales (no atados como producto STARA de otra ficha), de la subcategoría y el
                 // grupo de marca del producto, con ficha que no esté pendiente y con lotes
                 ->when($request->boolean('sheet_not_pending'), fn ($query) => $query->whereHas('technical_sheet', fn ($sheet) => $sheet->where('status', '!=', TechnicalSheet::PENDING)))

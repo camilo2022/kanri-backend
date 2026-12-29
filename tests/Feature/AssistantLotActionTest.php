@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Agents\KanriAssistant;
+use App\Assistant\Agents\KanriAssistant;
 use App\Mcp\McpFailure;
 use App\Models\MovementDetail;
 use App\Models\Permission;

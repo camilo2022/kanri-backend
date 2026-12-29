@@ -27,7 +27,7 @@ class HealthEntityAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['health_entities.all', 'employees.store', 'employees.update'];
+        return ['health_entities.all', 'employees.store', 'employees.update', 'employees.all'];
     }
 
     public function rules(): array

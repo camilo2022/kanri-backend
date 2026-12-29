@@ -27,7 +27,7 @@ class BloodTypeAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['blood_types.all', 'people.store', 'people.update', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update'];
+        return ['blood_types.all', 'people.store', 'people.update', 'supplier_types.suppliers.store', 'supplier_types.suppliers.update', 'people.all'];
     }
 
     public function rules(): array

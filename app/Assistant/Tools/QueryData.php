@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Ai\Tools;
+namespace App\Assistant\Tools;
 
-use App\Ai\Tools\Concerns\RunsAssistantTool;
+use App\Assistant\Tools\Concerns\RunsAssistantTool;
 use App\Mcp\Support\SqlRunner;
 use App\Models\User;
 use App\Services\AssistantGuideService;

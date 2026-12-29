@@ -266,6 +266,7 @@ class MovementController extends Controller
                 ->when($request->filled('search'), function ($query) use ($request) {
                     return $query->search($request->input('search'));
                 })
+                ->when($request->filled('filters'), fn ($query) => $query->filter($request->input('filters')))
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });

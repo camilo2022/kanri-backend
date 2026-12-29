@@ -32,7 +32,15 @@ class PersonAllRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
+        $filters = [];
+
+        foreach (array_keys(Person::filterable_columns()) as $key) {
+            $filters['filters.'.$key] = ['nullable', 'array'];
+            $filters['filters.'.$key.'.*'] = ['integer'];
+        }
+
+        return $filters + [
+            'filters' => ['nullable', 'array:'.implode(',', array_keys(Person::filterable_columns()))],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -47,6 +55,11 @@ class PersonAllRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'filters' => 'Filtros',
+            'filters.gender' => 'Género',
+            'filters.gender.*' => 'Género',
+            'filters.blood_type' => 'Tipo de sangre',
+            'filters.blood_type.*' => 'Tipo de sangre',
             'per_page' => 'Registros por pagina.',
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Like;
+use App\Traits\FilterableByRelation;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 class Employee extends Model implements Auditable
 {
     use Auditing, SoftDeletes;
+    use FilterableByRelation;
     use SortableByRelation;
 
     protected $table = 'employees';
@@ -109,7 +111,7 @@ class Employee extends Model implements Auditable
         if ($search === '') {
             return $query;
         }
-         
+
         $terms = [Like::escape(preg_replace('/\s+/', ' ', $search))];
 
         return $query->where(function (Builder $q) use ($terms) {
@@ -135,6 +137,19 @@ class Employee extends Model implements Auditable
                 });
             }
         });
+    }
+
+    public static function filterable_columns(): array
+    {
+        return [
+            'area' => 'position.area.id',
+            'position' => 'position_id',
+            'workstation' => 'workstation_id',
+            'risk_manager' => 'risk_manager_id',
+            'health_entity' => 'health_entity_id',
+            'pension_fund' => 'pension_fund_id',
+            'compensation_fund' => 'compensation_fund_id',
+        ];
     }
 
     public static function sortable_columns(): array

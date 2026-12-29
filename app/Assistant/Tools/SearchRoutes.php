@@ -1,8 +1,8 @@
 <?php
 
-namespace App\Ai\Tools;
+namespace App\Assistant\Tools;
 
-use App\Ai\Tools\Concerns\RunsAssistantTool;
+use App\Assistant\Tools\Concerns\RunsAssistantTool;
 use App\Mcp\Support\RouteCatalog;
 use App\Models\User;
 use Illuminate\Contracts\JsonSchema\JsonSchema;

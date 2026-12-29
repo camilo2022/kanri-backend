@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\LegalPersonService;
 use App\Support\Like;
+use App\Traits\FilterableByRelation;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 class Person extends Model implements Auditable
 {
     use Auditing, SoftDeletes;
+    use FilterableByRelation;
     use SortableByRelation;
 
     protected $table = 'people';
@@ -155,6 +157,14 @@ class Person extends Model implements Auditable
                 });
             }
         });
+    }
+
+    public static function filterable_columns(): array
+    {
+        return [
+            'gender' => 'gender_id',
+            'blood_type' => 'blood_type_id',
+        ];
     }
 
     public static function sortable_columns(): array

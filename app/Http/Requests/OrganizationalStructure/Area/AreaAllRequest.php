@@ -27,7 +27,7 @@ class AreaAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['organizational_structure.areas.all', 'employees.store', 'employees.update', 'notification_types.update'];
+        return ['organizational_structure.areas.all', 'employees.store', 'employees.update', 'notification_types.update', 'employees.all'];
     }
 
     public function rules(): array

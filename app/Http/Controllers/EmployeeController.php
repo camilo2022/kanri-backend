@@ -204,6 +204,7 @@ class EmployeeController extends Controller
                         ? $query->whereHas('user')
                         : $query->whereDoesntHave('user');
                 })
+                ->when($request->filled('filters'), fn ($query) => $query->filter($request->input('filters')))
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });

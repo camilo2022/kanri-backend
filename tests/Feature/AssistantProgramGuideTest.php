@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Agents\KanriAssistant;
-use App\Ai\Tools\QueryData;
+use App\Assistant\Agents\KanriAssistant;
+use App\Assistant\Tools\QueryData;
 use App\Mcp\Support\SqlGate;
 use App\Mcp\Support\SqlRunner;
 use App\Models\Collection;

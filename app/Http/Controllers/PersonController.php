@@ -205,6 +205,7 @@ class PersonController extends Controller
                         ? $query->whereHas('employee', fn ($q) => $q->withTrashed())
                         : $query->whereDoesntHave('employee', fn ($q) => $q->withTrashed());
                 })
+                ->when($request->filled('filters'), fn ($query) => $query->filter($request->input('filters')))
                 ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
                     return $query->sort($request->input('column'), $request->input('dir'));
                 });

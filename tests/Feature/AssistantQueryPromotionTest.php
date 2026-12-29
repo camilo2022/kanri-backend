@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Tools\QueryData;
+use App\Assistant\Tools\QueryData;
 use App\Mcp\Support\SqlRunner;
 use App\Models\User;
 use App\Services\AssistantTableService;

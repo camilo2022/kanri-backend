@@ -33,7 +33,19 @@ class MovementAllRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
+        $filters = [];
+
+        foreach (array_keys(Movement::filterable_columns()) as $key) {
+            $filters['filters.'.$key] = ['nullable', 'array'];
+            $filters['filters.'.$key.'.*'] = match ($key) {
+                'destination' => ['string', 'in:NACIONAL,MEDELLIN,STARA'],
+                'status' => ['string', 'in:Ingreso,Salida,Movimiento'],
+                default => ['integer'],
+            };
+        }
+
+        return $filters + [
+            'filters' => ['nullable', 'array:'.implode(',', array_keys(Movement::filterable_columns()))],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -48,6 +60,23 @@ class MovementAllRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'filters' => 'Filtros',
+            'filters.process' => 'Proceso',
+            'filters.process.*' => 'Proceso',
+            'filters.trademark' => 'Marca',
+            'filters.trademark.*' => 'Marca',
+            'filters.category' => 'Categoría',
+            'filters.category.*' => 'Categoría',
+            'filters.collection' => 'Colección',
+            'filters.collection.*' => 'Colección',
+            'filters.garment_type' => 'Tipo de prenda',
+            'filters.garment_type.*' => 'Tipo de prenda',
+            'filters.color' => 'Color',
+            'filters.color.*' => 'Color',
+            'filters.destination' => 'Destino',
+            'filters.destination.*' => 'Destino',
+            'filters.status' => 'Estado',
+            'filters.status.*' => 'Estado',
             'per_page' => 'Registros por pagina.',
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Tools\QueryData;
+use App\Assistant\Tools\QueryData;
 use App\Mcp\McpFailure;
 use App\Mcp\Support\SqlGate;
 use App\Mcp\Support\SqlRunner;
@@ -586,7 +586,7 @@ class AssistantStationGuidesTest extends TestCase
         $this->assertStringContainsString('Kanri la calcula en la pantalla de productividad; yo no la calculo para este tipo de trabajo', $guide);
         $this->assertStringNotContainsString('Kanri no calcula eficiencia', $guide);
 
-        $this->assertStringContainsString('«No encontré», «Kanri no tiene» y «Kanri no registra» solo se dicen de lo que SÍ consultaste', file_get_contents(app_path('Ai/Agents/KanriAssistant.php')));
+        $this->assertStringContainsString('«No encontré», «Kanri no tiene» y «Kanri no registra» solo se dicen de lo que SÍ consultaste', file_get_contents(app_path('Assistant/Agents/KanriAssistant.php')));
     }
 
     public function test_an_empty_answer_with_every_catalog_open_gets_no_notice(): void

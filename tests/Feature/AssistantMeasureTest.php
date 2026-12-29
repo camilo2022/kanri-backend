@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Tools\Concerns\RunsAssistantTool;
+use App\Assistant\Tools\Concerns\RunsAssistantTool;
 use App\Jobs\RunAssistantTurn;
 use App\Models\User;
 use App\Services\AssistantChatService;
@@ -183,7 +183,7 @@ class AssistantMeasureTest extends TestCase
     {
         $normalize = fn (string $text) => preg_replace('/\s+/', ' ', mb_strtolower(str_replace(['¿', '?', '¡', '!', '.', ','], '', $text)));
         $exam = json_decode(file_get_contents(base_path('tests/Fixtures/assistant_eval/examen.json')), true);
-        $files = array_merge(glob(resource_path('assistant/guias/*.md')), [resource_path('assistant/mapa-de-datos.md'), app_path('Ai/Agents/KanriAssistant.php')]);
+        $files = array_merge(glob(resource_path('assistant/guias/*.md')), [resource_path('assistant/mapa-de-datos.md'), app_path('Assistant/Agents/KanriAssistant.php')]);
         $texts = array_map(fn (string $file) => $normalize(file_get_contents($file)), $files);
 
         foreach ($exam['preguntas'] as $question) {

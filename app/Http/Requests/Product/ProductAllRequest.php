@@ -3,9 +3,10 @@
 namespace App\Http\Requests\Product;
 
 use App\Models\Product;
+use App\Models\TechnicalSheet;
 use App\Services\PermissionService;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class ProductAllRequest extends FormRequest
@@ -15,7 +16,7 @@ class ProductAllRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -31,7 +32,17 @@ class ProductAllRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
+        $filters = [];
+
+        foreach (array_keys(Product::filterable_columns()) as $key) {
+            $filters['filters.'.$key] = ['nullable', 'array'];
+            $filters['filters.'.$key.'.*'] = $key === 'technical_sheet_status'
+                ? ['string', 'in:'.implode(',', [TechnicalSheet::PENDING, TechnicalSheet::REVIEW, TechnicalSheet::APPROVED, TechnicalSheet::CANCELLED])]
+                : ['integer'];
+        }
+
+        return $filters + [
+            'filters' => ['nullable', 'array:'.implode(',', array_keys(Product::filterable_columns()))],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -50,6 +61,23 @@ class ProductAllRequest extends FormRequest
     public function attributes(): array
     {
         return [
+            'filters' => 'Filtros',
+            'filters.trademark' => 'Marca',
+            'filters.trademark.*' => 'Marca',
+            'filters.group' => 'Grupo',
+            'filters.group.*' => 'Grupo',
+            'filters.category' => 'Categoría',
+            'filters.category.*' => 'Categoría',
+            'filters.technical_sheet_collection' => 'Colección',
+            'filters.technical_sheet_collection.*' => 'Colección',
+            'filters.technical_sheet_garment_type' => 'Tipo de prenda',
+            'filters.technical_sheet_garment_type.*' => 'Tipo de prenda',
+            'filters.technical_sheet_wash_tone' => 'Tono de lavado',
+            'filters.technical_sheet_wash_tone.*' => 'Tono de lavado',
+            'filters.technical_sheet_boot_type' => 'Tipo de bota',
+            'filters.technical_sheet_boot_type.*' => 'Tipo de bota',
+            'filters.technical_sheet_status' => 'Estado de la ficha',
+            'filters.technical_sheet_status.*' => 'Estado de la ficha',
             'per_page' => 'Registros por página.',
             'page' => 'N° de página.',
             'search' => 'Filtro de Busqueda.',

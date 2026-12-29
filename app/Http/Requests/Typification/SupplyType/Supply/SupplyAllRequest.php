@@ -32,7 +32,15 @@ class SupplyAllRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
+        $filters = [];
+
+        foreach (array_keys(Supply::filterable_columns()) as $key) {
+            $filters['filters.'.$key] = ['nullable', 'array'];
+            $filters['filters.'.$key.'.*'] = ['integer'];
+        }
+
+        return $filters + [
+            'filters' => ['nullable', 'array:'.implode(',', array_keys(Supply::filterable_columns()))],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'page' => ['nullable', 'numeric'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -46,7 +54,14 @@ class SupplyAllRequest extends FormRequest
 
     public function attributes(): array
     {
-        return [
+        $filters = ['filters' => 'Filtros'];
+
+        foreach (Supply::form_fields()->where('type', 'selectdinamic') as $field) {
+            $filters['filters.'.$field->field] = $field->label ?? $field->field;
+            $filters['filters.'.$field->field.'.*'] = $field->label ?? $field->field;
+        }
+
+        return $filters + [
             'per_page' => 'Registros por pagina.',
             'page' => 'N° de pagina.',
             'search' => 'Filtro de Busqueda.',

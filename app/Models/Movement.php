@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Like;
+use App\Traits\FilterableByRelation;
 use App\Traits\SortableByRelation;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +17,7 @@ use OwenIt\Auditing\Contracts\Auditable;
 class Movement extends Model implements Auditable
 {
     use Auditing;
+    use FilterableByRelation;
     use SortableByRelation;
 
     protected $table = 'movements';
@@ -112,6 +114,23 @@ class Movement extends Model implements Auditable
             'category' => "{$sheet}.product.subcategory.category.name",
             'destination' => 'production_order_detail.destination',
             'process' => 'model:Process.name',
+        ];
+    }
+
+    // Marca y categoría salen del producto del detalle (el que muestra la lista: en STARA no es el de la ficha); el resto, de la ficha de la orden
+    public static function filterable_columns(): array
+    {
+        $sheet = 'production_order_detail.production_order.technical_sheet';
+
+        return [
+            'process' => 'model_id',
+            'trademark' => 'production_order_detail.model:Product.trademark_id',
+            'category' => 'production_order_detail.model:Product.subcategory.category.id',
+            'collection' => "{$sheet}.collection_id",
+            'garment_type' => "{$sheet}.garment_type_id",
+            'color' => "{$sheet}.color_id",
+            'destination' => 'production_order_detail.destination',
+            'status' => 'status',
         ];
     }
 

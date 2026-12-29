@@ -27,7 +27,7 @@ class CompensationFundAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['compensation_funds.all', 'employees.store', 'employees.update'];
+        return ['compensation_funds.all', 'employees.store', 'employees.update', 'employees.all'];
     }
 
     public function rules(): array

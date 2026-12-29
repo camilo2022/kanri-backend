@@ -1,16 +1,16 @@
 <?php
 
-namespace App\Ai\Agents;
+namespace App\Assistant\Agents;
 
-use App\Ai\Tools\AskClarification;
-use App\Ai\Tools\ContextoNegocio;
-use App\Ai\Tools\DescribeTables;
-use App\Ai\Tools\GetLink;
-use App\Ai\Tools\ProposeAction;
-use App\Ai\Tools\QueryData;
-use App\Ai\Tools\ReadData;
-use App\Ai\Tools\SearchRoutes;
-use App\Ai\Tools\ShowTable;
+use App\Assistant\Tools\AskClarification;
+use App\Assistant\Tools\BusinessContext;
+use App\Assistant\Tools\DescribeTables;
+use App\Assistant\Tools\GetLink;
+use App\Assistant\Tools\ProposeAction;
+use App\Assistant\Tools\QueryData;
+use App\Assistant\Tools\ReadData;
+use App\Assistant\Tools\SearchRoutes;
+use App\Assistant\Tools\ShowTable;
 use App\Exceptions\AssistantTurnCancelledException;
 use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
@@ -100,7 +100,7 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
     public function tools(): iterable
     {
         return [
-            new ContextoNegocio($this->user),
+            new BusinessContext($this->user),
             new QueryData($this->user, $this->run_id),
             new ShowTable($this->user, $this->run_id),
             new GetLink($this->user, $this->run_id),

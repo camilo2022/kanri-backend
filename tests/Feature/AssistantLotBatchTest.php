@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Ai\Tools\ProposeAction;
+use App\Assistant\Tools\ProposeAction;
 use App\Mcp\McpFailure;
 use App\Models\Permission;
 use App\Models\Process;
