@@ -68,7 +68,7 @@ class ProductivityDetailUpdateRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['productivity.update'];
+        return ['productivity.productivity_details.update'];
     }
 
     public function rules(): array

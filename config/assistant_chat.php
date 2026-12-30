@@ -262,7 +262,7 @@ return [
         ],
     ],
 
-    // Precios por millón de tokens (USD) para estimar el costo en el log `ai`.
+    // Precios por millón de tokens (USD) para estimar el costo en el log `assistant`.
     'prices' => [
         'claude-sonnet-5-5' => ['in' => 2.00, 'out' => 10.00, 'cache_read' => 0.10, 'cache_write' => 2.50],
         'claude-haiku-5-5' => ['in' => 0.10, 'out' => 0.50, 'cache_read' => 0.01, 'cache_write' => 0.125],

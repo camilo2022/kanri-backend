@@ -91,7 +91,7 @@ class AssistantChatService
     }
 
     /**
-     * Mensaje para la persona y código HTTP según el error de la API de Claude. El detalle real va al log `ai`, nunca a la persona.
+     * Mensaje para la persona y código HTTP según el error de la API de Claude. El detalle real va al log `assistant`, nunca a la persona.
      *
      * @return array{0: string, 1: int}
      */
@@ -217,7 +217,7 @@ class AssistantChatService
         $usage = $response->usage;
         $model = $response->meta->model ?? config('assistant_chat.model');
 
-        Log::channel('ai')->info('respuesta', [
+        Log::channel('assistant')->info('respuesta', [
             'user_id' => $user->id,
             'username' => $user->username,
             'model' => $model,
@@ -231,7 +231,7 @@ class AssistantChatService
 
     public function logTool(User $user, string $tool, array $parameters, ?int $rows, string $type, int $milliseconds, array $extra = []): void
     {
-        Log::channel('ai')->info('herramienta', array_merge([
+        Log::channel('assistant')->info('herramienta', array_merge([
             'user_id' => $user->id,
             'username' => $user->username,
             'tool' => $tool,
@@ -245,7 +245,7 @@ class AssistantChatService
 
     public function logFailure(User $user, \Throwable $e): void
     {
-        Log::channel('ai')->error('fallo', [
+        Log::channel('assistant')->error('fallo', [
             'user_id' => $user->id,
             'username' => $user->username,
             'error' => class_basename($e).': '.$e->getMessage(),

@@ -73,9 +73,9 @@ return [
             'replace_placeholders' => true,
         ],
 
-        'ai' => [
+        'assistant' => [
             'driver' => 'daily',
-            'path' => storage_path('logs/ai.log'),
+            'path' => storage_path('logs/assistant.log'),
             'level' => 'info',
             'days' => 30,
             'replace_placeholders' => true,

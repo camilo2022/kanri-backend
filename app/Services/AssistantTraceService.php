@@ -8,7 +8,7 @@ use Laravel\Ai\Models\Conversation;
 /**
  * Rastro de un turno de Blessi: qué herramientas usó, de dónde salió cada consulta (la guía del tema o armada por Claude) y
  * cuántas filas devolvió. Se anota mientras corre el turno y, al terminar, se guarda en el meta del mensaje de Blessi junto con
- * el id del turno, el mismo que lleva el log `ai`, para poder unir el mensaje con sus líneas del log.
+ * el id del turno, el mismo que lleva el log `assistant`, para poder unir el mensaje con sus líneas del log.
  */
 class AssistantTraceService
 {

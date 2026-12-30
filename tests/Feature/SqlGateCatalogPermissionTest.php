@@ -60,7 +60,7 @@ class SqlGateCatalogPermissionTest extends TestCase
 
     public function test_a_catalog_without_permission_answers_the_missing_permission_instead_of_empty(): void
     {
-        $user = $this->leader(['productivity.find']);
+        $user = $this->leader(['productivity.find', 'productivity.productivity_details.all']);
 
         foreach ([
             "SELECT p.name FROM subitems p JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'",
@@ -87,7 +87,7 @@ class SqlGateCatalogPermissionTest extends TestCase
 
     public function test_a_query_that_names_no_catalog_is_not_affected(): void
     {
-        $user = $this->leader(['productivity.find']);
+        $user = $this->leader(['productivity.find', 'productivity.productivity_details.all']);
 
         $this->assertIsArray($this->rows($user, 'SELECT p.id FROM subitems p WHERE p.id = 1'));
     }
@@ -95,16 +95,16 @@ class SqlGateCatalogPermissionTest extends TestCase
     public function test_the_productivity_permissions_open_the_process_and_station_names(): void
     {
         $by_all = $this->leader(['productivity.all']);
-        $by_find = $this->leader(['productivity.find']);
+        $by_find = $this->leader(['productivity.find', 'productivity.productivity_details.all']);
 
         $this->assertNotEmpty($this->rows($by_all, "SELECT p.name FROM subitems p JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'"));
         $this->assertNotEmpty($this->rows($by_find, "SELECT p.name FROM subitems p JOIN items ip ON ip.id = p.item_id AND ip.name = 'Subprocesos'"));
-        $this->assertNotEmpty($this->rows($this->leader(['productivity.store']), "SELECT p.name FROM subitems p JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'"));
+        $this->assertNotEmpty($this->rows($this->leader(['productivity.store', 'productivity.productivity_details.store']), "SELECT p.name FROM subitems p JOIN items ip ON ip.id = p.item_id AND ip.name = 'Procesos'"));
     }
 
     public function test_a_leader_with_the_productivity_permissions_sees_the_shifts_of_his_process(): void
     {
-        $leader = $this->leader(['productivity.all', 'productivity.find']);
+        $leader = $this->leader(['productivity.all', 'productivity.find', 'productivity.productivity_details.all']);
 
         $rows = $this->guide('turnos_proceso', $leader);
 

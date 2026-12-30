@@ -36,7 +36,7 @@ class ProductivityDetailScheduleRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['productivity.store'];
+        return ['productivity.productivity_details.store'];
     }
 
     public function rules(): array

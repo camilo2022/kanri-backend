@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Assistant\Tools\QueryData;
+use App\Assistant\Tools\Query\QueryData;
 use App\Mcp\McpFailure;
 use App\Mcp\Support\SqlGate;
 use App\Mcp\Support\SqlRunner;
@@ -115,7 +115,7 @@ class AssistantStationGuidesTest extends TestCase
     private function leader(Process $process): User
     {
         $user = $this->makeUser([
-            'productivity.all', 'productivity.find', 'productivity.store', 'productivity.update', 'productivity.delete', 'productivity.workstation',
+            'productivity.all', 'productivity.find', 'productivity.productivity_details.all', 'productivity.store', 'productivity.productivity_details.store', 'productivity.update', 'productivity.productivity_details.update', 'productivity.delete', 'productivity.productivity_details.delete', 'productivity.workstation',
             'movements.all', 'movements.find', 'movements.save', 'technical_sheets.production_orders.all', 'technical_sheets.production_orders.find',
             'employees.all', 'people.all', 'assistant.chat',
         ]);
@@ -331,7 +331,7 @@ class AssistantStationGuidesTest extends TestCase
 
     public function test_a_closed_catalog_is_never_an_empty_answer(): void
     {
-        $without = $this->makeUser(['productivity.all', 'productivity.find']);
+        $without = $this->makeUser(['productivity.all', 'productivity.find', 'productivity.productivity_details.all']);
         $without->processes()->sync([$this->process->id]);
 
         $rows = $this->query($without->fresh(), $this->named('turnos', 'turnos_proceso'), $this->values($this->process, $this->process->id));
@@ -406,7 +406,7 @@ class AssistantStationGuidesTest extends TestCase
 
     public function test_the_sizes_catalog_is_open_to_productivity(): void
     {
-        $this->assertContains('productivity.find', config('assistant_tables.catalogs.16.permissions'));
+        $this->assertContains('productivity.productivity_details.all', config('assistant_tables.catalogs.16.permissions'));
 
         [$size] = $this->sizes(1);
         $work = $this->cutWork('10:00');

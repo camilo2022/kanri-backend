@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\PartialUpdate;
 
+use App\Http\Controllers\ProductivityDetailController;
 use App\Models\Employee;
 use App\Models\MovementDetail;
 use App\Models\Process;
@@ -10,15 +11,16 @@ use App\Models\ProductionOrder;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
 use App\Models\Rule;
-use App\Models\Size;
 use App\Models\Stop;
 use App\Models\Subprocess;
 use App\Models\Supply;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use App\Models\Trademark;
+use App\Services\ProductivityDetailService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Tests\Support\MakesPeople;
 use Tests\Support\MakesUsers;
 use Tests\TestCase;
@@ -132,7 +134,7 @@ class ProductivityDetailTest extends TestCase
     private function productionOrder(TechnicalSheet $sheet, Product $product, array $sizes, string $cut, string $consecutive): ProductionOrder
     {
         $order = $this->make('ProductionOrder', [
-            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'uuid' => (string) Str::uuid(),
             'technical_sheet_id' => $sheet->id,
             'consecutive' => $consecutive,
             'production_place' => 'BLESS',
@@ -179,7 +181,7 @@ class ProductivityDetailTest extends TestCase
 
     private function actAs(): void
     {
-        $user = $this->makeUser(['productivity.store', 'productivity.update']);
+        $user = $this->makeUser(['productivity.store', 'productivity.productivity_details.store', 'productivity.update', 'productivity.productivity_details.update']);
         $user->processes()->sync([$this->process->id]);
         $this->actingAs($user, 'sanctum');
     }
@@ -509,11 +511,11 @@ class ProductivityDetailTest extends TestCase
         $detail = $this->schedule($this->shift);
         $this->setRuleTime($this->rule, 77);
 
-        $controller = app(\App\Http\Controllers\ProductivityDetailController::class);
+        $controller = app(ProductivityDetailController::class);
         $method = new \ReflectionMethod($controller, 'startRow');
         $method->invoke(
             $controller,
-            app(\App\Services\ProductivityDetailService::class),
+            app(ProductivityDetailService::class),
             $this->shift,
             $this->process,
             $this->units_station,

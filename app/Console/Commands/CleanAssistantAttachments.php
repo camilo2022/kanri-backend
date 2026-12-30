@@ -18,7 +18,7 @@ class CleanAssistantAttachments extends Command
         $empty = $chat->purgeEmptyConversations();
         $result = $attachments->purgeExpired();
 
-        Log::channel('ai')->info('adjuntos guardados', [
+        Log::channel('assistant')->info('adjuntos guardados', [
             'mb_guardados' => $result['stored_mb'],
             'mb_borrados' => $result['deleted_mb'],
             'conversaciones_vacias_borradas' => $empty,

@@ -37,7 +37,7 @@ class ProductivityPersonalDataTest extends TestCase
         $this->worker = $this->employee(['workstation_id' => $this->station->id]);
         $this->makeWork()->models()->create(['model_type' => Employee::class, 'model_id' => $this->worker->id, 'settings' => []]);
 
-        $user = $this->makeUser(['productivity.find', 'productivity.workstation']);
+        $user = $this->makeUser(['productivity.find', 'productivity.productivity_details.all', 'productivity.workstation']);
         $user->processes()->sync([$this->process->id]);
         $this->actingAs($user, 'sanctum');
     }

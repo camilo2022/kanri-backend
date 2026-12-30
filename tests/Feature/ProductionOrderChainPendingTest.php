@@ -171,7 +171,7 @@ class ProductionOrderChainPendingTest extends TestCase
         $this->process->save();
         $this->order->technical_sheet->collection->update(['settings' => ['code' => 'ZT']]);
         $worker = $this->employee(['workstation_id' => $this->station->id]);
-        $user = $this->makeUser(['productivity.workstation', 'productivity.store']);
+        $user = $this->makeUser(['productivity.workstation', 'productivity.store', 'productivity.productivity_details.store']);
         $user->processes()->sync([$this->process->id]);
         $this->actingAs($user, 'sanctum');
 

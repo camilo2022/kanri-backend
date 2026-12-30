@@ -31,7 +31,7 @@ class ProductivityDetailDeleteRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['productivity.delete'];
+        return ['productivity.productivity_details.delete'];
     }
 
     public function rules(): array

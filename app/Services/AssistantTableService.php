@@ -43,7 +43,7 @@ class AssistantTableService
         $raised = $this->limit->raise($sql, $max);
 
         if ($raised['original'] !== null) {
-            Log::channel('ai')->info('tabla_limit_ajustado', ['limit_original' => $raised['original'], 'limit_nuevo' => $max]);
+            Log::channel('assistant')->info('tabla_limit_ajustado', ['limit_original' => $raised['original'], 'limit_nuevo' => $max]);
         }
 
         $prepared = $this->gate->prepare($user, $raised['sql'], $include_deleted);

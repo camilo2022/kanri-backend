@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Assistant\Tools;
+namespace App\Assistant\Tools\Write;
 
 use App\Assistant\Tools\Concerns\RunsAssistantTool;
 use App\Models\User;

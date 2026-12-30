@@ -29,7 +29,7 @@ class ProductionOrderAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['technical_sheets.production_orders.all', 'productivity.store', 'productivity.update'];
+        return ['technical_sheets.production_orders.all', 'productivity.productivity_details.store', 'productivity.productivity_details.update'];
     }
 
     public function rules(): array

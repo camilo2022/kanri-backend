@@ -190,7 +190,7 @@ return [
                 2 => 'workflow.processes.subprocesses.settings',
                 3 => 'workflow.processes.subprocesses.operations.settings',
                 4 => 'trademarks.find',
-                5 => 'productivity.find',
+                5 => 'productivity.productivity_details.all',
             ],
         ],
         17 => [
@@ -276,6 +276,8 @@ return [
                 // Los puestos de los turnos y de su avance
                 1 => 'productivity.find',
                 2 => 'productivity.store',
+                3 => 'productivity.productivity_details.all',
+                4 => 'productivity.productivity_details.store',
             ],
         ],
         26 => [
@@ -285,6 +287,8 @@ return [
                 // Un puesto de trabajo puede ser una operación
                 1 => 'productivity.find',
                 2 => 'productivity.store',
+                3 => 'productivity.productivity_details.all',
+                4 => 'productivity.productivity_details.store',
             ],
         ],
         27 => [
@@ -462,14 +466,14 @@ return [
             1 => 'products.all',
         ],
         // Quien trabaja productividad ve el código de la referencia de cada lote (como la pantalla de trabajos del turno)
-        'products' => [0 => 'products.all', 1 => 'productivity.find'],
-        'technical_sheets' => [0 => 'products.all', 1 => 'productivity.find'],
-        'technical_sheet_details' => [0 => 'products.all', 1 => 'productivity.find'],
+        'products' => [0 => 'products.all', 1 => 'productivity.productivity_details.all'],
+        'technical_sheets' => [0 => 'products.all', 1 => 'productivity.productivity_details.all'],
+        'technical_sheet_details' => [0 => 'products.all', 1 => 'productivity.productivity_details.all'],
         'model_has_product' => [0 => 'products.all'],
         'model_has_production_order' => [0 => 'technical_sheets.production_orders.all'],
-        'productivity' => [0 => 'productivity.all' ],
-        'productivity_details' => [0 => 'productivity.find'],
-        'productivity_detail_models' => [0 => 'productivity.find'],
+        'productivity' => [0 => 'productivity.all'],
+        'productivity_details' => [0 => 'productivity.productivity_details.all'],
+        'productivity_detail_models' => [0 => 'productivity.productivity_details.all'],
         'model_has_roles' => [
             0 => 'users.all',
             1 => 'authorization.roles.all',

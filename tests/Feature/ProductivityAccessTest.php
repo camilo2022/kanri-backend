@@ -121,7 +121,7 @@ class ProductivityAccessTest extends TestCase
     {
         $mine = $this->shiftOf($this->process);
         $foreign = $this->shiftOf($this->other_process);
-        $permissions = ['productivity.find', 'productivity.update', 'productivity.audit'];
+        $permissions = ['productivity.find', 'productivity.productivity_details.all', 'productivity.update', 'productivity.productivity_details.update', 'productivity.audit'];
         $user = $this->leader($permissions, [$this->process]);
         $none = $this->leader($permissions, []);
 
@@ -143,8 +143,8 @@ class ProductivityAccessTest extends TestCase
     public function test_creating_a_shift_needs_the_process_assigned(): void
     {
         $body = fn (Process $process) => ['model_type' => Process::class, 'model_id' => $process->id, 'date' => now()->addDays(5)->toDateString(), 'start_time' => '08:00', 'end_time' => '17:00', 'settings' => ['goal_hour' => 300]];
-        $user = $this->leader(['productivity.store'], [$this->process]);
-        $none = $this->leader(['productivity.store'], []);
+        $user = $this->leader(['productivity.store', 'productivity.productivity_details.store'], [$this->process]);
+        $none = $this->leader(['productivity.store', 'productivity.productivity_details.store'], []);
 
         $this->actingAs($user, 'sanctum')->postJson('/api/productivity/store', $body($this->process))->assertSuccessful();
         $this->actingAs($user, 'sanctum')->postJson('/api/productivity/store', $body($this->other_process))->assertStatus(422)->assertJsonValidationErrors(['model_id']);
@@ -155,8 +155,8 @@ class ProductivityAccessTest extends TestCase
     {
         $mine = $this->shiftOf($this->process);
         $foreign = $this->shiftOf($this->other_process);
-        $user = $this->leader(['productivity.delete', 'productivity.restore'], [$this->process]);
-        $none = $this->leader(['productivity.delete', 'productivity.restore'], []);
+        $user = $this->leader(['productivity.delete', 'productivity.productivity_details.delete', 'productivity.restore'], [$this->process]);
+        $none = $this->leader(['productivity.delete', 'productivity.productivity_details.delete', 'productivity.restore'], []);
 
         $this->actingAs($none, 'sanctum')->deleteJson('/api/productivity/delete/'.$mine->id)->assertStatus(422)->assertJsonValidationErrors(['id']);
         $this->actingAs($user, 'sanctum')->deleteJson('/api/productivity/delete/'.$foreign->id)->assertStatus(422)->assertJsonValidationErrors(['id']);
@@ -205,7 +205,7 @@ class ProductivityAccessTest extends TestCase
     public function test_the_routes_of_a_shift_s_works_need_the_process_assigned(): void
     {
         $foreign = $this->shiftOf($this->other_process, '2037-06-21');
-        $permissions = ['productivity.find', 'productivity.store'];
+        $permissions = ['productivity.find', 'productivity.productivity_details.all', 'productivity.store', 'productivity.productivity_details.store'];
         $user = $this->leader($permissions, [$this->process]);
         $none = $this->leader($permissions, []);
 
@@ -223,11 +223,43 @@ class ProductivityAccessTest extends TestCase
         }
     }
 
+    public function test_the_shift_permissions_do_not_open_the_work_records_and_the_other_way_round(): void
+    {
+        $shift_only = $this->leader(['productivity.all', 'productivity.find', 'productivity.store', 'productivity.update', 'productivity.delete'], [$this->process]);
+        $works_only = $this->leader(['productivity.productivity_details.all', 'productivity.productivity_details.store', 'productivity.productivity_details.update', 'productivity.productivity_details.delete'], [$this->process]);
+        $work = $this->withEmployee($this->makeWork());
+
+        $works = [
+            ['get', "/api/productivity/details/all/{$this->shift->id}", []],
+            ['get', "/api/productivity/details/options/{$this->shift->id}", []],
+            ['post', "/api/productivity/details/schedule/{$this->shift->id}", ['preview' => true, 'production_orders' => []]],
+            ['put', "/api/productivity/details/update/{$work->id}", ['start' => '09:00']],
+            ['delete', "/api/productivity/details/delete/{$work->id}", []],
+        ];
+
+        foreach ($works as [$method, $uri, $body]) {
+            $this->actingAs($shift_only, 'sanctum')->json($method, $uri, $body)->assertStatus(403);
+            $this->assertNotSame(403, $this->actingAs($works_only, 'sanctum')->json($method, $uri, $body)->status(), $uri);
+        }
+
+        $shifts = [
+            ['get', "/api/productivity/find/{$this->shift->id}", []],
+            ['post', '/api/productivity/store', []],
+            ['put', "/api/productivity/update/{$this->shift->id}", []],
+            ['delete', "/api/productivity/delete/{$this->shift->id}", []],
+        ];
+
+        foreach ($shifts as [$method, $uri, $body]) {
+            $this->actingAs($works_only, 'sanctum')->json($method, $uri, $body)->assertStatus(403);
+            $this->assertNotSame(403, $this->actingAs($shift_only, 'sanctum')->json($method, $uri, $body)->status(), $uri);
+        }
+    }
+
     public function test_the_routes_of_a_work_need_the_process_assigned(): void
     {
         $mine = $this->withEmployee($this->makeWork());
         $foreign = $this->foreignWork();
-        $permissions = ['productivity.update', 'productivity.delete', 'productivity.reprocess'];
+        $permissions = ['productivity.update', 'productivity.productivity_details.update', 'productivity.delete', 'productivity.productivity_details.delete', 'productivity.reprocess'];
         $user = $this->leader($permissions, [$this->process]);
         $none = $this->leader($permissions, []);
 

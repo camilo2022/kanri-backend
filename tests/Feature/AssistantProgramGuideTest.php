@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Assistant\Agents\KanriAssistant;
-use App\Assistant\Tools\QueryData;
+use App\Assistant\Tools\Query\QueryData;
 use App\Mcp\Support\SqlGate;
 use App\Mcp\Support\SqlRunner;
 use App\Models\Collection;
@@ -39,8 +39,8 @@ class AssistantProgramGuideTest extends TestCase
     use DatabaseTransactions, MakesPeople, MakesUsers;
 
     private const PERMISSIONS = [
-        'management.production.find', 'management.production.save', 'productivity.store', 'technical_sheets.production_orders.all', 'products.all',
-        'movements.all', 'movements.find', 'productivity.all', 'productivity.find', 'collections.all',
+        'management.production.find', 'management.production.save', 'productivity.store', 'productivity.productivity_details.store', 'technical_sheets.production_orders.all', 'products.all',
+        'movements.all', 'movements.find', 'productivity.all', 'productivity.find', 'productivity.productivity_details.all', 'collections.all',
     ];
 
     private Process $first;
@@ -434,9 +434,9 @@ class AssistantProgramGuideTest extends TestCase
 
     public function test_the_card_asking_where_to_program_only_appears_when_the_person_can_do_both(): void
     {
-        $both = (new KanriAssistant($this->makeUser(['management.production.find', 'productivity.store'])))->instructions();
+        $both = (new KanriAssistant($this->makeUser(['management.production.find', 'productivity.store', 'productivity.productivity_details.store'])))->instructions();
         $management = (new KanriAssistant($this->makeUser(['management.production.save'])))->instructions();
-        $shift = (new KanriAssistant($this->makeUser(['productivity.store'])))->instructions();
+        $shift = (new KanriAssistant($this->makeUser(['productivity.store', 'productivity.productivity_details.store'])))->instructions();
         $neither = (new KanriAssistant($this->makeUser(['assistant.chat'])))->instructions();
 
         $this->assertStringContainsString('¿Dónde quieres programar los lotes de [proceso]?', $both);

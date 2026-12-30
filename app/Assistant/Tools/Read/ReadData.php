@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Assistant\Tools;
+namespace App\Assistant\Tools\Read;
 
 use App\Assistant\Tools\Concerns\RunsAssistantTool;
 use App\Mcp\McpFailure;

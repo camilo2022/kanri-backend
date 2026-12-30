@@ -144,7 +144,7 @@ class SqlGateProductivityScopeTest extends TestCase
     public function test_what_the_query_shows_is_what_the_screen_shows(): void
     {
         $user = $this->leader([$this->process]);
-        $reader = $this->makeUser(['productivity.find']);
+        $reader = $this->makeUser(['productivity.find', 'productivity.productivity_details.all']);
         $reader->processes()->sync([$this->process->id]);
 
         $screen = collect($this->actingAs($reader, 'sanctum')->getJson('/api/productivity/details/all/'.$this->shift->id)->assertSuccessful()->json('data.productivity_details'))->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();

@@ -592,14 +592,18 @@ class RolesAndPermissionsSeeder extends Seeder
             [
                 'role' => ['name' => 'productivity', 'title' => 'Productividad', 'description' => 'Gestión de Productividad'],
                 'permissions' => [
-                    ['name' => 'productivity.all', 'title' => 'Listar registros de productividad', 'description' => 'Permite listar todo los registros de productividad'],
+                    ['name' => 'productivity.all', 'title' => 'Listar turnos de productividad', 'description' => 'Permite listar los turnos de productividad'],
                     ['name' => 'productivity.audit', 'title' => 'Ver historial de cambios de turnos', 'description' => 'Permite ver el historial de cambios de cada turno y sus registros de trabajo.'],
-                    ['name' => 'productivity.store', 'title' => 'Crear registro de productividad', 'description' => 'Permite registrar registros de productividad'],
+                    ['name' => 'productivity.store', 'title' => 'Crear turno de productividad', 'description' => 'Permite crear un turno de productividad'],
                     ['name' => 'productivity.workstation', 'title' => 'Escanear puesto de trabajo', 'description' => 'Permite escanear el puesto de trabajo'],
                     ['name' => 'productivity.find', 'title' => 'Consultar turno de productividad', 'description' => 'Permite consultar un turno de productividad para editarlo'],
                     ['name' => 'productivity.update', 'title' => 'Editar turno de productividad', 'description' => 'Permite editar un turno de productividad'],
                     ['name' => 'productivity.delete', 'title' => 'Desactivar turno de productividad', 'description' => 'Permite desactivar un turno de productividad que no ha iniciado'],
                     ['name' => 'productivity.restore', 'title' => 'Activar turno de productividad', 'description' => 'Permite activar un turno de productividad desactivado'],
+                    ['name' => 'productivity.productivity_details.all', 'title' => 'Listar registros de trabajo', 'description' => 'Permite ver la programación, los registros de trabajo y el tablero de un turno'],
+                    ['name' => 'productivity.productivity_details.store', 'title' => 'Crear registro de trabajo', 'description' => 'Permite programar y crear registros de trabajo en un turno'],
+                    ['name' => 'productivity.productivity_details.update', 'title' => 'Editar registro de trabajo', 'description' => 'Permite editar un registro de trabajo de un turno'],
+                    ['name' => 'productivity.productivity_details.delete', 'title' => 'Eliminar registro de trabajo', 'description' => 'Permite eliminar un registro de trabajo que no ha iniciado'],
                     ['name' => 'productivity.reprocess', 'title' => 'Registrar reprocesos.', 'description' => 'Permite devolver unidades de un lote a pasos anteriores para volverlas a hacer, y anular reprocesos.'],
                 ],
             ],
@@ -652,7 +656,7 @@ class RolesAndPermissionsSeeder extends Seeder
             $role = Role::create([
                 'name' => $role_and_permission['role']['name'],
                 'title' => $role_and_permission['role']['title'],
-                'description' => $role_and_permission['role']['description']
+                'description' => $role_and_permission['role']['description'],
             ]);
 
             foreach ($role_and_permission['permissions'] as $permission) {

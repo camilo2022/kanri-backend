@@ -13,7 +13,7 @@ use Throwable;
 trait RunsAssistantTool
 {
     /**
-     * Ejecuta la herramienta con el usuario del chat, registra el uso en el log `ai` y devuelve el JSON que lee Claude.
+     * Ejecuta la herramienta con el usuario del chat, registra el uso en el log `assistant` y devuelve el JSON que lee Claude.
      * Los fallos esperados (permiso, SQL inválido) llegan a Claude como datos, igual que en el MCP.
      */
     protected function execute(User $user, string $tool, array $parameters, callable $callback, array $extra = []): string
@@ -21,7 +21,7 @@ trait RunsAssistantTool
         $clock = app(AssistantTurnClock::class);
 
         if ($clock->toolsClosed()) {
-            Log::channel('ai')->warning('corte_herramientas', ['tool' => $tool, 'segundos' => round($clock->elapsed(), 1)]);
+            Log::channel('assistant')->warning('corte_herramientas', ['tool' => $tool, 'segundos' => round($clock->elapsed(), 1)]);
 
             return json_encode(['ok' => false, 'type' => 'time', 'message' => 'Se acabó el tiempo para consultar. Responde ya con lo que tienes y, si quedó incompleto, dile a la persona que acote la pregunta (un proceso, una fecha, menos referencias).'], JSON_UNESCAPED_UNICODE);
         }
@@ -41,7 +41,7 @@ trait RunsAssistantTool
             $type = 'server';
         }
 
-        (new AssistantChatService())->logTool($user, $tool, $parameters, $result['row_count'] ?? null, $type, (int) round((microtime(true) - $start) * 1000), $extra);
+        (new AssistantChatService)->logTool($user, $tool, $parameters, $result['row_count'] ?? null, $type, (int) round((microtime(true) - $start) * 1000), $extra);
 
         if ($run_id = $clock->runId()) {
             app(AssistantTraceService::class)->register($run_id, [

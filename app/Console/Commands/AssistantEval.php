@@ -352,11 +352,11 @@ class AssistantEval extends Command
     }
 
     /**
-     * Costo y tokens del turno, sumados de las líneas `respuesta` del log `ai` que llevan su id de turno.
+     * Costo y tokens del turno, sumados de las líneas `respuesta` del log `assistant` que llevan su id de turno.
      */
     private function addCost(string $run_id): void
     {
-        $file = storage_path('logs/ai-'.date('Y-m-d').'.log');
+        $file = storage_path('logs/assistant-'.date('Y-m-d').'.log');
 
         if (! is_file($file)) {
             return;

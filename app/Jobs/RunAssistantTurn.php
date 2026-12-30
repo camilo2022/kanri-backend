@@ -205,7 +205,7 @@ class RunAssistantTurn implements ShouldQueue
         $service->logFailure($user, $e);
 
         if ($e instanceof AssistantTurnTimeoutException) {
-            Log::channel('ai')->warning('turno_cortado', ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1)]);
+            Log::channel('assistant')->warning('turno_cortado', ['segundos' => round(app(AssistantTurnClock::class)->elapsed(), 1)]);
         }
 
         app(AssistantTableService::class)->discard($this->run_id);

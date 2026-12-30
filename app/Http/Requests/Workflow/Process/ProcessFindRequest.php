@@ -15,7 +15,7 @@ class ProcessFindRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'message' => 'Error de validación.',
             'attributes' => $this->attributes(),
-            'errors' => $validator->errors()
+            'errors' => $validator->errors(),
         ], 422));
     }
 
@@ -26,20 +26,20 @@ class ProcessFindRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['workflow.processes.find', 'productivity.store', 'productivity.update', 'technical_sheets.update', 'technical_sheets.transformations.update'];
+        return ['workflow.processes.find', 'productivity.store', 'productivity.update', 'productivity.productivity_details.store', 'productivity.productivity_details.update', 'technical_sheets.update', 'technical_sheets.transformations.update'];
     }
 
     public function rules(): array
     {
         return [
-            'id' => ['required', 'exists:subitems,id,item_id,' . Process::ITEM_ID],
+            'id' => ['required', 'exists:subitems,id,item_id,'.Process::ITEM_ID],
         ];
     }
 
     public function attributes(): array
     {
         return [
-            'id' => 'Identificador del proceso'
+            'id' => 'Identificador del proceso',
         ];
     }
 

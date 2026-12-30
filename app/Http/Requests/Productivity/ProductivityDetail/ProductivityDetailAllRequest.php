@@ -30,7 +30,7 @@ class ProductivityDetailAllRequest extends FormRequest
 
     public function permissions(): array
     {
-        return ['productivity.find'];
+        return ['productivity.productivity_details.all'];
     }
 
     public function rules(): array

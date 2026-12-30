@@ -2,15 +2,14 @@
 
 namespace App\Assistant\Agents;
 
-use App\Assistant\Tools\AskClarification;
-use App\Assistant\Tools\BusinessContext;
-use App\Assistant\Tools\DescribeTables;
-use App\Assistant\Tools\GetLink;
-use App\Assistant\Tools\ProposeAction;
-use App\Assistant\Tools\QueryData;
-use App\Assistant\Tools\ReadData;
-use App\Assistant\Tools\SearchRoutes;
-use App\Assistant\Tools\ShowTable;
+use App\Assistant\Tools\Conversation\AskClarification;
+use App\Assistant\Tools\Link\GetLink;
+use App\Assistant\Tools\Query\DescribeTables;
+use App\Assistant\Tools\Query\QueryData;
+use App\Assistant\Tools\Read\ReadData;
+use App\Assistant\Tools\Routes\SearchRoutes;
+use App\Assistant\Tools\Table\ShowTable;
+use App\Assistant\Tools\Write\ProposeAction;
 use App\Exceptions\AssistantTurnCancelledException;
 use App\Exceptions\AssistantTurnTimeoutException;
 use App\Models\User;
@@ -82,7 +81,7 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
                 }
 
                 if (! $clock->hasTimeForCall()) {
-                    Log::channel('ai')->warning('presupuesto_vencido', ['paso' => $step->number, 'segundos' => round($clock->elapsed(), 1)]);
+                    Log::channel('assistant')->warning('presupuesto_vencido', ['paso' => $step->number, 'segundos' => round($clock->elapsed(), 1)]);
 
                     throw new AssistantTurnTimeoutException('Se agotó el tiempo del turno.');
                 }
@@ -100,7 +99,6 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
     public function tools(): iterable
     {
         return [
-            new BusinessContext($this->user),
             new QueryData($this->user, $this->run_id),
             new ShowTable($this->user, $this->run_id),
             new GetLink($this->user, $this->run_id),
@@ -270,7 +268,7 @@ class KanriAssistant implements Agent, HasMiddleware, HasProviderOptions, HasToo
     {
         $permissions = $this->user->getDirectPermissions()->pluck('name');
         $management = $permissions->contains('management.production.find') || $permissions->contains('management.production.save');
-        $shift = $permissions->contains('productivity.store');
+        $shift = $permissions->contains('productivity.productivity_details.store');
 
         $collection_text = 'La colección SIEMPRE la elige la persona: nunca la supongas, ni escojas «la más reciente» por tu cuenta. Si la frase ya nombra la colección, úsala sin preguntar (busca su id con coleccion_por_nombre); si no la nombra y no hay una elegida antes en la conversación, ejecuta colecciones_recientes con only_for_me=true para tener las opciones y pregunta con ask_clarification: «¿De qué colección?», chip «Colección», una opción por colección con la etiqueta solo el código («C52026») y su descripción («CORRERIA 5 2026»), la más reciente por defecto. Solo se permite UNA ronda de aclaración: la colección va en esa misma tarjeta y no se puede preguntar en una segunda. Termina tu turno ahí y no ejecutes por_programar_proceso ni por_reprogramar_proceso antes de que elija. La persona también puede escribir otra colección. Una vez elegida (su respuesta trae el código de la colección; vuelve a buscar su id con coleccion_por_nombre), úsala en el resto de la conversación sin volver a preguntar, a menos que pida otra.';
         $can_save = $permissions->contains('management.production.save');

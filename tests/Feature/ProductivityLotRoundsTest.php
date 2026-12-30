@@ -83,7 +83,7 @@ class ProductivityLotRoundsTest extends TestCase
 
         $this->roll = $this->makeRoll();
 
-        $user = $this->makeUser(['productivity.workstation', 'productivity.store']);
+        $user = $this->makeUser(['productivity.workstation', 'productivity.store', 'productivity.productivity_details.store']);
         $user->processes()->sync([$this->process->id]);
         $this->actingAs($user, 'sanctum');
     }
