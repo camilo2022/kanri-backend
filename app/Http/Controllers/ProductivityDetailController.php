@@ -336,7 +336,9 @@ class ProductivityDetailController extends Controller
      *                 @OA\Property(property="name", type="string", example="PRETINADO"),
      *                 @OA\Property(property="path", type="string", example="CONFECCION › ENSAMBLE", description="Proceso y subproceso del puesto separados por ›; vacío si el puesto es un proceso"),
      *                 @OA\Property(property="start", type="string", nullable=true, example="7:00 AM", description="Hora programada del trabajo (formato g:i A, hora del servidor); null cuando el puesto sale del puesto fijo del empleado")
-     *             ))
+     *             )),
+     *             @OA\Property(property="own", type="array", description="Puesto fijo del empleado (el asociado a su registro), esté o no trabajando ahora. Mismos campos de `workstations`, con `start` en null.", @OA\Items(type="object")),
+     *             @OA\Property(property="running", type="array", description="Trabajos en curso en los que está el empleado, en su puesto o prestado en otro. Mismos campos de `workstations` (`start` = hora en que inició el trabajo) más `productivity_detail_id` y `production_order` (`id`, `cut`, `technical_sheet.product.code`).", @OA\Items(type="object"))
      *         ),
      *         @OA\Property(property="message", type="string", example="Operación completada con éxito."),
      *         @OA\Property(property="error", type="boolean", example=false)
@@ -353,7 +355,11 @@ class ProductivityDetailController extends Controller
             $employee = $request->user()->employee;
 
             return $this->successResponse(
-                new ProductivityDetailWorkstationMineResource($employee ? app(ProductivityDetailService::class)->employeeWorkstations($employee) : collect()),
+                new ProductivityDetailWorkstationMineResource([
+                    'workstations' => $employee ? app(ProductivityDetailService::class)->employeeWorkstations($employee) : collect(),
+                    'own' => $employee ? app(ProductivityDetailService::class)->ownWorkstations($employee) : collect(),
+                    'running' => $employee ? app(ProductivityDetailService::class)->runningWorks($employee) : collect(),
+                ]),
                 $this->getMessage('Success'),
                 200
             );

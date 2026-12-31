@@ -247,6 +247,15 @@ class ProductivityDetailService
             return $this->workstationsOfRows($turn->filter(fn (ProductivityDetail $row) => $this->scheduledStart($row)->timestamp === $first));
         }
 
+        return $this->ownWorkstations($employee);
+    }
+
+    /**
+     * Puesto fijo del empleado (el que tiene asociado), esté o no trabajando ahora: el puesto o, si está asociado a un
+     * subproceso con operaciones o a un proceso, sus puestos.
+     */
+    public function ownWorkstations(Employee $employee): Collection
+    {
         $own = Operation::find($employee->workstation_id) ?? Subprocess::find($employee->workstation_id) ?? Process::find($employee->workstation_id);
 
         return match (true) {
@@ -255,6 +264,30 @@ class ProductivityDetailService
             $own instanceof Process => $this->workstationPayloads($this->workstationModels($own)),
             default => collect(),
         };
+    }
+
+    /**
+     * Trabajos en curso en los que está el empleado, en su puesto o en otro (prestado): el puesto para entrar, la referencia
+     * y la hora en que inició.
+     */
+    public function runningWorks(Employee $employee): Collection
+    {
+        return ProductivityDetail::with(['model', 'productivity', 'production_order' => ['technical_sheet' => ['product']]])
+            ->whereHas('employees', fn ($query) => $query->where('employees.id', $employee->id))
+            ->whereNull('end')
+            ->whereNotNull('settings->scanned_at')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (ProductivityDetail $row) => $row->model && $row->productivity)
+            ->map(fn (ProductivityDetail $row) => array_merge($this->workstationPayload($row->model, $row->start->format('g:i A')), [
+                'productivity_detail_id' => $row->id,
+                'production_order' => $row->production_order ? [
+                    'id' => $row->production_order->id,
+                    'cut' => $row->production_order->cut,
+                    'technical_sheet' => ['product' => ['code' => $row->production_order->technical_sheet?->product?->code]],
+                ] : null,
+            ]))
+            ->values();
     }
 
     protected function workstationsOfRows(Collection $rows): Collection
