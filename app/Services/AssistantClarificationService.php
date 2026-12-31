@@ -55,13 +55,13 @@ class AssistantClarificationService
             if ($only_if) {
                 $origin = (int) ($only_if['question'] ?? 0) - 1;
                 $labels = array_map(fn (array $option) => mb_strtolower($option['label']), (array) ($clean[$origin]['options'] ?? []));
-                $position = array_search(mb_strtolower(trim((string) ($only_if['option'] ?? ''))), $labels, true);
+                $chosen = array_search(mb_strtolower(trim((string) ($only_if['option'] ?? ''))), $labels, true);
 
-                if ($origin < 0 || $origin >= count($clean) || ! is_int($position)) {
+                if ($origin < 0 || $origin >= count($clean) || ! is_int($chosen)) {
                     throw new McpFailure(['ok' => false, 'type' => 'invalid', 'message' => 'only_if debe apuntar a una pregunta anterior y a la etiqueta exacta de una de sus opciones.']);
                 }
 
-                $condition = ['question' => $origin, 'option' => $position];
+                $condition = ['question' => $origin, 'option' => $chosen];
             }
 
             $clean[] = [

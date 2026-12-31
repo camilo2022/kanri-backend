@@ -54,13 +54,13 @@ return [
     'run_ttl_minutes' => 10,
 
     // Tablas en pantalla: filas máximas de una tabla, tablas máximas por respuesta, filas de muestra que recibe Claude y
-    // minutos que se conservan las filas en el servidor (la consulta queda guardada y se vuelve a ejecutar al vencer). Hasta
-    // `table_inline_max_rows` filas la tabla se dibuja directo en el chat (display inline); con más, en una ventana (window).
+    // días que se conservan las filas en el servidor (la tabla se ve siempre como se respondió; pasado ese tiempo ya no está
+    // disponible). Hasta `table_inline_max_rows` filas la tabla se dibuja directo en el chat (display inline); con más, en una ventana (window).
     'table_inline_max_rows' => 10,
     'table_max_rows' => 5000,
     'table_max_per_answer' => 3,
     'table_sample_rows' => 20,
-    'table_minutes' => 20,
+    'table_days' => 90,
 
     // Enlaces a documentos y fotos (herramienta get_link): máximo por respuesta.
     'link_max_per_answer' => 6,
@@ -89,6 +89,18 @@ return [
     // `ticket_minutes` y la ejecución usa la misma ruta y los mismos permisos que la pantalla. `fields` son los campos que Blessi puede
     // mandar y `editable` los que la persona puede cambiar en la tarjeta. Las de programación están declaradas pero apagadas
     // hasta su etapa.
+    // Permisos (directos) que dejan ver cada tipo de dato desde Blessi; basta uno. Gestión de producción se ve en todos los procesos
+    // (consultarla es el permiso de la ruta que abre su pantalla; programar_gestion es para la intención de programar);
+    // el turno, la trazabilidad y lo producido, solo en los procesos asignados (App\Services\AssistantAccessService).
+    'access' => [
+        'gestion' => ['management.production.find'],
+        'programar_gestion' => ['management.production.find', 'management.production.save'],
+        'turno' => ['productivity.find'],
+        'trazabilidad' => ['movements.all'],
+        'producido' => ['productivity.productivity_details.all'],
+        'programar_turno' => ['productivity.productivity_details.store'],
+    ],
+
     'write' => [
         'permission' => 'assistant.chat.write',
         'ticket_minutes' => (int) env('ASSISTANT_CHAT_WRITE_TICKET_MINUTES', 30),

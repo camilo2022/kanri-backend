@@ -18,6 +18,7 @@ use App\Models\Size;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
 use App\Models\User;
+use App\Services\AssistantGuideService;
 use App\Services\ProductionPlanService;
 use App\Services\ProductivityDetailService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -432,6 +433,18 @@ class AssistantProgramGuideTest extends TestCase
         $this->assertArrayNotHasKey('scope_notice', $with, 'con procesos asignados un vacío es un vacío');
     }
 
+    public function test_a_pending_lot_is_programmed_without_approving_it_first(): void
+    {
+        $guide = app(AssistantGuideService::class)->guide('programacion');
+
+        $this->assertStringNotContainsString('Un lote pendiente no se programa', $guide);
+        $this->assertStringNotContainsString('lote pendiente → ofrece aprobarlo', $guide);
+        $this->assertStringNotContainsString('Solo programar los aprobados', $guide);
+        $this->assertStringContainsString('opciones «Aprobar y luego programar» y «Programar sin aprobar»', $guide);
+        $this->assertStringContainsString('Un lote pendiente SÍ se programa sin aprobarlo antes', $guide);
+        $this->assertStringNotContainsString('depends_on', $guide);
+    }
+
     public function test_the_card_asking_where_to_program_only_appears_when_the_person_can_do_both(): void
     {
         $both = (new KanriAssistant($this->makeUser(['management.production.find', 'productivity.store', 'productivity.productivity_details.store'])))->instructions();
@@ -442,7 +455,7 @@ class AssistantProgramGuideTest extends TestCase
         $this->assertStringContainsString('¿Dónde quieres programar los lotes de [proceso]?', $both);
         $this->assertStringContainsString('opciones «Gestión de producción» (descripción «Ponerles fecha en [proceso]») y «Un turno» (descripción «Lo que se trabaja ese día en [proceso]»)', $both);
         $this->assertStringContainsString('UNA sola llamada a ask_clarification, que es la única ronda que tienes, con DOS preguntas en la misma tarjeta', $both);
-        $this->assertStringContainsString('depends_on la pregunta 1 con la opción «Gestión de producción»', $both);
+        $this->assertStringContainsString('only_if la pregunta 1 con la opción «Gestión de producción»', $both);
 
         $this->assertStringNotContainsString('¿Dónde quieres programar', $management);
         $this->assertStringContainsString('se refiere a Gestión de producción', $management);

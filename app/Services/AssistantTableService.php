@@ -15,8 +15,9 @@ use Throwable;
 
 /**
  * Tablas completas del chat de Blessi. Las filas van en archivos propios (prefijo ds_chat_, aparte de los ds_ de la tabla del
- * MCP) y solo a la pantalla; Claude recibe el total, las columnas y una muestra. Lo que queda guardado de forma permanente es
- * la consulta, en el meta del mensaje de Blessi: al vencer las filas se vuelve a ejecutar con los permisos de la persona.
+ * MCP) y solo a la pantalla; Claude recibe el total, las columnas y una muestra. El meta del mensaje de Blessi guarda cuál es
+ * el archivo de cada tabla: al abrir la conversación se leen esas mismas filas, tal como se respondieron, y la consulta nunca
+ * se vuelve a ejecutar. Los archivos se borran a los `table_days` días; desde ahí la tabla ya no está disponible.
  */
 class AssistantTableService
 {
@@ -117,7 +118,7 @@ class AssistantTableService
     }
 
     /**
-     * Filas guardadas de la persona, o null si ya vencieron.
+     * Filas guardadas de la persona, o null si ya se borraron (pasaron los días de `table_days`).
      *
      * @return array{columns: array<int, string>, rows: array<int, array<int, mixed>>, row_count: int, truncated: bool}|null
      */
@@ -126,7 +127,7 @@ class AssistantTableService
         $meta = json_decode((string) @file_get_contents($this->path($token).'.json'), true);
 
         if (! is_array($meta) || ($meta['user_id'] ?? null) !== $user->id || ! is_file($this->path($token).'.jsonl')
-            || ($meta['created_at'] ?? 0) < now()->subMinutes(config('assistant_chat.table_minutes'))->timestamp) {
+            || ($meta['created_at'] ?? 0) < now()->subDays($this->days())->timestamp) {
             return null;
         }
 
@@ -146,6 +147,18 @@ class AssistantTableService
     {
         @unlink($this->path($token).'.jsonl');
         @unlink($this->path($token).'.json');
+    }
+
+    /**
+     * Borra las filas guardadas de las tablas de un mensaje (al eliminar su conversación).
+     */
+    public function forgetTables(?array $meta): void
+    {
+        foreach ($meta['tables'] ?? [] as $table) {
+            if ($table['token'] ?? null) {
+                $this->forget($table['token']);
+            }
+        }
     }
 
     /**
@@ -182,8 +195,8 @@ class AssistantTableService
     }
 
     /**
-     * Al terminar el turno: guarda las consultas de las tablas en el meta del mensaje final de Blessi (con el total y la fecha de
-     * la respuesta) y deja las filas disponibles para la pantalla.
+     * Al terminar el turno: guarda en el meta del mensaje final de Blessi cada tabla con el archivo de sus filas (token), su
+     * consulta, el total y la fecha de la respuesta.
      *
      * @return array{message_id: string, tables: array<int, array<string, mixed>>}|null
      */
@@ -210,8 +223,9 @@ class AssistantTableService
         $answered_at = now()->toIso8601String();
         $saved = [];
 
-        foreach ($tables as $index => $table) {
+        foreach ($tables as $table) {
             $saved[] = [
+                'token' => $table['token'],
                 'title' => $table['title'],
                 'sql' => $table['sql'],
                 'include_deleted' => $table['include_deleted'],
@@ -222,8 +236,6 @@ class AssistantTableService
                 'truncated' => $table['truncated'],
                 'answered_at' => $answered_at,
             ];
-
-            Cache::put("ai_table:{$message->id}:{$index}", $table['token'], now()->addMinutes(config('assistant_chat.table_minutes')));
         }
 
         $meta = $message->meta ?: [];
@@ -341,7 +353,23 @@ class AssistantTableService
             'display' => $table['display'] ?? $this->displayFor((int) $table['total']),
             'truncated' => $table['truncated'],
             'answered_at' => $table['answered_at'],
+            'available' => $this->kept($table['token'] ?? null),
         ], $saved, array_keys($saved));
+    }
+
+    /**
+     * ¿Siguen guardadas las filas de la tabla? No, si pasaron los días de `table_days`, si se borraron o si el mensaje es anterior
+     * a que se guardaran (sin token). La pantalla lo usa para no ofrecer abrir una tabla que ya no está.
+     */
+    private function kept(?string $token): bool
+    {
+        if (! $token || ! is_file($this->path($token).'.jsonl')) {
+            return false;
+        }
+
+        $meta = json_decode((string) @file_get_contents($this->path($token).'.json'), true);
+
+        return is_array($meta) && ($meta['created_at'] ?? 0) >= now()->subDays($this->days())->timestamp;
     }
 
     /**
@@ -355,7 +383,8 @@ class AssistantTableService
     }
 
     /**
-     * La tabla de un mensaje de la persona: desde las filas guardadas o, si vencieron, volviendo a ejecutar la consulta.
+     * La tabla de un mensaje de la persona, con las filas que se guardaron al responder. Si su archivo ya se borró (o el mensaje
+     * es anterior a que se guardara), la tabla ya no está disponible: no se vuelve a ejecutar la consulta.
      *
      * @return array<string, mixed>
      */
@@ -374,20 +403,10 @@ class AssistantTableService
             throw new ModelNotFoundException('La tabla de este mensaje ya no está disponible.');
         }
 
-        $key = "ai_table:{$message_id}:{$index}";
-        $token = Cache::get($key);
-        $data = $token ? $this->read($token, $user) : null;
-        $refreshed = false;
+        $data = ($saved['token'] ?? null) ? $this->read($saved['token'], $user) : null;
 
         if (! $data) {
-            $created = $this->create($user, $saved['sql'], $saved['include_deleted']);
-
-            if ($created['token']) {
-                Cache::put($key, $created['token'], now()->addMinutes(config('assistant_chat.table_minutes')));
-            }
-
-            $data = $created['token'] ? $this->read($created['token'], $user) : ['columns' => [], 'rows' => [], 'row_count' => 0, 'truncated' => false];
-            $refreshed = true;
+            throw new ModelNotFoundException('Esta tabla ya no está disponible.');
         }
 
         return [
@@ -400,8 +419,8 @@ class AssistantTableService
             'truncated' => $data['truncated'],
             'original_total' => $saved['total'],
             'answered_at' => $saved['answered_at'],
-            'loaded_at' => now()->toIso8601String(),
-            'refreshed' => $refreshed,
+            'loaded_at' => $saved['answered_at'],
+            'refreshed' => false,
         ];
     }
 
@@ -451,10 +470,15 @@ class AssistantTableService
         return Str::limit((string) json_encode($value, JSON_UNESCAPED_UNICODE), 2000, '…');
     }
 
+    private function days(): int
+    {
+        return (int) config('assistant_chat.table_days', 90);
+    }
+
     private function clean(): void
     {
         foreach (glob($this->dir().'/ds_chat_*') ?: [] as $old) {
-            if (filemtime($old) < now()->subMinutes(config('assistant_chat.table_minutes') * 2)->getTimestamp()) {
+            if (filemtime($old) < now()->subDays($this->days())->getTimestamp()) {
                 @unlink($old);
             }
         }

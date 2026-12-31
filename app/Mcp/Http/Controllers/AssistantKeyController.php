@@ -44,8 +44,8 @@ class AssistantKeyController extends Controller
 
     /**
      * @OA\Post(
-     *     path="/assistant/key/store",
-     *     tags={"Assistant › Keys"},
+     *     path="/connector/key/store",
+     *     tags={"Connector › Keys"},
      *     summary="Generar mi llave de IA",
      *     description="Crea la llave que la persona pega en el chat del asistente para que todo lo que dicte quede a su nombre. Solo hay una por persona: al generar una nueva, la anterior se revoca. La llave se muestra una sola vez. No sirve para las demás rutas de esta API: solo la acepta el asistente (`/mcp`). Deja de servir tras los minutos de inactividad que indica la respuesta, a la hora `expires_at`, al cerrar sesión o al revocarla. Permiso: `assistant.connect`.",
      *     security={{"sanctum":{}}},
@@ -87,8 +87,8 @@ class AssistantKeyController extends Controller
 
     /**
      * @OA\Delete(
-     *     path="/assistant/key/delete",
-     *     tags={"Assistant › Keys"},
+     *     path="/connector/key/delete",
+     *     tags={"Connector › Keys"},
      *     summary="Revocar mi llave de IA",
      *     description="Revoca la llave de IA de la persona: el asistente deja de poder trabajar a su nombre. Se puede repetir; si ya no había llave, responde `deleted: false`. Permiso: `assistant.connect`.",
      *     security={{"sanctum":{}}},

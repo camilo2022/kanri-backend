@@ -347,6 +347,69 @@ class ProductivityDetailService
     }
 
     /**
+     * ¿El proceso es continuo (`settings.continuous`)? En él nunca hay tiempo sin trabajar: el rato entre una referencia y la
+     * siguiente también cuenta como trabajado.
+     */
+    public function continuous(Process $process): bool
+    {
+        return (bool) ($process->settings->continuous ?? false);
+    }
+
+    /**
+     * ¿El puesto puede trabajar una referencia que el líder no programó (`settings.change_schedule` del proceso)? Mientras el
+     * proceso no lo tenga definido se deduce de cómo se programa el puesto, como siempre: por unidades sí, por lote no.
+     */
+    public function changesSchedule(Process $process, Model $workstation): bool
+    {
+        $own = $process->settings->change_schedule ?? null;
+
+        return $own !== null ? (bool) $own : $this->programmable($process, $workstation);
+    }
+
+    /**
+     * ¿El proceso solo deja trasladar lo que ya se trabajó en Productividad (`settings.transfer_worked_only`)?
+     */
+    public function transfersWorkedOnly(Process $process): bool
+    {
+        return (bool) ($process->settings->transfer_worked_only ?? false);
+    }
+
+    /**
+     * Unidades del lote que ya terminaron el proceso según Productividad, de siempre (no solo de hoy) y sin talla: lo que
+     * lleva el paso que menos lleva entre los pasos por unidades que la ficha exige. En un proceso de «cualquier puesto»
+     * (los módulos) el paso es el proceso y suma lo de todos sus puestos; en una cadena, una prenda solo está lista cuando
+     * pasó por todos sus pasos. null si ningún paso se mide por unidades: ahí no hay con qué comparar.
+     */
+    public function workedUnits(ProductionOrder $production_order, Process $process): ?int
+    {
+        $steps = $this->requiredSteps($production_order, $process)
+            ->filter(fn (Model $step) => $this->stepWorkstations($step, $process)->contains(fn (Model $workstation) => $this->measuredByUnits($workstation)));
+
+        return $steps->isEmpty()
+            ? null
+            : (int) $steps->min(fn (Model $step) => array_sum($this->stepProduced($production_order, $step, $process)));
+    }
+
+    /**
+     * Inicio oficial de un trabajo en un proceso continuo, esté programado o no: un segundo después del fin del último
+     * trabajo del turno en el que estuvo alguna de esas personas (en cualquier puesto) o, si es el primero, el inicio del
+     * turno. Sin personas (la vista previa antes de elegir el grupo) mira los trabajos del puesto. Nunca después de ahora.
+     */
+    public function continuousStart(Productivity $shift, Model $workstation, ?Collection $employees = null): Carbon
+    {
+        $last = $shift->productivity_details()
+            ->whereNotNull('end')
+            ->when(
+                $employees?->isNotEmpty(),
+                fn ($query) => $query->whereHas('employees', fn ($employee) => $employee->whereIn('employees.id', $employees)),
+                fn ($query) => $query->where('model_type', $workstation::class)->where('model_id', $workstation->id)
+            )
+            ->max('end');
+
+        return ($last ? Carbon::parse($last)->addSecond() : $shift->startsAt())->min(now());
+    }
+
+    /**
      * Inicio oficial del siguiente registro del puesto en el turno: lo más tardío entre el inicio del turno, el fin
      * del último registro del puesto en el turno y, en una cadena en secuencia, el fin del lote en el puesto
      * anterior (aunque escaneen más tarde, empieza apenas terminó el anterior). Si está programado, también su hora
@@ -3378,26 +3441,7 @@ class ProductivityDetailService
      */
     protected function sheetLineSteps(ProductionOrder $production_order, Process $process, Collection $marked): array
     {
-        $subprocesses = $process->subprocesses()->get();
-
-        if ($subprocesses->isEmpty()) {
-            return [];
-        }
-
-        // Orden de la cadena: cada subproceso después de todos sus anteriores (sin contar los regresos)
-        $ids = $subprocesses->pluck('id');
-        $previous = $subprocesses->mapWithKeys(fn (Subprocess $subprocess) => [
-            $subprocess->id => $this->beforeSubprocesses($subprocess, null)->pluck('id')->intersect($ids)->values(),
-        ]);
-        $ordered = collect();
-        while ($ordered->count() < $subprocesses->count()) {
-            $next = $subprocesses->first(fn (Subprocess $subprocess) => ! $ordered->contains('id', $subprocess->id)
-                && $previous[$subprocess->id]->diff($ordered->pluck('id'))->isEmpty())
-                ?? $subprocesses->first(fn (Subprocess $subprocess) => ! $ordered->contains('id', $subprocess->id));
-            $ordered->push($next);
-        }
-
-        return $ordered
+        return $this->orderedSubprocesses($process)
             ->filter(fn (Subprocess $subprocess) => $this->routeStep($production_order, $subprocess, $process, $marked))
             ->flatMap(function (Subprocess $subprocess) use ($marked) {
                 $chosen = $this->catalog($subprocess, 'operations.trashed', fn () => $subprocess->operations()->withTrashed()->get())
@@ -3409,6 +3453,33 @@ class ProductivityDetailService
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * Subprocesos del proceso en el orden de su cadena: cada uno después de todos sus anteriores (sin contar los regresos). Se
+     * calcula una vez por petición.
+     *
+     * @return Collection<int, Subprocess>
+     */
+    protected function orderedSubprocesses(Process $process): Collection
+    {
+        return $this->catalog($process, 'subprocesses.ordered', function () use ($process) {
+            $subprocesses = $process->subprocesses()->get();
+            $ids = $subprocesses->pluck('id');
+            $previous = $subprocesses->mapWithKeys(fn (Subprocess $subprocess) => [
+                $subprocess->id => $this->beforeSubprocesses($subprocess, null)->pluck('id')->intersect($ids)->values(),
+            ]);
+            $ordered = collect();
+
+            while ($ordered->count() < $subprocesses->count()) {
+                $next = $subprocesses->first(fn (Subprocess $subprocess) => ! $ordered->contains('id', $subprocess->id)
+                    && $previous[$subprocess->id]->diff($ordered->pluck('id'))->isEmpty())
+                    ?? $subprocesses->first(fn (Subprocess $subprocess) => ! $ordered->contains('id', $subprocess->id));
+                $ordered->push($next);
+            }
+
+            return $ordered;
+        });
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\ProductionOrderDetail;
 use App\Models\Size;
 use App\Services\PermissionService;
 use App\Services\ProcessAccessService;
+use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -306,6 +307,43 @@ class MovementSaveRequest extends FormRequest
                             $index === false ? 'redistributions' : "quantities.{$index}.quantity",
                             'No hay suficientes unidades en el proceso. Disponible: '.max(0, $available).'.'
                         );
+                    }
+                }
+            }
+
+            // Traslados solo de lo trabajado (configuración del proceso de origen): hacia un proceso siguiente no sale más de lo
+            // que el lote ya trabajó en Productividad, por total y sin talla (la productividad no dice qué talla se hizo), menos
+            // lo que ya salió (aprobado o pendiente, sin contar el traslado que se edita)
+            if (! $this->filled('status') && is_array($this->input('quantities')) && $validator->errors()->isEmpty()) {
+                $movement = Movement::find($this->input('movement_origin_id'));
+                $origin_process = $movement?->model_type === Process::class ? Process::find($movement->model_id) : null;
+                $service = app(ProductivityDetailService::class);
+
+                if ($origin_process && $service->transfersWorkedOnly($origin_process)) {
+                    $following = $origin_process->after_processes()->get()->pluck('id');
+                    $production_order = $movement->production_order_detail?->production_order;
+                    $worked = $production_order && $following->contains((int) $this->input('destination.process.model_id'))
+                        ? $service->workedUnits($production_order, $origin_process)
+                        : null;
+
+                    if ($worked !== null) {
+                        $sent = (int) MovementDetail::with(['movement_detail_quantities'])
+                            ->where('model_type', Movement::class)
+                            ->whereIn('model_id', Movement::select('id')
+                                ->where('model_type', Process::class)
+                                ->where('model_id', $origin_process->id)
+                                ->whereIn('production_order_detail_id', ProductionOrderDetail::select('id')->where('production_order_id', $production_order->id)))
+                            ->whereIn('status', [MovementDetail::PENDING, MovementDetail::APPROVED])
+                            ->where('id', '!=', (int) $this->input('movement_detail_id'))
+                            ->whereHas('movement', fn ($query) => $query->where('model_type', Process::class)->whereIn('model_id', $following))
+                            ->get()
+                            ->sum(fn (MovementDetail $detail) => $detail->movement_detail_quantities->sum('quantity'));
+                        $requested = (int) collect($this->input('quantities'))->sum('quantity');
+                        $left = max(0, $worked - $sent);
+
+                        if ($requested > $left) {
+                            $validator->errors()->add('quantities', "En {$origin_process->name} se han trabajado {$worked} unidades de esta referencia".($sent ? " y ya se trasladaron {$sent}" : '').": puedes trasladar hasta {$left}.");
+                        }
                     }
                 }
             }

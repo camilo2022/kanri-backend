@@ -54,6 +54,9 @@ class ProcessStoreRequest extends FormRequest
             'settings.any_workstation' => ['nullable', 'boolean'],
             'settings.reprocesses' => ['nullable', 'boolean'],
             'settings.holding' => ['nullable', 'boolean'],
+            'settings.continuous' => ['nullable', 'boolean'],
+            'settings.transfer_worked_only' => ['nullable', 'boolean'],
+            'settings.change_schedule' => ['nullable', 'boolean'],
         ];
     }
 
@@ -82,6 +85,9 @@ class ProcessStoreRequest extends FormRequest
             'settings.any_workstation' => 'Cualquier puesto trabaja la referencia',
             'settings.reprocesses' => 'Permite reprocesos',
             'settings.holding' => 'Proceso de resguardo',
+            'settings.continuous' => 'Proceso continuo',
+            'settings.transfer_worked_only' => 'Traslados solo de lo trabajado',
+            'settings.change_schedule' => 'El puesto puede cambiar lo programado',
         ];
     }
 
@@ -115,6 +121,9 @@ class ProcessStoreRequest extends FormRequest
                 'settings.subprocess_flow' => $settings['subprocess_flow'] ?? null,
                 'settings.any_workstation' => $settings['any_workstation'] ?? null,
                 'settings.reprocesses' => $settings['reprocesses'] ?? null,
+                'settings.continuous' => $settings['continuous'] ?? null,
+                'settings.transfer_worked_only' => $settings['transfer_worked_only'] ?? null,
+                'settings.change_schedule' => $settings['change_schedule'] ?? null,
             ], 'El proceso');
 
             if ($in_production_order && ($settings['subprocesses'] ?? false) && empty($settings['subprocess_flow'])) {

@@ -35,8 +35,8 @@ use OpenApi\Annotations as OA;
  * )
  *
  * @OA\Tag(
- *     name="Assistant › Keys",
- *     description="Endpoints para gestionar la llave de IA del asistente"
+ *     name="Connector › Keys",
+ *     description="Endpoints para gestionar la llave de IA del conector"
  * )
  *
  * @OA\Tag(

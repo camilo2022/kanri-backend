@@ -6,6 +6,7 @@ use App\Http\Resources\Assistant\Chat\AssistantChatTableResource;
 use App\Models\User;
 use App\Services\AssistantChatService;
 use App\Services\AssistantTableService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Laravel\Ai\Models\ConversationMessage;
@@ -57,6 +58,92 @@ class AssistantTableDisplayTest extends TestCase
             'meta' => [],
             'status' => 'completed',
         ]);
+    }
+
+    /**
+     * Deja en disco las filas de una tabla, como las guarda el servicio al responder.
+     *
+     * @param  array<int, array<int, mixed>>  $rows
+     */
+    private function stored(array $rows, int $created_at): string
+    {
+        $token = bin2hex(random_bytes(20));
+        $path = storage_path('app/temp/assistant/ds_chat_'.$token);
+
+        if (! is_dir(dirname($path))) {
+            mkdir(dirname($path), 0777, true);
+        }
+
+        file_put_contents($path.'.jsonl', implode('', array_map(fn ($row) => json_encode($row).'
+', $rows)));
+        file_put_contents($path.'.json', json_encode(['columns' => ['Lote', 'Unidades'], 'row_count' => count($rows), 'truncated' => false, 'user_id' => $this->user->id, 'created_at' => $created_at]));
+        $this->beforeApplicationDestroyed(fn () => array_map(fn ($file) => @unlink($file), [$path.'.jsonl', $path.'.json']));
+
+        return $token;
+    }
+
+    public function test_an_old_conversation_shows_the_rows_it_answered_with(): void
+    {
+        $message = $this->answer();
+        $token = $this->stored([['BO001-A', 200], ['BO002-A', 150]], now()->subDays(30)->timestamp);
+        $this->service()->register('run-frozen', [...$this->table(2), 'token' => $token]);
+        $this->service()->attach('run-frozen', $this->conversation_id);
+
+        $table = $this->service()->load($this->user, $message->id, 0);
+
+        $this->assertSame([['BO001-A', 200], ['BO002-A', 150]], $table['rows']);
+        $this->assertSame(2, $table['total']);
+        $this->assertFalse($table['refreshed']);
+        $this->assertSame($table['answered_at'], $table['loaded_at']);
+    }
+
+    public function test_the_table_is_no_longer_available_after_the_days_of_the_config(): void
+    {
+        $message = $this->answer();
+        $token = $this->stored([['BO001-A', 200]], now()->subDays(91)->timestamp);
+        $this->service()->register('run-expired', [...$this->table(1), 'token' => $token]);
+        $this->service()->attach('run-expired', $this->conversation_id);
+
+        $this->expectException(ModelNotFoundException::class);
+        $this->expectExceptionMessage('Esta tabla ya no está disponible.');
+
+        $this->service()->load($this->user, $message->id, 0);
+    }
+
+    public function test_a_message_saved_before_the_rows_were_kept_is_not_run_again(): void
+    {
+        $message = $this->answer();
+        $message->meta = ['tables' => [['title' => 'Lotes', 'sql' => 'select 1', 'include_deleted' => false, 'groups' => [], 'total' => 2, 'truncated' => false, 'answered_at' => now()->subDay()->toIso8601String()]]];
+        $message->save();
+
+        $this->expectException(ModelNotFoundException::class);
+
+        $this->service()->load($this->user, $message->id, 0);
+    }
+
+    public function test_the_conversation_says_which_tables_are_still_available(): void
+    {
+        $this->answer();
+        $kept = $this->stored([['BO001-A', 200]], now()->timestamp);
+        $expired = $this->stored([['BO002-A', 150]], now()->subDays(91)->timestamp);
+        $this->service()->register('run-available', [...$this->table(1), 'token' => $kept]);
+        $this->service()->register('run-available', [...$this->table(1), 'token' => $expired]);
+        $this->service()->register('run-available', $this->table(1));
+
+        $attached = $this->service()->attach('run-available', $this->conversation_id);
+
+        $this->assertSame([true, false, false], array_column($attached['tables'], 'available'));
+    }
+
+    public function test_the_file_of_the_rows_never_reaches_the_screen(): void
+    {
+        $this->answer();
+        $this->service()->register('run-token', $this->table(3));
+
+        $attached = $this->service()->attach('run-token', $this->conversation_id);
+
+        $this->assertArrayNotHasKey('token', $attached['tables'][0]);
+        $this->assertArrayNotHasKey('sql', $attached['tables'][0]);
     }
 
     public function test_ten_rows_are_shown_inline_and_eleven_in_a_window(): void

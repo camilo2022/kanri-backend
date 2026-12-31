@@ -7,6 +7,7 @@ use App\Http\Requests\Assistant\Chat\AssistantChatActionCancelRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatActionConfirmRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatAttachmentRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatConversationAllRequest;
+use App\Http\Requests\Assistant\Chat\AssistantChatConversationDeleteRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatConversationFindRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatMessageStoreRequest;
 use App\Http\Requests\Assistant\Chat\AssistantChatRunCancelRequest;
@@ -106,6 +107,7 @@ use Laravel\Ai\Models\Conversation;
  *     @OA\Property(property="title", type="string", example="Lotes programados en corte hoy"),
  *     @OA\Property(property="total", type="integer", description="Filas que tenía cuando Blessi respondió.", example=42),
  *     @OA\Property(property="display", type="string", enum={"inline","window"}, description="Cómo se muestra: `inline` (hasta 10 filas, la tabla va directo bajo la respuesta, sin buscador ni ampliar, con botón de Excel) o `window` (solo una tarjeta con el título y «N filas»; los datos se piden al abrir la ventana con buscador, orden y Excel). Siempre viene: en mensajes guardados antes de existir se calcula con `total`.", example="window"),
+ *     @OA\Property(property="available", type="boolean", description="false cuando las filas ya no están guardadas (pasaron los días de conservación o el mensaje es anterior a que se guardaran): la pantalla muestra la tarjeta «ya no está disponible» sin pedir la tabla."),
  *     @OA\Property(property="truncated", type="boolean", description="true si la consulta tenía más filas que el tope (5.000).", example=false),
  *     @OA\Property(property="answered_at", type="string", format="date-time")
  * )
@@ -122,12 +124,12 @@ use Laravel\Ai\Models\Conversation;
  *     )),
  *     @OA\Property(property="merge", type="array", description="Primeras columnas que se combinan (rowspan) cuando su valor se repite en filas seguidas; se calcula sobre las filas visibles. En el Excel cada fila lleva su valor.", @OA\Items(type="string")),
  *     @OA\Property(property="rows", type="array", @OA\Items(type="array", @OA\Items(type="object"))),
- *     @OA\Property(property="total", type="integer", description="Filas de esta carga."),
+ *     @OA\Property(property="total", type="integer", description="Filas de la tabla."),
  *     @OA\Property(property="truncated", type="boolean"),
- *     @OA\Property(property="original_total", type="integer", description="Filas cuando Blessi respondió."),
+ *     @OA\Property(property="original_total", type="integer", description="Filas cuando Blessi respondió (igual a total)."),
  *     @OA\Property(property="answered_at", type="string", format="date-time"),
- *     @OA\Property(property="loaded_at", type="string", format="date-time"),
- *     @OA\Property(property="refreshed", type="boolean", description="true si hubo que volver a ejecutar la consulta.")
+ *     @OA\Property(property="loaded_at", type="string", format="date-time", description="Igual a answered_at: las filas son las de la respuesta."),
+ *     @OA\Property(property="refreshed", type="boolean", description="Siempre false: la consulta no se vuelve a ejecutar.")
  * )
  *
  * @OA\Schema(
@@ -485,17 +487,17 @@ class AssistantChatController extends Controller
      *     path="/assistant/chat/messages/{message_id}/tables/{index}",
      *     tags={"Assistant › Chat"},
      *     summary="Abrir una tabla de una respuesta de Blessi",
-     *     description="Devuelve las columnas y todas las filas (hasta 5.000) de una de las tablas que Blessi mostró en un mensaje suyo. Usa las filas guardadas unos minutos; si ya vencieron, vuelve a ejecutar la consulta guardada con los permisos actuales de la persona (`refreshed = true`) y trae el total de cuando Blessi respondió (`original_total`, `answered_at`). Solo el dueño de la conversación.",
+     *     description="Devuelve las columnas y todas las filas (hasta 5.000) de una de las tablas que Blessi mostró en un mensaje suyo. Son las filas que se guardaron al responder: la tabla se ve siempre como se respondió y la consulta no se vuelve a ejecutar. Las filas se conservan `table_days` días (90); después, o si la conversación se eliminó, responde 404 («ya no está disponible»). Solo el dueño de la conversación.",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="message_id", in="path", required=true, @OA\Schema(type="string")),
      *     @OA\Parameter(name="index", in="path", required=true, description="Posición de la tabla en el mensaje, desde 0 (máximo 3 por respuesta).", @OA\Schema(type="integer", minimum=0, maximum=2)),
      *
      *     @OA\Response(response=200, description="Tabla cargada", @OA\JsonContent(ref="#/components/schemas/AssistantChatTableResponse")),
-     *     @OA\Response(response=404, description="El mensaje o la tabla no existen."),
+     *     @OA\Response(response=404, description="El mensaje o la tabla no existen, o la tabla ya no está disponible (sus filas se borraron)."),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
-     *     @OA\Response(response=422, description="Error de validación o la consulta ya no es válida", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=422, description="Error de validación", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
      * )
      */
@@ -663,6 +665,62 @@ class AssistantChatController extends Controller
 
             return $this->successResponse(
                 new AssistantChatConversationCollection($conversations),
+                $this->getMessage('Success'),
+                200
+            );
+        } catch (\Throwable $e) {
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage(),
+                ],
+                $this->getCode(class_basename($e))
+            );
+        }
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/assistant/chat/conversations/{id}",
+     *     tags={"Assistant › Chat"},
+     *     summary="Eliminar una conversación con Blessi",
+     *     description="Borra de forma definitiva una conversación de quien consulta: sus mensajes, los archivos que adjuntó y las filas guardadas de las tablas que Blessi mostró. No se puede recuperar. No borra nada de lo que Blessi haya hecho en Kanri desde esa conversación (programaciones, traslados) ni devuelve mensajes al límite diario. No se puede eliminar mientras Blessi está respondiendo en ella.",
+     *     security={{"sanctum":{}}},
+     *
+     *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="string")),
+     *
+     *     @OA\Response(response=200, description="Conversación eliminada", @OA\JsonContent(
+     *
+     *         @OA\Property(property="data", type="object"),
+     *         @OA\Property(property="message", type="string", example="Operación completada con éxito."),
+     *         @OA\Property(property="error", type="boolean", example=false)
+     *     )),
+     *
+     *     @OA\Response(response=404, description="La conversación no existe."),
+     *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
+     *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
+     *     @OA\Response(response=422, description="Error de validación o Blessi está respondiendo en la conversación", @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")),
+     *     @OA\Response(response=500, ref="#/components/responses/ServerError")
+     * )
+     */
+    public function delete_conversation(AssistantChatConversationDeleteRequest $request, $id)
+    {
+        try {
+            $conversation = Conversation::query()
+                ->where('participant_type', Conversation::participantType($request->user()))
+                ->where('participant_id', Conversation::participantKey($request->user()))
+                ->findOrFail($id);
+
+            foreach ($conversation->messages()->whereNotNull('meta')->get(['id', 'meta']) as $message) {
+                app(AssistantTableService::class)->forgetTables($message->meta);
+            }
+
+            app(AssistantAttachmentService::class)->purgeConversation((int) $conversation->participant_id, $conversation->id);
+            $conversation->messages()->delete();
+            $conversation->delete();
+
+            return $this->successResponse(
+                ['id' => $id],
                 $this->getMessage('Success'),
                 200
             );

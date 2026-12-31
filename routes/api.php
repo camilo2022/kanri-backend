@@ -137,6 +137,7 @@ Route::prefix('/assistant')->group(function () {
         Route::controller(AssistantChatController::class)->group(function () {
             Route::get('/conversations', 'conversations')->middleware(['auth:sanctum']);
             Route::get('/conversations/{id}', 'conversation')->middleware(['auth:sanctum']);
+            Route::delete('/conversations/{id}', 'delete_conversation')->middleware(['auth:sanctum']);
             Route::post('/messages', 'message')->middleware(['auth:sanctum']);
             Route::get('/suggestions', 'suggestions')->middleware(['auth:sanctum']);
             Route::get('/usage/me', 'usage')->middleware(['auth:sanctum']);
@@ -149,6 +150,9 @@ Route::prefix('/assistant')->group(function () {
             Route::post('/messages/{message_id}/action/cancel', 'cancel')->middleware(['auth:sanctum']);
         });
     });
+});
+
+Route::prefix('/connector')->group(function () {
     Route::prefix('/key')->group(function () {
         Route::controller(AssistantKeyController::class)->group(function () {
             Route::post('/store', 'store')->middleware(['auth:sanctum']);

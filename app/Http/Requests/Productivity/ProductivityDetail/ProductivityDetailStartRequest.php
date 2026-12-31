@@ -235,8 +235,9 @@ class ProductivityDetailStartRequest extends FormRequest
                 return;
             }
 
-            // Por lote en el primer proceso (Corte) también se trabaja solo lo programado, desde su hora
-            if (! $by_units && $service->schedulable($process, $workstation)) {
+            // Donde el puesto no puede cambiar lo programado (configuración del proceso; sin definir, los puestos por lote)
+            // se trabaja solo lo programado, desde su hora
+            if (! $service->changesSchedule($process, $workstation) && $service->schedulable($process, $workstation)) {
                 if (! $service->scheduledDetail($shift, $workstation, $production_order) && $service->workstationProgrammed($shift, $workstation)) {
                     $validator->errors()->add('production_order', "La referencia no está programada para {$workstation->name} en este turno.");
 

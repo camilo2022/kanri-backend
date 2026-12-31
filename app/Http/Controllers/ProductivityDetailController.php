@@ -649,6 +649,8 @@ class ProductivityDetailController extends Controller
         $limit = $service->unitsLimit($shift, $production_order, $workstation, $process, $scheduled ? $service->scheduledStart($scheduled) : now());
         $start = $service->startTime($shift, $workstation, $production_order, $service->programmable($process, $workstation) ? $scheduled : null, $employees);
         $productivity_detail->start = match (true) {
+            // Proceso continuo: pegado al trabajo anterior del grupo o al inicio del turno, esté programado o no
+            $service->continuous($process) => $service->continuousStart($shift, $workstation, $employees),
             ! $scheduled && $service->schedulable($process, $workstation) => now(),
             $scheduled && ! $service->programmable($process, $workstation) => $service->lotStart($start, $scheduled, $shift),
             default => $start,

@@ -102,9 +102,9 @@ class ProductivityDetailReferenceResource extends JsonResource
             ] : null,
             // Por lote (Corte), la misma hora con que iniciaría: la programada o, adelantada, apenas quedó libre
             'start' => $sequence['ready']
-                ? ($service->schedulable($process, $workstation) && $groups->isEmpty() ? now() : ($programmed && ! $by_units
+                ? ($service->continuous($process) ? $service->continuousStart($shift, $workstation) : ($service->schedulable($process, $workstation) && $groups->isEmpty() ? now() : ($programmed && ! $by_units
                     ? $service->lotStart($service->startTime($shift, $workstation, $production_order), $programmed, $shift)
-                    : $service->startTime($shift, $workstation, $production_order, $scheduled)))->format('Y-m-d H:i:s')
+                    : $service->startTime($shift, $workstation, $production_order, $scheduled))))->format('Y-m-d H:i:s')
                 : null,
         ]);
     }

@@ -667,6 +667,17 @@ class ProductionOrderSaveRequest extends FormRequest
                         continue;
                     }
 
+                    // Un lote cuyas unidades ya están todas en procesos posteriores pasó de largo: no se le pone fecha aquí
+                    if ($editing && $current_date !== $saved_date) {
+                        $standing = app(ProductionPlanService::class)->standing($order, $process);
+
+                        if ($standing['status'] === ProductionPlanService::AHEAD) {
+                            $validator->errors()->add("production_order_details.$process->id.settings.date", "Este lote ya pasó de {$process->name}: sus unidades están en ".implode(', ', $standing['processes']).'.');
+
+                            continue;
+                        }
+                    }
+
                     // Solo se revisa la fecha nueva o cambiada: las que ya estaban no impiden guardar otros datos
 
                     // El lote solo pasa por los procesos de su lugar de producción (la rama de satélite o la de la empresa)

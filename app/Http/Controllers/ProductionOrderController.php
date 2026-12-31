@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetail;
 use App\Models\ProductionOrderDetailQuantities;
+use App\Models\Productivity;
 use App\Models\Supply;
 use App\Models\TechnicalSheet;
 use App\Models\TechnicalSheetDetail;
@@ -23,6 +24,7 @@ use App\Services\ChromePdfService;
 use App\Services\ConsecutiveService;
 use App\Services\FileService;
 use App\Services\ProductionOrderCurveService;
+use App\Services\ProductionPlanService;
 use App\Services\ProductivityDetailService;
 use App\Services\QrCodeService;
 use App\Traits\ApiMessage;
@@ -687,8 +689,56 @@ class ProductionOrderController extends Controller
 
         return [
             'production_orders' => $rows->all(),
+            'waiting' => $this->waitingReferences($process, $productivity_id, $production_orders->pluck('id')->all()),
             'meta' => ['pagination' => ['total' => $rows->count(), 'count' => $rows->count(), 'per_page' => $rows->count(), 'current_page' => 1, 'total_pages' => 1]],
         ];
+    }
+
+    /**
+     * Lotes que Gestión de Producción dejó para el día del turno en este proceso y que todavía no se pueden programar porque no le
+     * han llegado unidades: con un traslado por aceptar (pending_transfer) o con sus unidades en procesos anteriores (not_arrived,
+     * con los nombres). El selector los muestra deshabilitados con el motivo. Los que ya pasaron de largo no salen.
+     *
+     * @param  array<int, int>  $offered
+     * @return array<int, array<string, mixed>>
+     */
+    private function waitingReferences(Process $process, ?int $productivity_id, array $offered): array
+    {
+        $shift = $productivity_id ? Productivity::find($productivity_id) : null;
+
+        if (! $shift || $process->isFirst()) {
+            return [];
+        }
+
+        $date = $shift->date->format('Y-m-d');
+        $plan = app(ProductionPlanService::class);
+        $production_orders = ProductionOrder::with(['technical_sheet' => ['product']])
+            ->where('status', '!=', ProductionOrder::CANCELLED)
+            ->whereNotIn('production_place', app(ProductivityDetailService::class)->excludedPlaces($process))
+            ->whereIntegerNotInRaw('id', $offered)
+            ->whereHas('production_order_details', fn ($detail) => $detail
+                ->where('model_type', Process::class)
+                ->where('model_id', $process->id)
+                ->where('settings->date', $date))
+            ->get();
+        $units = $plan->unitsByProcess($production_orders->pluck('id')->all());
+
+        return $production_orders
+            ->map(fn (ProductionOrder $production_order) => [
+                'id' => $production_order->id,
+                'technical_sheet_id' => $production_order->technical_sheet_id,
+                'cut' => $production_order->cut,
+                'technical_sheet' => $production_order->technical_sheet ? [
+                    'id' => $production_order->technical_sheet->id,
+                    'product_id' => $production_order->technical_sheet->product_id,
+                    'product' => $production_order->technical_sheet->product ? ['id' => $production_order->technical_sheet->product->id, 'code' => $production_order->technical_sheet->product->code] : null,
+                ] : null,
+                'planned_date' => $date,
+                'waiting' => $plan->standing($production_order, $process, $units[$production_order->id] ?? ['stock' => [], 'pending' => [], 'received' => []]),
+            ])
+            ->filter(fn (array $row) => in_array($row['waiting']['status'], [ProductionPlanService::PENDING_TRANSFER, ProductionPlanService::NOT_ARRIVED], true))
+            ->values()
+            ->all();
     }
 
     private function chainReferences($query, int $process_id): array

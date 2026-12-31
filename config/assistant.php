@@ -82,7 +82,7 @@ return [
 
     'excluded_routes' => [
         'api/auth/*',
-        'api/assistant/key/*',
+        'api/connector/key/*',
         'api/documentation',
         'api/oauth2-callback',
         'api/reports/*/generate',

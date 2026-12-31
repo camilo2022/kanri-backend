@@ -54,6 +54,16 @@ class AssistantChatService
         return true;
     }
 
+    /**
+     * La conversación donde Blessi le está respondiendo ahora a la persona, o null si no tiene un turno en marcha.
+     */
+    public function answering(User $user): ?string
+    {
+        $run = $this->findRun((string) Cache::get('ai_run_active:'.$user->id));
+
+        return $run && ! in_array($run['status'] ?? null, ['done', 'failed'], true) ? ($run['conversation_id'] ?? null) : null;
+    }
+
     public function releaseRun(User $user, string $run_id): void
     {
         if (Cache::get('ai_run_active:'.$user->id) === $run_id) {

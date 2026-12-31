@@ -27,6 +27,14 @@ class ProductionPlanService
 
     public const UNWORKED = 'unworked';
 
+    public const HERE = 'here';
+
+    public const PENDING_TRANSFER = 'pending_transfer';
+
+    public const NOT_ARRIVED = 'not_arrived';
+
+    public const AHEAD = 'ahead';
+
     /** Lo que la ficha marca (subprocesos y operaciones), por ficha: la misma para todos sus lotes y procesos. */
     private array $marked = [];
 
@@ -38,6 +46,9 @@ class ProductionPlanService
 
     /** Ingresos al proceso ya cargados, por «lote:proceso» (ver preload). */
     private array $inputs = [];
+
+    /** Procesos con sus anteriores y siguientes (ver line). */
+    private ?Collection $line = null;
 
     /**
      * Fechas de la colección que ya pasaron sin que el lote terminara el proceso hasta ese día: la fecha se queda y
@@ -375,5 +386,110 @@ class ProductionPlanService
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Unidades de esos lotes en cada proceso según la trazabilidad: lo que queda (ingresos aprobados menos lo que salió, aprobado o
+     * pendiente), lo que está por aceptar y lo recibido (ingresos aprobados, aunque ya haya salido todo).
+     *
+     * @param  array<int, int>  $production_order_ids
+     * @return array<int, array{stock: array<int, int>, pending: array<int, int>, received: array<int, int>}>
+     */
+    public function unitsByProcess(array $production_order_ids): array
+    {
+        $units = [];
+        $sum = fn (Collection $details) => (int) $details->sum(fn (MovementDetail $detail) => $detail->movement_detail_quantities->sum('quantity'));
+
+        Movement::with(['production_order_detail', 'movement_details_input' => ['movement_detail_quantities'], 'movement_details_output' => ['movement_detail_quantities']])
+            ->where('model_type', Process::class)
+            ->whereHas('production_order_detail', fn ($detail) => $detail->whereIntegerInRaw('production_order_id', $production_order_ids))
+            ->get()
+            ->each(function (Movement $movement) use (&$units, $sum) {
+                $lot = (int) $movement->production_order_detail->production_order_id;
+                $process_id = (int) $movement->model_id;
+                $received = $sum($movement->movement_details_input->where('status', MovementDetail::APPROVED));
+                $sent = $sum($movement->movement_details_output->whereIn('status', [MovementDetail::APPROVED, MovementDetail::PENDING]));
+
+                $units[$lot] ??= ['stock' => [], 'pending' => [], 'received' => []];
+                $units[$lot]['received'][$process_id] = ($units[$lot]['received'][$process_id] ?? 0) + $received;
+                $units[$lot]['stock'][$process_id] = ($units[$lot]['stock'][$process_id] ?? 0) + $received - $sent;
+                $units[$lot]['pending'][$process_id] = ($units[$lot]['pending'][$process_id] ?? 0) + $sum($movement->movement_details_input->where('status', MovementDetail::PENDING));
+            });
+
+        return $units;
+    }
+
+    /**
+     * Dónde está el lote respecto a un proceso: HERE si ya le llegaron unidades; PENDING_TRANSFER si le enviaron un traslado que
+     * todavía no acepta; NOT_ARRIVED si sus unidades siguen en procesos anteriores (o el lote no ha empezado); AHEAD si todas sus
+     * unidades ya están en procesos posteriores (el lote pasó de largo). `processes` trae los nombres de los procesos donde están.
+     * En el primer proceso las unidades nacen ahí y nunca es AHEAD; tampoco si al lote aún le faltan unidades de su curva por
+     * entrar a la línea.
+     *
+     * @param  array{stock: array<int, int>, pending: array<int, int>, received: array<int, int>}|null  $units
+     * @return array{status: string, processes: array<int, string>}
+     */
+    public function standing(ProductionOrder $production_order, Process $process, ?array $units = null): array
+    {
+        $units ??= $this->unitsByProcess([$production_order->id])[$production_order->id] ?? ['stock' => [], 'pending' => [], 'received' => []];
+        $stock = array_filter($units['stock'], fn (int $quantity) => $quantity > 0);
+        $pending = array_filter($units['pending'], fn (int $quantity) => $quantity > 0);
+        $names = fn (array $ids) => array_values(array_map(fn (int $id) => $this->line()->get($id)?->name ?? 'otro proceso', $ids));
+
+        if (($units['received'][$process->id] ?? 0) > 0 || isset($stock[$process->id])) {
+            return ['status' => self::HERE, 'processes' => []];
+        }
+
+        if (isset($pending[$process->id])) {
+            return ['status' => self::PENDING_TRANSFER, 'processes' => []];
+        }
+
+        $holding = array_keys($stock + $pending);
+        $behind = array_values(array_intersect($holding, $this->reach($process, 'before_processes')));
+
+        if ($behind) {
+            return ['status' => self::NOT_ARRIVED, 'processes' => $names($behind)];
+        }
+
+        $after = $this->reach($process, 'after_processes');
+        $elsewhere = array_values(array_diff($holding, $after));
+
+        if ($stock && ! $elsewhere && ! $process->isFirst() && array_sum($stock) >= app(ProductivityDetailService::class)->lotUnits($production_order)) {
+            return ['status' => self::AHEAD, 'processes' => $names(array_keys($stock))];
+        }
+
+        return ['status' => self::NOT_ARRIVED, 'processes' => $names($elsewhere)];
+    }
+
+    /**
+     * Los procesos con sus anteriores y siguientes, cargados una vez por petición.
+     *
+     * @return Collection<int, Process>
+     */
+    private function line(): Collection
+    {
+        return $this->line ??= Process::with(['before_processes', 'after_processes'])->get()->keyBy('id');
+    }
+
+    /**
+     * Ids de todos los procesos que van antes (before_processes) o después (after_processes) de uno en la línea, por cualquier rama.
+     *
+     * @return array<int, int>
+     */
+    private function reach(Process $process, string $relation): array
+    {
+        $found = [];
+        $queue = [$process->id];
+
+        while ($queue) {
+            foreach ($this->line()->get(array_shift($queue))?->{$relation} ?? [] as $next) {
+                if (! isset($found[$next->id]) && $next->id !== $process->id) {
+                    $found[$next->id] = true;
+                    $queue[] = $next->id;
+                }
+            }
+        }
+
+        return array_keys($found);
     }
 }

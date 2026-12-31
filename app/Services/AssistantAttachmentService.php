@@ -460,7 +460,7 @@ class AssistantAttachmentService
     }
 
     /**
-     * Borra los adjuntos guardados de una conversación (para cuando exista el borrado de conversaciones).
+     * Borra los adjuntos guardados de una conversación (al eliminarla).
      */
     public function purgeConversation(int $user_id, string $conversation_id): void
     {

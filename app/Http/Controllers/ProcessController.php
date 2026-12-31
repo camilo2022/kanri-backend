@@ -23,6 +23,7 @@ use App\Traits\ApiResponser;
  *     schema="ProcessSettings",
  *     type="object",
  *     description="Configuración del proceso. `store`/`update` escriben las banderas y `setting` escribe `schema`; `qr` agrega `uuid`. `update` conserva el `schema` ya guardado.",
+ *
  *     @OA\Property(property="subprocesses", type="boolean", description="El proceso tiene subprocesos.", example=true),
  *     @OA\Property(property="subprocess_flow", type="string", nullable=true, enum={"sequence", "parallel"}, description="Cómo se relacionan sus subprocesos: `sequence` los encadena con `after_subprocesses`; `parallel` los deja independientes.", example="sequence"),
  *     @OA\Property(property="in_technical_sheet", type="boolean", description="El proceso aparece en la ficha técnica.", example=true),
@@ -33,6 +34,9 @@ use App\Traits\ApiResponser;
  *     @OA\Property(property="any_workstation", type="boolean", nullable=true, description="Cualquier puesto del proceso trabaja la referencia (los módulos se reparten el lote).", example=false),
  *     @OA\Property(property="reprocesses", type="boolean", nullable=true, description="Permite registrar reprocesos entre sus subprocesos y operaciones.", example=false),
  *     @OA\Property(property="holding", type="boolean", nullable=true, description="Proceso de resguardo (DISEÑO, EXTRAVIADO): guarda unidades fuera de la cadena del lote. Cualquier proceso puede trasladarle unidades; no va en la ficha ni en la orden.", example=false),
+ *     @OA\Property(property="continuous", type="boolean", nullable=true, description="Proceso continuo (CONFECCION): nunca hay tiempo sin trabajar. La primera referencia de un grupo en el turno inicia con el turno y cada siguiente un segundo después de que el grupo terminó la anterior, esté programada o no. Solo en procesos de la orden de producción.", example=false),
+ *     @OA\Property(property="transfer_worked_only", type="boolean", nullable=true, description="Traslados solo de lo trabajado: hacia un proceso siguiente no se puede trasladar más de lo que el lote ya trabajó en este proceso según Productividad (por total, sin talla), menos lo ya trasladado.", example=false),
+ *     @OA\Property(property="change_schedule", type="boolean", nullable=true, description="El puesto puede trabajar una referencia distinta de la programada por el líder. Si no se ha definido (null), se deduce de la medición: por unidades sí, por lote no.", example=true),
  *     @OA\Property(property="uuid", type="string", nullable=true, description="Identificador del QR del puesto de trabajo. Lo crea la ruta `qr` la primera vez.", example="9b2f6c1e-4a7d-4c3b-8e5f-2d1a0b9c8e7f"),
  *     @OA\Property(property="schema", ref="#/components/schemas/WorkflowFormSchema")
  * )
@@ -41,6 +45,7 @@ use App\Traits\ApiResponser;
  *     schema="Process",
  *     type="object",
  *     description="Proceso de planta. Las fechas salen como `Y-m-d H:i:s` en `all` y `find`, y en ISO en las respuestas que devuelven el modelo directo (`store`, `update`, `delete`, `restore`, `setting`).",
+ *
  *     @OA\Property(property="id", type="integer", example=206),
  *     @OA\Property(property="item_id", type="integer", example=24),
  *     @OA\Property(property="name", type="string", example="CORTE"),
@@ -73,6 +78,7 @@ use App\Traits\ApiResponser;
  *     schema="ProcessResponse",
  *     type="object",
  *     description="Respuesta de `find`.",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -87,6 +93,7 @@ use App\Traits\ApiResponser;
  *     schema="ProcessSavedResponse",
  *     type="object",
  *     description="Respuesta de `store`, `update`, `delete`, `restore` y `setting`: el proceso tal como queda guardado, sin `model_types`.",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -99,6 +106,7 @@ use App\Traits\ApiResponser;
  * @OA\Schema(
  *     schema="ProcessListResponse",
  *     type="object",
+ *
  *     @OA\Property(
  *         property="data",
  *         type="object",
@@ -113,6 +121,7 @@ use App\Traits\ApiResponser;
  *     schema="ProcessRequest",
  *     type="object",
  *     required={"name", "description", "settings"},
+ *
  *     @OA\Property(property="name", type="string", minLength=4, maxLength=50, description="Nombre en MAYÚSCULAS. Único entre los procesos.", example="LAVANDERIA"),
  *     @OA\Property(property="description", type="string", maxLength=255, description="Descripción en MAYÚSCULAS.", example="LAVADO Y TRATAMIENTO DE LAS PRENDAS"),
  *     @OA\Property(property="after_processes", type="array", description="Procesos siguientes (ids de procesos). En `update` se reemplazan por completo: si no se envía, se quitan los guardados.", @OA\Items(type="integer", example=207)),
@@ -130,7 +139,10 @@ use App\Traits\ApiResponser;
  *         @OA\Property(property="productivity_measurement", type="string", description="Obligatorio si `in_production_order` es verdadero. Valores usados: `lots` o `units`.", example="lots"),
  *         @OA\Property(property="any_workstation", type="boolean", nullable=true, example=false),
  *         @OA\Property(property="reprocesses", type="boolean", nullable=true, example=false),
- *         @OA\Property(property="holding", type="boolean", nullable=true, description="Proceso de resguardo: guarda unidades fuera de la cadena del lote.", example=false)
+ *         @OA\Property(property="holding", type="boolean", nullable=true, description="Proceso de resguardo: guarda unidades fuera de la cadena del lote.", example=false),
+ *         @OA\Property(property="continuous", type="boolean", nullable=true, description="Proceso continuo: cada referencia inicia con el turno o pegada a la anterior del grupo.", example=false),
+ *         @OA\Property(property="transfer_worked_only", type="boolean", nullable=true, description="Traslados solo de lo trabajado en Productividad.", example=false),
+ *         @OA\Property(property="change_schedule", type="boolean", nullable=true, description="El puesto puede trabajar una referencia distinta de la programada.", example=true)
  *     )
  * )
  */
@@ -145,14 +157,17 @@ class ProcessController extends Controller
      *     summary="Listar los procesos",
      *     description="Cada proceso trae su ítem, sus procesos anteriores y siguientes y sus subprocesos con operaciones. Se acepta con cualquiera de los permisos `workflow.processes.all`, `users.workflow.assign`, `employees.store` o `employees.update`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/Search"),
      *     @OA\Parameter(
      *         name="column",
      *         in="query",
      *         required=false,
      *         description="Columna para ordenar. Solo se aplica junto con `dir`.",
+     *
      *         @OA\Schema(type="string", enum={"id", "name", "description", "created_at", "updated_at", "deleted_at"}, example="name")
      *     ),
+     *
      *     @OA\Parameter(ref="#/components/parameters/Dir"),
      *     @OA\Parameter(ref="#/components/parameters/PerPage"),
      *     @OA\Parameter(ref="#/components/parameters/Page"),
@@ -163,14 +178,18 @@ class ProcessController extends Controller
      *     @OA\Parameter(name="with_typologies", in="query", required=false, description="Incluir las tipologías de cada proceso (`typologies`).", @OA\Schema(type="boolean", example=false)),
      *     @OA\Parameter(name="assigned", in="query", required=false, description="Solo los procesos que la persona tiene asignados (`User::processes()`); sin procesos asignados la lista queda vacía.", @OA\Schema(type="boolean", example=false)),
      *     @OA\Parameter(name="process_id", in="query", required=false, description="Excluye de la lista al proceso con este identificador.", @OA\Schema(type="integer", example=206)),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Lista de procesos cargada correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessListResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Parámetros de consulta inválidos.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -180,6 +199,7 @@ class ProcessController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -244,12 +264,16 @@ class ProcessController extends Controller
      *     summary="Obtener un proceso",
      *     description="Trae el proceso con su ítem, procesos anteriores y siguientes y sus subprocesos con sus operaciones. Un proceso desactivado no se encuentra.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Proceso cargado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessResponse")
      *     ),
+     *
      *     @OA\Response(response=422, ref="#/components/responses/RecordNotFound"),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
@@ -285,18 +309,24 @@ class ProcessController extends Controller
      *     summary="Crear un proceso",
      *     description="Guarda el proceso con sus procesos siguientes (`after_processes`). El `schema` del formulario no se envía aquí: se configura con `setting`. Responde con el modelo recién guardado (sin ítem ni relaciones).",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessRequest")
      *     ),
+     *
      *     @OA\Response(
      *         response=201,
      *         description="Proceso creado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessSavedResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -306,6 +336,7 @@ class ProcessController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -348,11 +379,15 @@ class ProcessController extends Controller
      *     summary="Editar un proceso",
      *     description="Edición parcial: solo se actualiza lo que se envía; todo es opcional. `settings` se reemplaza como bloque (si llega, completo; si no, no se toca) y conserva el `schema` guardado con `setting`. `after_processes` solo se sincroniza si se envía y `[]` los vacía (antes, no enviarlo quitaba los guardados). Si no se envía ningún campo, o si lo enviado es igual a lo guardado, responde 422 bajo la llave `fields`. Si llega `settings` y el proceso sigue con subprocesos pero sin `subprocess_flow = sequence`, se borran las cadenas entre sus subprocesos; si se quita la marca de subprocesos el orden se conserva. No se puede quitar la marca de subprocesos mientras tenga subprocesos activos (422 en `settings.subprocesses`). Con turnos, trabajos o fichas técnicas registradas, los campos estructurales de `settings` (subprocesos, aplica a la orden, cualquier puesto, resguardo, flujo, lugar de producción y medición) no se pueden cambiar. Cambiar `after_processes` o `in_production_order` no puede alterar cuál es el proceso de inicio de la cadena (se revisa con los valores que quedarían). Hoy responde 201 (no 200), tal como está escrito el controlador.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\RequestBody(
      *         required=true,
      *         description="Todos los campos son opcionales.",
+     *
      *         @OA\JsonContent(
+     *
      *             @OA\Property(property="name", type="string", example="LAVANDERIA"),
      *             @OA\Property(property="description", type="string", example="LAVADO Y TRATAMIENTO DE LAS PRENDAS"),
      *             @OA\Property(property="settings", type="object", description="Reemplaza el bloque completo (conserva schema)."),
@@ -360,14 +395,18 @@ class ProcessController extends Controller
      *             example={"after_processes": {207}, "settings": {"subprocesses": true, "subprocess_flow": "sequence", "in_technical_sheet": true, "in_production_order": true, "productivity_measurement": "lots"}}
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Proceso editado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessSavedResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Datos inválidos o proceso no registrado.",
+     *
      *         @OA\JsonContent(
      *             ref="#/components/schemas/ValidationErrorResponse",
      *             example={
@@ -377,6 +416,7 @@ class ProcessController extends Controller
      *             }
      *         )
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
@@ -445,12 +485,16 @@ class ProcessController extends Controller
      *     summary="Desactivar un proceso",
      *     description="Desactivación lógica (soft delete): el registro se conserva y puede restaurarse. Un proceso ya desactivado responde 422.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Proceso desactivado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessSavedResponse")
      *     ),
+     *
      *     @OA\Response(response=422, ref="#/components/responses/RecordNotFound"),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
@@ -488,12 +532,16 @@ class ProcessController extends Controller
      *     summary="Restaurar un proceso",
      *     description="Reactiva un proceso desactivado. Un proceso que no está desactivado responde 422.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Proceso restaurado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessSavedResponse")
      *     ),
+     *
      *     @OA\Response(response=422, ref="#/components/responses/RecordNotFound"),
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
@@ -531,24 +579,33 @@ class ProcessController extends Controller
      *     summary="Configurar el formulario de un proceso",
      *     description="Guarda el esquema del formulario (`settings.schema`, con sus partes `static` y `dinamic`) que la ficha técnica copia y llena. Reemplaza `settings` completo, así que se pierden las banderas (`subprocesses`, `in_technical_sheet`, etc.) si no se envían. Responde con el proceso y sus procesos anteriores y siguientes. Requiere el permiso `workflow.processes.settings`.",
      *     security={{"sanctum":{}}},
+     *
      *     @OA\Parameter(ref="#/components/parameters/PathId"),
+     *
      *     @OA\RequestBody(
      *         required=true,
+     *
      *         @OA\JsonContent(
      *             required={"settings"},
+     *
      *             @OA\Property(property="settings", type="object", required={"schema"}, @OA\Property(property="schema", ref="#/components/schemas/WorkflowFormSchema"))
      *         )
      *     ),
+     *
      *     @OA\Response(
      *         response=200,
      *         description="Formulario guardado correctamente",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ProcessSavedResponse")
      *     ),
+     *
      *     @OA\Response(
      *         response=422,
      *         description="Esquema inválido: encabezado sin etiqueta en mayúsculas, celdas que no son th/td, colspan/rowspan no numéricos, campo dinámico con `field` fuera de snake_case, etc.",
+     *
      *         @OA\JsonContent(ref="#/components/schemas/ValidationErrorResponse")
      *     ),
+     *
      *     @OA\Response(response=401, ref="#/components/responses/Unauthorized"),
      *     @OA\Response(response=403, ref="#/components/responses/Forbidden"),
      *     @OA\Response(response=500, ref="#/components/responses/ServerError")
