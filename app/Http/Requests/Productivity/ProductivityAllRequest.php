@@ -43,6 +43,7 @@ class ProductivityAllRequest extends FormRequest
                 Operation::class => Operation::ITEM_ID,
                 default => 0,
             }],
+            'search' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
             'date' => ['nullable', 'date_format:Y-m-d'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
@@ -71,6 +72,7 @@ class ProductivityAllRequest extends FormRequest
         return [
             'model_type' => 'Tipo de elemento (proceso, subproceso u operación).',
             'model_id' => 'Identificador del elemento.',
+            'search' => 'Filtro de Busqueda.',
             'per_page' => 'Registros por página.',
             'page' => 'N° de página.',
             'date' => 'Fecha del turno.',

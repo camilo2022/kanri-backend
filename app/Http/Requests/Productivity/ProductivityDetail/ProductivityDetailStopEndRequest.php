@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Productivity\ProductivityDetail;
 
+use App\Models\ProductivityDetailModel;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use Illuminate\Contracts\Validation\Validator;
@@ -72,9 +73,9 @@ class ProductivityDetailStopEndRequest extends FormRequest
             if (! $open) {
                 $validator->errors()->add('token', 'No hay una parada en curso.');
             } elseif ($open->settings->automatic ?? false) {
-                $validator->errors()->add('token', sprintf('La parada %s se quita sola cuando haya unidades disponibles.', $open->settings->name ?? ''));
-            } elseif (($open->settings->type ?? null) === 'programmed') {
-                $validator->errors()->add('token', sprintf('La parada programada %s termina sola a las %s.', $open->settings->name ?? '', substr($open->settings->end, 11, 5)));
+                $validator->errors()->add('token', sprintf('La parada %s se quita sola cuando haya unidades disponibles.', $open->stop?->name ?? ''));
+            } elseif ($service->stopTypeOf($open) === ProductivityDetailModel::PROGRAMMED) {
+                $validator->errors()->add('token', sprintf('La parada programada %s termina sola a las %s.', $open->stop?->name ?? '', substr($open->settings->end, 11, 5)));
             }
         });
     }

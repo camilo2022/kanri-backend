@@ -40,8 +40,8 @@ class ProductivityStopPeopleTest extends TestCase
         $stop = new ProductivityDetailModel;
         $stop->productivity_detail_id = $this->work->id;
         $stop->model_type = Stop::class;
-        $stop->model_id = 1;
-        $stop->settings = ['type' => ProductivityDetailModel::UNPROGRAMMED, 'name' => 'ZTEST PARO', 'start' => "2037-06-16 {$start}", 'end' => "2037-06-16 {$end}", 'automatic' => false] + ($people ? ['people' => $people] : []);
+        $stop->model_id = $this->make('Stop', ['name' => 'ZTEST PARO', 'description' => 'ZTEST PARO', 'settings' => []])->id;
+        $stop->settings = ['start' => "2037-06-16 {$start}", 'end' => "2037-06-16 {$end}", 'automatic' => false] + ($people ? ['people' => $people] : []);
         $stop->save();
     }
 
@@ -57,6 +57,8 @@ class ProductivityStopPeopleTest extends TestCase
         $summary = $this->summary();
 
         $this->assertSame(2, $summary['people']);
+        $this->assertSame('ZTEST PARO', $summary['stops'][0]['name'], 'el nombre sale de la parada relacionada, no de settings');
+        $this->assertSame(ProductivityDetailModel::UNPROGRAMMED, $summary['stops'][0]['type'], 'sin tipo con rango de tiempo es no programada');
         $this->assertEqualsWithDelta(30.0, $summary['dead_minutes'], 1e-9);
         $this->assertEqualsWithDelta(90.0, $summary['worked_minutes'], 1e-9);
     }

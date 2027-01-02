@@ -20,8 +20,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
- * Editar un registro programado: lo mismo que programarlo (sin contar el registro mismo). Solo antes de que inicie el
- * turno y si la estación aún no lo inició.
+ * Editar un registro programado: lo mismo que programarlo (sin contar el registro mismo). Mientras el turno no termine
+ * y si la estación aún no lo inició.
  *
  * Edición parcial: los campos editables son el puesto (model_type y model_id, en pareja), la referencia, el inicio, los
  * empleados, la cantidad por prenda, las unidades de la tanda y el fin. Lo que no llega se completa con lo guardado antes de
@@ -251,17 +251,10 @@ class ProductivityDetailUpdateRequest extends FormRequest
             }
 
             $start = Carbon::parse($shift->date->format('Y-m-d').' '.$this->input('start'));
-            $start_changed = $detail->start->format('H:i') !== $this->input('start');
 
+            // Dentro del turno; con el turno en curso puede ser una hora ya pasada (la hora programada es la esperada, no la real)
             if ($start->lt($shift->startsAt()) || $start->gte($shift->endsAt())) {
                 $validator->errors()->add('start', 'El inicio debe estar dentro del turno ('.$shift->startsAt()->format('H:i').' a '.$shift->endsAt()->format('H:i').').');
-
-                return;
-            }
-
-            // Con el turno en curso no se programa hacia atrás
-            if ($shift->status === Productivity::IN_PROGRESS && $start_changed && $start->lt(now()->startOfMinute())) {
-                $validator->errors()->add('start', 'El turno está en curso: el inicio no puede ser antes de las '.now()->format('H:i').'.');
 
                 return;
             }

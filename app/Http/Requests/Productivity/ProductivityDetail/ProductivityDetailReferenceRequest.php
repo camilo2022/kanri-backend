@@ -101,10 +101,12 @@ class ProductivityDetailReferenceRequest extends FormRequest
                 return;
             }
 
-            // Solo se trabaja lo programado: desde su hora o antes, si se puede adelantar
+            // Lo programado se trabaja desde su hora o antes, si se puede adelantar
             if ($service->schedulable($process, $context['workstation'])) {
-                // Sin programación en el puesto, se puede iniciar cualquier referencia lista
-                if ($service->scheduledDetails($context['shift'], $context['workstation'], $production_order)->isEmpty()
+                // Donde el puesto no puede cambiar lo programado (configuración del proceso) solo se trabaja lo que el
+                // líder programó; sin programación en el puesto, se puede iniciar cualquier referencia lista
+                if (! $service->changesSchedule($process, $context['workstation'])
+                    && $service->scheduledDetails($context['shift'], $context['workstation'], $production_order)->isEmpty()
                     && $service->workstationProgrammed($context['shift'], $context['workstation'])) {
                     $validator->errors()->add('production_order', "La referencia no está programada para {$context['workstation']->name} en este turno.");
 

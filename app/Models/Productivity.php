@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Traits\SortableByRelation;
 use App\Services\ProductionPlanService;
+use App\Support\Like;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -119,9 +121,10 @@ class Productivity extends Model implements Auditable
     }
 
     /**
-     * Lotes que Gestión de Producción tenía planeados para este proceso en el día del turno al terminar el turno (o ahora,
-     * si no ha terminado), aunque después les cambiaran la fecha. Cada uno trae `plan_progress`: completo, parcial o sin
-     * trabajar hasta ese día, con los puestos hechos y los que faltan.
+     * Lotes programados para el turno: los que Gestión de Producción tenía planeados para este proceso en el día del turno
+     * al terminar el turno (o ahora, si no ha terminado), aunque después les cambiaran la fecha, más los programados en el
+     * turno mismo (registros con `settings.scheduled`), se hayan trabajado ya o no. Cada uno trae `plan_progress`: completo,
+     * parcial o sin trabajar hasta ese día, con los puestos hechos y los que faltan.
      */
     public function plannedOrders(): \Illuminate\Support\Collection
     {
@@ -131,8 +134,16 @@ class Productivity extends Model implements Auditable
 
         $plan = app(ProductionPlanService::class);
         $date = $this->date->format('Y-m-d');
+        $planned = $plan->plannedOrders($this->model, $date, $this->endsAt()->min(now()));
+        $scheduled = $this->productivity_details
+            ->filter(fn (ProductivityDetail $detail) => isset($detail->settings->scheduled) && ! $planned->contains('id', $detail->production_order_id))
+            ->unique('production_order_id')
+            ->values();
+        $scheduled->loadMissing(['production_order' => ['technical_sheet' => ['product']]]);
 
-        return $plan->plannedOrders($this->model, $date, $this->endsAt()->min(now()))
+        return $planned
+            ->concat($scheduled->pluck('production_order')->filter())
+            ->values()
             ->each(fn (ProductionOrder $production_order) => $production_order->setAttribute('plan_progress', $plan->progress($production_order, $this->model, $date)));
     }
 
@@ -153,6 +164,46 @@ class Productivity extends Model implements Auditable
     public function auditTrail(): array
     {
         return [self::class => [$this->id], ProductivityDetail::class => self::auditDetailIds([$this->id])->keys()->all()];
+    }
+
+    /**
+     * Búsqueda de la lista de turnos: la fecha (Y-m-d), la hora de inicio o de fin (en 24 h o como se muestra, «10:30 PM»)
+     * y el estado (Por iniciar, En curso, Terminado), que no es una columna: sale de comparar el turno con la hora actual.
+     */
+    public function scopeSearch(Builder $query, ?string $search = null): Builder
+    {
+        $search = trim((string) $search);
+
+        if ($search === '') {
+            return $query;
+        }
+
+        $term = preg_replace('/\s+/', ' ', $search);
+        $like = '%'.Like::escape($term).'%';
+        $today = now()->format('Y-m-d');
+        $time = now()->format('H:i:s');
+
+        return $query->where(function (Builder $q) use ($term, $like, $today, $time) {
+            $q->where('date', 'LIKE', $like)
+                ->orWhere('start_time', 'LIKE', $like)
+                ->orWhere('end_time', 'LIKE', $like)
+                ->orWhereRaw("DATE_FORMAT(start_time, '%l:%i %p') LIKE ?", [$like])
+                ->orWhereRaw("DATE_FORMAT(end_time, '%l:%i %p') LIKE ?", [$like]);
+
+            if (mb_stripos(self::PENDING, $term) !== false) {
+                $q->orWhere(fn (Builder $pending) => $pending->whereDate('date', '>', $today)
+                    ->orWhere(fn (Builder $day) => $day->whereDate('date', $today)->where('start_time', '>', $time)));
+            }
+
+            if (mb_stripos(self::IN_PROGRESS, $term) !== false) {
+                $q->orWhere(fn (Builder $running) => $running->whereDate('date', $today)->where('start_time', '<=', $time)->where('end_time', '>', $time));
+            }
+
+            if (mb_stripos(self::FINISHED, $term) !== false) {
+                $q->orWhere(fn (Builder $finished) => $finished->whereDate('date', '<', $today)
+                    ->orWhere(fn (Builder $day) => $day->whereDate('date', $today)->where('end_time', '<=', $time)));
+            }
+        });
     }
 
     public static function sortable_columns(): array

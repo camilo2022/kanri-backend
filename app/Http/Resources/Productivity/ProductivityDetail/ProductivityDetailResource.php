@@ -36,8 +36,8 @@ class ProductivityDetailResource extends JsonResource
         $stop = fn ($row) => [
             'id' => $row->id,
             'stop_id' => $row->model_id,
-            'name' => $row->settings->name ?? null,
-            'type' => $row->settings->type ?? null,
+            'name' => $row->stop?->name,
+            'type' => $service->stopTypeOf($row),
             'start' => $row->settings->start ?? null,
             'end' => $row->settings->end ?? null,
             'people' => $row->settings->people ?? null,

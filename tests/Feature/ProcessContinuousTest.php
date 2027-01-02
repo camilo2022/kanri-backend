@@ -14,7 +14,8 @@ use Tests\TestCase;
 
 /**
  * Proceso continuo (`settings.continuous`): la primera referencia de un grupo en el turno inicia con el turno y cada siguiente un
- * segundo después de que el grupo terminó la anterior; nunca después de ahora. Sale de la configuración, no del nombre del proceso.
+ * segundo después de que el grupo terminó la anterior; programada, no antes de su hora programada; nunca después de ahora.
+ * Sale de la configuración, no del nombre del proceso.
  */
 class ProcessContinuousTest extends TestCase
 {
@@ -70,6 +71,56 @@ class ProcessContinuousTest extends TestCase
         $this->process->save();
 
         $this->assertTrue($this->service->continuous($this->process->refresh()));
+    }
+
+    private function scheduled(string $start): ProductivityDetail
+    {
+        $row = new ProductivityDetail;
+        $row->productivity_id = $this->shift->id;
+        $row->model_type = $this->station::class;
+        $row->model_id = $this->station->id;
+        $row->production_order_id = $this->order->id;
+        $row->rule_id = $this->rule->id;
+        $row->start = today()->format('Y-m-d').' '.$start;
+        $row->settings = ['scheduled' => ['start' => today()->format('Y-m-d').' '.$start, 'units' => 10, 'minutes' => 30, 'end' => today()->format('Y-m-d').' '.$start]];
+        $row->save();
+        $row->employees()->sync([$this->worker->id]);
+
+        return $row;
+    }
+
+    public function test_a_scheduled_work_after_the_previous_one_starts_at_its_scheduled_time(): void
+    {
+        $this->work('06:00:00', '07:20:00', [$this->worker->id]);
+
+        $start = $this->service->continuousStart($this->shift, $this->station, collect([$this->worker->id]), $this->scheduled('08:00:00'));
+
+        $this->assertSame('08:00:00', $start->format('H:i:s'));
+    }
+
+    public function test_a_scheduled_work_before_the_previous_one_ended_starts_one_second_after_it(): void
+    {
+        $this->work('06:00:00', '07:20:00', [$this->worker->id]);
+
+        $start = $this->service->continuousStart($this->shift, $this->station, collect([$this->worker->id]), $this->scheduled('07:01:00'));
+
+        $this->assertSame('07:20:01', $start->format('H:i:s'));
+    }
+
+    public function test_the_first_scheduled_work_of_the_shift_starts_at_its_scheduled_time(): void
+    {
+        $start = $this->service->continuousStart($this->shift, $this->station, collect([$this->worker->id]), $this->scheduled('08:00:00'));
+
+        $this->assertSame('08:00:00', $start->format('H:i:s'));
+    }
+
+    public function test_a_scheduled_work_never_starts_after_now(): void
+    {
+        Carbon::setTestNow(today()->setTime(7, 50));
+
+        $start = $this->service->continuousStart($this->shift, $this->station, collect([$this->worker->id]), $this->scheduled('08:00:00'));
+
+        $this->assertSame('07:50:00', $start->format('H:i:s'));
     }
 
     public function test_the_first_work_of_the_shift_starts_when_the_shift_does(): void

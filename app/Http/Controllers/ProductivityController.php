@@ -98,11 +98,12 @@ class ProductivityController extends Controller
      *     path="/productivity/all",
      *     tags={"Productivities"},
      *     summary="Listar los turnos de un proceso, subproceso u operación",
-     *     description="Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`. Solo con los procesos que la persona tiene asignados: si el proceso (o el proceso del subproceso u operación) no es de uno de ellos, responde 422 en `model_id` («No tienes asignado el proceso…»).",
+     *     description="Lista los turnos del elemento indicado con `model_type` y `model_id` (ambos obligatorios), con su estado, la meta y el detalle de trabajo de cada turno. Se puede buscar (`search`: fecha Y-m-d, hora de inicio o fin en 24 h o como se muestra, «10:30 PM», y estado: Por iniciar, En curso o Terminado), acotar a un día (`date`) o a un rango (`date_from`, `date_to`). Requiere el permiso `productivity.all`. Solo con los procesos que la persona tiene asignados: si el proceso (o el proceso del subproceso u operación) no es de uno de ellos, responde 422 en `model_id` («No tienes asignado el proceso…»).",
      *     security={{"sanctum":{}}},
      *
      *     @OA\Parameter(name="model_type", in="query", required=true, description="Tipo de elemento.", @OA\Schema(type="string", enum={"App\Models\Process", "App\Models\Subprocess", "App\Models\Operation"}, example="App\Models\Process")),
      *     @OA\Parameter(name="model_id", in="query", required=true, description="Identificador del proceso, subproceso u operación, según `model_type`.", @OA\Schema(type="integer", example=206)),
+     *     @OA\Parameter(ref="#/components/parameters/Search"),
      *     @OA\Parameter(name="date", in="query", required=false, description="Solo los turnos de ese día (Y-m-d).", @OA\Schema(type="string", format="date", example="2026-10-26")),
      *     @OA\Parameter(name="date_from", in="query", required=false, description="Turnos desde esta fecha (Y-m-d).", @OA\Schema(type="string", format="date", example="2026-10-01")),
      *     @OA\Parameter(name="date_to", in="query", required=false, description="Turnos hasta esta fecha (Y-m-d). No puede ser anterior a `date_from`.", @OA\Schema(type="string", format="date", example="2026-10-31")),
@@ -156,6 +157,9 @@ class ProductivityController extends Controller
                             ->where('model_id', $request->integer('model_id'));
                     }
                 )
+                ->when($request->filled('search'), function ($query) use ($request) {
+                    return $query->search($request->input('search'));
+                })
                 ->when($request->boolean('with_trashed'), function ($query) {
                     return $query->withTrashed();
                 })

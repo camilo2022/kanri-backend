@@ -424,11 +424,13 @@ class ProductivityDetailService
     }
 
     /**
-     * Inicio oficial de un trabajo en un proceso continuo, esté programado o no: un segundo después del fin del último
-     * trabajo del turno en el que estuvo alguna de esas personas (en cualquier puesto) o, si es el primero, el inicio del
-     * turno. Sin personas (la vista previa antes de elegir el grupo) mira los trabajos del puesto. Nunca después de ahora.
+     * Inicio oficial de un trabajo en un proceso continuo: un segundo después del fin del último trabajo del turno en el
+     * que estuvo alguna de esas personas (en cualquier puesto) o, si es el primero, el inicio del turno. Si está programado,
+     * no antes de su hora programada (la programación es la secuencia: si el líder la puso a las 8:00 y empiezan a las 8:10,
+     * inició a las 8:00; si la anterior terminó a las 7:10 y esta estaba para las 7:01, inició a las 7:10:01). Sin personas
+     * (la vista previa antes de elegir el grupo) mira los trabajos del puesto. Nunca después de ahora.
      */
-    public function continuousStart(Productivity $shift, Model $workstation, ?Collection $employees = null): Carbon
+    public function continuousStart(Productivity $shift, Model $workstation, ?Collection $employees = null, ?ProductivityDetail $scheduled = null): Carbon
     {
         $last = $shift->productivity_details()
             ->whereNotNull('end')
@@ -439,7 +441,13 @@ class ProductivityDetailService
             )
             ->max('end');
 
-        return ($last ? Carbon::parse($last)->addSecond() : $shift->startsAt())->min(now());
+        $start = $last ? Carbon::parse($last)->addSecond() : $shift->startsAt();
+
+        if ($scheduled) {
+            $start = $start->max($this->scheduledStart($scheduled));
+        }
+
+        return $start->min(now());
     }
 
     /**
@@ -1982,6 +1990,15 @@ class ProductivityDetailService
     }
 
     /**
+     * Tipo de una parada registrada (programmed | unprogrammed), según el tipo de la parada del catálogo relacionada;
+     * no se guarda en settings.
+     */
+    public function stopTypeOf(ProductivityDetailModel $row): string
+    {
+        return $row->stop && $this->isProgrammed($row->stop) ? ProductivityDetailModel::PROGRAMMED : ProductivityDetailModel::UNPROGRAMMED;
+    }
+
+    /**
      * Abre o cierra sola la parada de espera (la del catálogo con settings.waiting_units) en los registros en curso del
      * lote en el turno: se abre al alcanzar lo que soltó el puesto programado antes, y se cierra cuando hay unidades que
      * valga la pena pasar (WAITING_RELEASE, o las que le falten al lote si son menos) o ya no hay límite. No se ejecuta
@@ -2039,8 +2056,6 @@ class ProductivityDetailService
             'model_type' => Stop::class,
             'model_id' => $stop->id,
             'settings' => [
-                'type' => $programmed ? ProductivityDetailModel::PROGRAMMED : ProductivityDetailModel::UNPROGRAMMED,
-                'name' => $stop->name,
                 'start' => now()->format('Y-m-d H:i:s'),
                 'end' => $programmed ? now()->addMinutes((int) ($stop->settings->range_time ?? 0))->format('Y-m-d H:i:s') : null,
                 'automatic' => $automatic,
@@ -2086,8 +2101,8 @@ class ProductivityDetailService
     {
         return $detail->stops->map(fn ($stop) => [
             'stop_id' => $stop->model_id,
-            'name' => $stop->settings->name ?? null,
-            'type' => $stop->settings->type ?? ProductivityDetailModel::UNPROGRAMMED,
+            'name' => $stop->stop?->name,
+            'type' => $this->stopTypeOf($stop),
             'start' => $stop->settings->start,
             'end' => $stop->settings->end ?? $end->format('Y-m-d H:i:s'),
             'people' => $stop->settings->people ?? null,
@@ -3175,7 +3190,8 @@ class ProductivityDetailService
                         $row['end'] = $end;
                     }
 
-                    $row['error'] = $time['error'] ?? ($row['end']->gt($shift->endsAt()) ? 'No alcanza a terminar en el turno.' : null);
+                    // Pasar del fin del turno no es error: lo que alcancen a hacer hasta el cierre queda en el registro
+                    $row['error'] = $time['error'] ?? null;
                     $row['capacities'] = $time['capacities'] ?? null;
                     $free[$item['key']] = $row['end'];
 

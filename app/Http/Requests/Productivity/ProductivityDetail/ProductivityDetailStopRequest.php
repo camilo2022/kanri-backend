@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Productivity\ProductivityDetail;
 
+use App\Models\ProductivityDetailModel;
 use App\Models\Stop;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
@@ -93,8 +94,8 @@ class ProductivityDetailStopRequest extends FormRequest
 
             // La espera de unidades la cierra el sistema: no impide registrar otra parada
             if (($open = app(ProductivityDetailService::class)->openStop($productivity_detail)) && ! ($open->settings->automatic ?? false)) {
-                $validator->errors()->add('stop_id', ($open->settings->type ?? null) === 'programmed'
-                    ? sprintf('La parada %s está en curso hasta las %s.', $open->settings->name ?? '', substr($open->settings->end, 11, 5))
+                $validator->errors()->add('stop_id', $service->stopTypeOf($open) === ProductivityDetailModel::PROGRAMMED
+                    ? sprintf('La parada %s está en curso hasta las %s.', $open->stop?->name ?? '', substr($open->settings->end, 11, 5))
                     : 'Ya hay una parada en curso; termínala antes de registrar otra.');
 
                 return;

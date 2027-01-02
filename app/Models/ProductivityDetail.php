@@ -160,7 +160,7 @@ class ProductivityDetail extends Model implements Auditable
 
     public function stops(): HasMany
     {
-        return $this->hasMany(ProductivityDetailModel::class)->where('model_type', Stop::class)->orderBy('id');
+        return $this->hasMany(ProductivityDetailModel::class)->where('model_type', Stop::class)->with(['stop' => ['stop_type']])->orderBy('id');
     }
 
     public function movement_details(): MorphMany

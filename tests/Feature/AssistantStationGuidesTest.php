@@ -454,8 +454,8 @@ class AssistantStationGuidesTest extends TestCase
             $stop = new ProductivityDetailModel;
             $stop->productivity_detail_id = $work->id;
             $stop->model_type = Stop::class;
-            $stop->model_id = 1;
-            $stop->settings = ['type' => 'programmed', 'name' => $name, 'start' => self::DAY.' '.$from.':00', 'end' => $to ? self::DAY.' '.$to.':00' : null, 'automatic' => false];
+            $stop->model_id = $this->make('Stop', ['name' => $name, 'description' => $name, 'settings' => []])->id;
+            $stop->settings = ['start' => self::DAY.' '.$from.':00', 'end' => $to ? self::DAY.' '.$to.':00' : null, 'automatic' => false];
             $stop->save();
         }
 
@@ -556,6 +556,7 @@ class AssistantStationGuidesTest extends TestCase
         $rows = $this->query($this->cut_leader, $this->block('productividad', 9), $values);
 
         $this->assertSame(['Descanso del turno', 'Parada registrada'], collect($rows)->pluck('Tipo')->sort()->values()->all());
+        $this->assertSame('BAÑO', collect($rows)->firstWhere('Tipo', 'Parada registrada')['Nombre'], 'el nombre sale de la parada del catálogo, no de settings');
         $break = collect($rows)->firstWhere('Tipo', 'Descanso del turno');
         $this->assertSame('DESCANSO DEL TURNO', $break['Nombre']);
         $this->assertSame('08:00', $break['Desde']);

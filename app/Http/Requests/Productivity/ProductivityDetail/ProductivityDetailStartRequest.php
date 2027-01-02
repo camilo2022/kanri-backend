@@ -20,8 +20,9 @@ use Illuminate\Support\Collection;
  * en secuencia, que haya una regla estándar, que la orden tenga curva (si el puesto crea ingresos), que el lote haya
  * llegado y no esté completo (por unidades) o no se haya trabajado ya en el puesto (por lote), que haya terminado en los
  * puestos anteriores de la cadena y que los empleados sean exactamente las personas de la regla, asignados y libres.
- * Por unidades solo se inicia lo programado: el registro programado y sin iniciar del lote en el puesto dentro del turno,
- * que el controlador retoma (no crea uno nuevo).
+ * Si el lote está programado en el puesto dentro del turno, el controlador retoma ese registro (no crea uno nuevo). Donde el
+ * proceso no deja cambiar lo programado (`settings.change_schedule`; sin definir, los puestos por lote) solo se inicia lo
+ * programado; donde sí, el puesto puede trabajar una referencia que el líder no programó.
  */
 class ProductivityDetailStartRequest extends FormRequest
 {
@@ -192,11 +193,12 @@ class ProductivityDetailStartRequest extends FormRequest
                     return;
                 }
 
-                // Solo se trabaja lo que el líder programó para el puesto en el turno
+                // El registro programado del lote en el puesto, si lo hay: el controlador lo retoma
                 $scheduled = $service->scheduledDetail($shift, $workstation, $production_order);
 
-                // Sin programación en el puesto, se puede iniciar cualquier referencia lista
-                if (! $scheduled && $service->workstationProgrammed($shift, $workstation)) {
+                // Donde el puesto no puede cambiar lo programado (configuración del proceso) solo se trabaja lo que el
+                // líder programó; sin programación en el puesto, se puede iniciar cualquier referencia lista
+                if (! $scheduled && ! $service->changesSchedule($process, $workstation) && $service->workstationProgrammed($shift, $workstation)) {
                     $validator->errors()->add('production_order', "La referencia no está programada para {$workstation->name} en este turno.");
 
                     return;

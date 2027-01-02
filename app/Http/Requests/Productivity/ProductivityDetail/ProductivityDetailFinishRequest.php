@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Productivity\ProductivityDetail;
 
+use App\Models\ProductivityDetailModel;
 use App\Services\PermissionService;
 use App\Services\ProductivityDetailService;
 use App\Services\RollRedistributionService;
@@ -92,9 +93,9 @@ class ProductivityDetailFinishRequest extends FormRequest
             // Con una parada en curso nadie está trabajando: no se finaliza. Esperando unidades sí: el grupo puede cerrar e
             // irse a otra referencia
             if (($open = app(ProductivityDetailService::class)->openStop($productivity_detail)) && ! ($open->settings->automatic ?? false)) {
-                $validator->errors()->add('token', ($open->settings->type ?? null) === 'programmed'
-                    ? sprintf('Están en la parada %s hasta las %s. Finaliza el trabajo cuando termine.', $open->settings->name ?? '', Carbon::parse($open->settings->end)->format('g:i A'))
-                    : sprintf('Hay una parada en curso (%s). Termínala antes de finalizar el trabajo.', $open->settings->name ?? ''));
+                $validator->errors()->add('token', $service->stopTypeOf($open) === ProductivityDetailModel::PROGRAMMED
+                    ? sprintf('Están en la parada %s hasta las %s. Finaliza el trabajo cuando termine.', $open->stop?->name ?? '', Carbon::parse($open->settings->end)->format('g:i A'))
+                    : sprintf('Hay una parada en curso (%s). Termínala antes de finalizar el trabajo.', $open->stop?->name ?? ''));
 
                 return;
             }

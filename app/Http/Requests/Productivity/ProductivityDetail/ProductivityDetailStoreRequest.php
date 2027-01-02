@@ -17,8 +17,9 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 /**
- * Programar un registro de trabajo (procesos por unidades), antes de que inicie el turno: el lote en un puesto, con su
- * inicio (HH:MM, dentro del turno) y sus empleados (los del puesto, sin los que no vienen, más prestados de otros puestos
+ * Programar un registro de trabajo (procesos por unidades), antes o durante el turno: el lote en un puesto, con su
+ * inicio (HH:MM, dentro del turno; con el turno en curso puede ser una hora ya pasada: la hora es la esperada, no la real,
+ * y quien programa tarde puede decir que la referencia arrancó con el turno) y sus empleados (los del puesto, sin los que no vienen, más prestados de otros puestos
  * del proceso que no estén en otra fila del turno a la misma hora). El lote debe tener unidades de ingreso por hacer y la regla, tiempo
  * por unidad; no se cruza con otra fila del puesto.
  */
@@ -198,13 +199,6 @@ class ProductivityDetailStoreRequest extends FormRequest
 
             if ($start->lt($shift->startsAt()) || $start->gte($shift->endsAt())) {
                 $validator->errors()->add('start', 'El inicio debe estar dentro del turno ('.$shift->startsAt()->format('H:i').' a '.$shift->endsAt()->format('H:i').').');
-
-                return;
-            }
-
-            // Con el turno en curso no se programa hacia atrás
-            if ($shift->status === Productivity::IN_PROGRESS && $start->lt(now()->startOfMinute())) {
-                $validator->errors()->add('start', 'El turno está en curso: el inicio no puede ser antes de las '.now()->format('H:i').'.');
 
                 return;
             }

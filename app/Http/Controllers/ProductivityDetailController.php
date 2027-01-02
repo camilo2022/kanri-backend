@@ -39,6 +39,7 @@ use App\Models\Process;
 use App\Models\ProductionOrder;
 use App\Models\Productivity;
 use App\Models\ProductivityDetail;
+use App\Models\ProductivityDetailModel;
 use App\Models\Stop;
 use App\Models\Subprocess;
 use App\Services\ProductivityDetailService;
@@ -77,8 +78,8 @@ use Illuminate\Support\Facades\Cache;
  *     @OA\Property(property="stops", type="array", description="Paradas registradas (productivity_detail_models)", @OA\Items(
  *         @OA\Property(property="id", type="integer", example=40),
  *         @OA\Property(property="stop_id", type="integer", example=480),
- *         @OA\Property(property="name", type="string", example="PARO MECANICO"),
- *         @OA\Property(property="type", type="string", enum={"programmed", "unprogrammed"}, example="unprogrammed"),
+ *         @OA\Property(property="name", type="string", example="PARO MECANICO", description="Nombre de la parada del catálogo relacionada (no se guarda en settings)"),
+ *         @OA\Property(property="type", type="string", enum={"programmed", "unprogrammed"}, example="unprogrammed", description="Según el tipo de la parada relacionada (`has_defined_time_range`); no se guarda en settings"),
  *         @OA\Property(property="start", type="string", example="2026-10-24 08:05:00"),
  *         @OA\Property(property="end", type="string", nullable=true, example=null, description="La programada trae su fin (inicio + duración del catálogo); la no programada abierta, null")
  *     )),
@@ -655,8 +656,8 @@ class ProductivityDetailController extends Controller
         $limit = $service->unitsLimit($shift, $production_order, $workstation, $process, $scheduled ? $service->scheduledStart($scheduled) : now());
         $start = $service->startTime($shift, $workstation, $production_order, $service->programmable($process, $workstation) ? $scheduled : null, $employees);
         $productivity_detail->start = match (true) {
-            // Proceso continuo: pegado al trabajo anterior del grupo o al inicio del turno, esté programado o no
-            $service->continuous($process) => $service->continuousStart($shift, $workstation, $employees),
+            // Proceso continuo: pegado al trabajo anterior del grupo o al inicio del turno y, programado, no antes de su hora
+            $service->continuous($process) => $service->continuousStart($shift, $workstation, $employees, $scheduled),
             ! $scheduled && $service->schedulable($process, $workstation) => now(),
             $scheduled && ! $service->programmable($process, $workstation) => $service->lotStart($start, $scheduled, $shift),
             default => $start,
@@ -1250,7 +1251,7 @@ class ProductivityDetailController extends Controller
             $service->companions($productivity_detail)
                 ->filter(fn (ProductivityDetail $row) => ($open = $service->openStop($row))
                     && ! ($open->settings->automatic ?? false)
-                    && ($open->settings->type ?? null) !== 'programmed')
+                    && $service->stopTypeOf($open) !== ProductivityDetailModel::PROGRAMMED)
                 ->prepend($productivity_detail)
                 ->each(fn (ProductivityDetail $row) => $service->endStop($row));
             $service->refreshWaitingStops($productivity_detail->productivity, $productivity_detail->production_order, $context['process']);
